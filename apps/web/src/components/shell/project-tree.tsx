@@ -26,7 +26,9 @@ import { useEscape } from "./use-escape";
 import { FormMessage } from "../account/account-shell";
 import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
+import { ShareDialog } from "../share/share-dialog";
 import { Button } from "../ui/button";
+import { focusAfterClose } from "../ui/focus-soon";
 import { TextField } from "../ui/text-field";
 import { useFocusReturn } from "../ui/use-focus-return";
 
@@ -83,6 +85,7 @@ const iconButtonClass =
 
 export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
   const t = useTranslations("shell");
+  const ts = useTranslations("share");
   const trpc = useTRPC();
   const router = useRouter();
   const pathname = usePathname();
@@ -96,6 +99,7 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
   const [name, setName] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [folder, setFolder] = useState("");
+  const [sharing, setSharing] = useState<{ id: string; name: string } | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const folderField = useRef<HTMLSelectElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
@@ -120,6 +124,12 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
       setMenu(null);
     }, [menu, prefix]),
   );
+
+  const sharedId = sharing?.id;
+  const closeShare = useCallback(() => {
+    setSharing(null);
+    if (sharedId !== undefined) focusAfterClose(`${prefix}-acciones-${sharedId}`);
+  }, [prefix, sharedId]);
 
   const mutations = {
     createProject: useMutation(trpc.projects.create.mutationOptions()),
@@ -387,8 +397,9 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
     key: string,
     target: Target,
     items: { label: string; mode: Mode; initial?: string }[],
+    onShare?: () => void,
   ) {
-    if (items.length === 0) return null;
+    if (items.length === 0 && onShare === undefined) return null;
     const open = menu === key;
     const triggerId = idOf(key, "acciones");
     return {
@@ -418,6 +429,20 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
               </button>
             </li>
           ))}
+          {onShare === undefined ? null : (
+            <li>
+              <button
+                type="button"
+                className="flex min-h-11 w-full items-center rounded-control px-2 text-left text-sm hover:bg-muted"
+                onClick={() => {
+                  setMenu(null);
+                  onShare();
+                }}
+              >
+                {ts("action")}
+              </button>
+            </li>
+          )}
         </ul>
       ) : null,
     };
@@ -584,7 +609,12 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
               ]
             : []),
         ];
-    const actions = actionsFor(project.projectId, target, items);
+    const actions = actionsFor(
+      project.projectId,
+      target,
+      items,
+      manage ? () => setSharing({ id: project.projectId, name: project.name }) : undefined,
+    );
     const hasChildren = project.folders.length > 0 || project.boards.length > 0;
     return (
       <li key={project.projectId}>
@@ -681,6 +711,13 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
           </ul>
         </div>
       ) : null}
+      {sharing === null ? null : (
+        <ShareDialog
+          resource={{ resourceType: "project", resourceId: sharing.id }}
+          name={sharing.name}
+          onClose={closeShare}
+        />
+      )}
     </section>
   );
 }

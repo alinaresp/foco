@@ -17,6 +17,8 @@ const CHECKED = [
   "columns",
   "focus",
   "folders",
+  // Personas con acceso a un recurso: nada de su contenido.
+  "grants",
   "invitations",
   "people",
   "projects",

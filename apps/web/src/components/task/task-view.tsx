@@ -38,6 +38,7 @@ const NOTHING: TaskDetail["allowed"] = {
   createTags: false,
   transfer: false,
   restore: false,
+  share: false,
 };
 type Priority = (typeof PRIORITIES)[number];
 const isPriority = (value: string): value is Priority =>

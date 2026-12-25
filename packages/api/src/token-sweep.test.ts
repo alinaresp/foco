@@ -161,6 +161,7 @@ const contents = async () =>
       select (select count(*) from events) events, (select count(*) from tasks) tasks,
         (select count(*) from projects) projects, (select count(*) from boards) boards,
         (select count(*) from member) members, (select count(*) from invitation) invitations,
+        (select count(*) from grants) grants,
         (select count(*) from api_tokens where revoked_at is null) tokens`)
   ).rows;
 
@@ -263,7 +264,8 @@ test("adv.token.leaked-sweep: con ids de otro workspace, ningún procedimiento e
       }
     }
   }
-  expect(wrong).toEqual([]);
+  // Sin repetir el token en lo que imprime si falla.
+  expect(wrong.map((line) => line.replace(/foco_pat_[\w-]+/g, "[token]"))).toEqual([]);
   expect(await contents()).toEqual(before);
 }, 60_000);
 

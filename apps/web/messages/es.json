@@ -249,6 +249,70 @@
       "transferring": "Transfiriendo…"
     }
   },
+  "share": {
+    "action": "Compartir",
+    "title": "Compartir {name}",
+    "email": "Email",
+    "emailInvalid": "Escribe un email válido.",
+    "level": "Nivel",
+    "levels": {
+      "view": "Ver",
+      "comment": "Comentar",
+      "edit": "Editar"
+    },
+    "submit": "Compartir",
+    "sending": "Compartiendo…",
+    "granted": "{email} ya tiene acceso.",
+    "invited": "Invitación enviada a {email}.",
+    "invitedNoEmail": "Invitación creada para {email}, pero el email no se ha podido enviar. Reenvíala desde Personas.",
+    "alreadyTeam": "{email} ya tiene acceso: es del equipo.",
+    "alreadyGranted": "{email} ya tiene ese acceso, o uno mayor. Para bajarlo, revócalo primero.",
+    "alreadyInvited": "{email} ya tiene una invitación pendiente al workspace, que da más acceso.",
+    "closed": "Está archivado: puedes ver y revocar accesos, pero no dar otros nuevos.",
+    "listTitle": "Invitados con acceso",
+    "empty": "Nadie más que tu equipo tiene acceso.",
+    "access": {
+      "direct": {
+        "view": "Puede ver",
+        "comment": "Puede ver y comentar",
+        "edit": "Puede ver, comentar y editar"
+      },
+      "parent": {
+        "view": "Puede ver, por la tarea padre",
+        "comment": "Puede ver y comentar, por la tarea padre",
+        "edit": "Puede ver, comentar y editar, por la tarea padre"
+      },
+      "project": {
+        "view": "Puede ver, por el proyecto",
+        "comment": "Puede ver y comentar, por el proyecto",
+        "edit": "Puede ver, comentar y editar, por el proyecto"
+      }
+    },
+    "pending": {
+      "view": "Invitación pendiente · Ver",
+      "comment": "Invitación pendiente · Comentar",
+      "edit": "Invitación pendiente · Editar"
+    },
+    "expired": {
+      "view": "Invitación vencida · Ver",
+      "comment": "Invitación vencida · Comentar",
+      "edit": "Invitación vencida · Editar"
+    },
+    "revoke": "Revocar",
+    "revokeOf": "Revocar el acceso de {name}",
+    "confirm": "¿Revocar el acceso de {name}? Lo pierde al momento.",
+    "revokeYes": "Sí, revocar",
+    "keep": "No, mantener",
+    "revoked": "{name} ya no tiene este acceso.",
+    "cancelInvitation": "Cancelar invitación",
+    "cancelOf": "Cancelar invitación a {email}",
+    "canceled": "Invitación a {email} cancelada.",
+    "loading": "Cargando…",
+    "loadFailed": "No se han podido cargar los accesos.",
+    "retry": "Reintentar",
+    "failed": "No se ha podido completar. Inténtalo otra vez.",
+    "close": "Cerrar"
+  },
   "invitation": {
     "pageTitle": "Invitación",
     "title": "{inviter} te invitó a {workspace}",
@@ -256,15 +320,20 @@
       "admin": "Entrarás como Administrador.",
       "member": "Entrarás como Miembro.",
       "project": {
-        "view": "Podrás ver el proyecto que te comparten.",
-        "comment": "Podrás ver y comentar el proyecto que te comparten.",
-        "edit": "Podrás ver, comentar y editar el proyecto que te comparten."
+        "view": "Podrás ver el proyecto «{name}».",
+        "comment": "Podrás ver y comentar el proyecto «{name}».",
+        "edit": "Podrás ver, comentar y editar el proyecto «{name}»."
       },
       "task": {
-        "view": "Podrás ver la tarea que te comparten.",
-        "comment": "Podrás ver y comentar la tarea que te comparten.",
-        "edit": "Podrás ver, comentar y editar la tarea que te comparten."
+        "view": "Podrás ver la tarea «{name}».",
+        "comment": "Podrás ver y comentar la tarea «{name}».",
+        "edit": "Podrás ver, comentar y editar la tarea «{name}»."
       }
+    },
+    "accessUnnamed": {
+      "view": "Podrás ver la tarea que te comparten.",
+      "comment": "Podrás ver y comentar la tarea que te comparten.",
+      "edit": "Podrás ver, comentar y editar la tarea que te comparten."
     },
     "createIntro": "Crea tu cuenta con el email invitado. Al confirmarlo volverás aquí para aceptar.",
     "submit": "Aceptar y crear cuenta",

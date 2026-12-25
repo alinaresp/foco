@@ -5,8 +5,9 @@ import { eq, sql } from "drizzle-orm";
 import { addChecklist } from "../../../test/checklists";
 import { createTestDb, type TestDb } from "../../../test/db";
 import { createWorld, type World } from "../../../test/fixtures/world";
-import { session } from "../../../test/invitations";
+import { session, token } from "../../../test/invitations";
 import { addTask } from "../../../test/work";
+import type { Actor } from "../../auth/can";
 import type { Scope } from "../../tokens/values";
 import { grants } from "../../db/schema/grants";
 import { projects, tags, taskAssignees, tasks, taskTags } from "../../db/schema/work";
@@ -166,6 +167,7 @@ describe("leer una tarea", () => {
         createTags: false,
         transfer: false,
         restore: false,
+        share: false,
       });
       expect(child.options.columns).toHaveLength(4);
       // Solo quien puede leerla: el guest del grant de tarea y los del proyecto.
@@ -185,6 +187,15 @@ describe("leer una tarea", () => {
     }
   });
 
+  test("solo owner y admin comparten, y nunca un token", async () => {
+    const shares = async (actor: Actor) =>
+      (await getTask(db, { actor, taskId: world.resources.task })).allowed.share;
+    for (const who of ["owner", "admin", "member", "guestView"] as const) {
+      expect(await shares(session(world.people[who]))).toBe(who === "owner" || who === "admin");
+    }
+    expect(await shares(token(world.people.owner))).toBe(false);
+  });
+
   test("un guest con edit del proyecto elige solo entre los tags que ya puede ver", async () => {
     const task = await get(world.people.guestEdit);
     expect(task.allowed).toEqual({
@@ -193,6 +204,7 @@ describe("leer una tarea", () => {
       createTags: false,
       transfer: true,
       restore: false,
+      share: false,
     });
     expect(task.options.tags.map((tag) => tag.name)).toEqual(["visible"]);
   });
@@ -226,6 +238,7 @@ describe("leer una tarea", () => {
       createTags: false,
       transfer: false,
       restore: true,
+      share: false,
     });
 
     await db
@@ -235,5 +248,8 @@ describe("leer una tarea", () => {
     const archived = await get(world.people.owner);
     expect(archived.archived).toBe(true);
     expect(archived.allowed.write).toBe(false);
+    // Sus accesos se siguen viendo y revocando; en la papelera, ni eso.
+    expect(archived.allowed.share).toBe(true);
+    expect((await get(world.people.owner, extra.id)).allowed.share).toBe(false);
   });
 });

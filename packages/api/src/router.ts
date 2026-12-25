@@ -2,6 +2,7 @@
 import { checklistsRouter } from "./routers/checklists";
 import { columnsRouter } from "./routers/columns";
 import { focusRouter } from "./routers/focus";
+import { grantsRouter } from "./routers/grants";
 import { invitationsRouter } from "./routers/invitations";
 import { peopleRouter } from "./routers/people";
 import { sessionRouter } from "./routers/session";
@@ -17,6 +18,7 @@ export const appRouter = router({
   workspaces: workspacesRouter,
   people: peopleRouter,
   invitations: invitationsRouter,
+  grants: grantsRouter,
   session: sessionRouter,
   projects: projectsRouter,
   folders: foldersRouter,

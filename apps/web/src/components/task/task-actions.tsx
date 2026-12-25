@@ -1,6 +1,6 @@
 "use client";
 
-// El menú `⋯` de la tarea abierta (FLUJO §9): transferir y enviar a la papelera, según `allowed`.
+// El menú `⋯` de la tarea abierta (FLUJO §9): transferir, compartir y enviar a la papelera, según `allowed`.
 // Copiar la clave o el enlace y cambiar de columna están siempre a la vista, fuera del menú.
 import type { TaskDetail } from "@foco/core";
 import { MoreHorizontal } from "lucide-react";
@@ -9,6 +9,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { cardLinkId } from "../board/task-card";
 import { TransferDialog } from "../board/transfer-dialog";
 import { useTrash } from "../board/use-trash";
+import { ShareDialog } from "../share/share-dialog";
 import { focusAfterClose } from "../ui/focus-soon";
 import { smallIconButton } from "./line-form";
 import { useLeave } from "./unsaved";
@@ -33,9 +34,11 @@ export function TaskActions({
   onTrashed?: (() => void) | undefined;
 }) {
   const t = useTranslations("board");
+  const ts = useTranslations("share");
   const id = useId();
   const [open, setOpen] = useState(false);
   const [transferring, setTransferring] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [moved, setMoved] = useState<{ key: string; board: string } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const guard = useLeave();
@@ -70,6 +73,11 @@ export function TaskActions({
     focusAfterClose(id);
   }, [id]);
 
+  const closeShare = useCallback(() => {
+    setSharing(false);
+    focusAfterClose(id);
+  }, [id]);
+
   async function trash() {
     let trashedAt: string | null = null;
     onTrashing(true);
@@ -87,7 +95,7 @@ export function TaskActions({
     trashed({ id: task.taskId, key: task.key }, trashedAt, cardLinkId(task.key));
   }
 
-  if (!task.allowed.write) return null;
+  if (!task.allowed.write && !task.allowed.share) return null;
   return (
     <div ref={box} className="flex flex-col">
       <button
@@ -121,26 +129,49 @@ export function TaskActions({
               </button>
             </li>
           ) : null}
-          <li>
-            <button
-              type="button"
-              className={itemClass}
-              onClick={() => {
-                setOpen(false);
-                focusButton();
-                // Lo escrito sin guardar se perdería: se pregunta antes.
-                guard(() => void trash());
-              }}
-            >
-              {t("trash")}
-            </button>
-          </li>
+          {task.allowed.share ? (
+            <li>
+              <button
+                type="button"
+                className={itemClass}
+                onClick={() => {
+                  setOpen(false);
+                  setSharing(true);
+                }}
+              >
+                {ts("action")}
+              </button>
+            </li>
+          ) : null}
+          {task.allowed.write ? (
+            <li>
+              <button
+                type="button"
+                className={itemClass}
+                onClick={() => {
+                  setOpen(false);
+                  focusButton();
+                  // Lo escrito sin guardar se perdería: se pregunta antes.
+                  guard(() => void trash());
+                }}
+              >
+                {t("trash")}
+              </button>
+            </li>
+          ) : null}
         </ul>
       ) : null}
       {/* Aquí y no en un toast: con el panel abierto, lo de fuera no se lee ni se pulsa. */}
       <output className="text-muted-foreground text-sm">
         {moved === null || moved.key !== task.key ? null : t("transferred", moved)}
       </output>
+      {sharing ? (
+        <ShareDialog
+          resource={{ resourceType: "task", resourceId: task.taskId }}
+          name={task.key}
+          onClose={closeShare}
+        />
+      ) : null}
       {transferring ? (
         <TransferDialog
           task={{ id: task.taskId, key: task.key }}

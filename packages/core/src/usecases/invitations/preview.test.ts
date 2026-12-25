@@ -5,6 +5,7 @@ import { createWorld, type World } from "../../../test/fixtures/world";
 import { newAccount, session, token } from "../../../test/invitations";
 import { invitation } from "../../db/schema/auth";
 import { removeMember } from "../members/remove";
+import { trashTask } from "../tasks/trash";
 import { acceptInvitation } from "./accept";
 import { createInvitation } from "./create";
 import { previewInvitation } from "./preview";
@@ -61,8 +62,31 @@ describe("invitations.preview", () => {
     expect(await preview(session(account.id), invitationId)).toMatchObject({
       state: "open",
       viewer: "invitee",
-      access: { kind: "guest", resourceType: "project", level: "comment" },
+      access: { kind: "guest", resourceType: "project", level: "comment", name: "Producto" },
     });
+  });
+
+  test("trash.hidden-everywhere (invitación): en la papelera no enseña su título", async () => {
+    const account = await newAccount(conn());
+    const owner = session(world.people.owner);
+    const { task } = world.resources;
+    const result = await createInvitation(conn(), {
+      actor: owner,
+      workspaceId: world.workspaces.foc,
+      email: account.email,
+      role: "guest",
+      grant: { resourceType: "task", resourceId: task, level: "view" },
+    });
+    if (result.outcome !== "invited") throw new Error("se esperaba una invitación");
+    const name = async () => {
+      const shown = await preview(null, result.invitationId);
+      if (shown.state !== "open" || shown.access.kind !== "guest") throw new Error("abierta");
+      return shown.access.name;
+    };
+    expect(await name()).toBeString();
+    const { trashedAt } = await trashTask(conn(), { actor: owner, taskId: task });
+    expect(trashedAt).toBeString();
+    expect(await name()).toBeNull();
   });
 
   test("auth.invitation-accepted-by-other-email: otra cuenta solo sabe que es para otra", async () => {

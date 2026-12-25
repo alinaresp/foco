@@ -101,5 +101,6 @@ type Translate = Awaited<ReturnType<typeof getTranslations<"invitation">>>;
 
 function accessText(t: Translate, access: InvitationAccess): string {
   if (access.kind === "role") return t(`access.${access.role}`);
-  return t(`access.${access.resourceType}.${access.level}`);
+  if (access.name === null) return t(`accessUnnamed.${access.level}`);
+  return t(`access.${access.resourceType}.${access.level}`, { name: access.name });
 }

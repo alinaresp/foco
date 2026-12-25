@@ -10,6 +10,7 @@ import { invitation, member, user } from "../../db/schema/auth";
 import { Conflict, Forbidden, Invalid, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { addGrant } from "../../grants/add";
+import { requireOpenTarget } from "../../grants/target";
 import { lockInvitee } from "../../invitations/lock";
 import { type InvitationEmail, invitationMessage } from "../../invitations/message";
 import {
@@ -59,6 +60,7 @@ export const createInvitation = writeUseCase(
       if ((await resolveGrantTarget(tx, parsed.data)) !== workspaceId) {
         throw new NotFound("grant_target");
       }
+      await requireOpenTarget(tx, parsed.data);
       grant = parsed.data;
     } else if (input.grant !== undefined && input.grant !== null) {
       throw new Invalid("grant_only_guest", ["grant"]);

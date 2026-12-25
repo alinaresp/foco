@@ -72,6 +72,8 @@ export interface TaskDetail {
     transfer: boolean;
     /** Está en la papelera y puede volver; una subtarea, no antes que su padre. */
     restore: boolean;
+    /** Ver y dar accesos a invitados: owner y admin, con sesión (PRD §6.4). */
+    share: boolean;
   };
   column: TaskColumn | null;
   assignees: TaskPerson[];
@@ -229,6 +231,14 @@ export const getTask = readUseCase(
         // Lo mismo que crear una subtarea: escribir en el proyecto y no ser una de ellas.
         transfer: write && addSubtask,
         restore: task.trashed && mayWrite && !parentTrashed,
+        // En un proyecto archivado se ven y se revocan los accesos; darlos lo rechaza `core`.
+        share:
+          !task.trashed &&
+          actor.via === "session" &&
+          (await can(tx, actor, "members.manage", {
+            kind: "workspace",
+            workspaceId: task.workspaceId,
+          })),
         createTags:
           write &&
           (await can(tx, actor, "structure.create", {
