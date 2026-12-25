@@ -2,11 +2,12 @@
 // `auth.api.acceptInvitation`. Valida que esté pendiente, vigente y sea del email de la sesión;
 // crea la membresía si no existía (si existe, conserva su rol), suma el grant si es guest, marca la
 // invitación como aceptada y emite. Si algo falla, no queda nada.
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Actor } from "../../auth/can";
 import { lockWorkspaceForWrite, resolveGrantTarget } from "../../auth/resolve";
 import { type MemberRole, memberRole } from "../../auth/roles";
-import { invitation, member, user } from "../../db/schema/auth";
+import { invitation, member, organization, user } from "../../db/schema/auth";
+import { tasks } from "../../db/schema/work";
 import { Conflict, Forbidden, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { addGrant } from "../../grants/add";
@@ -131,11 +132,21 @@ export const acceptInvitation = writeUseCase(
       payload: { invitationId, userId: actor.userId },
     });
     for (const event of events) await emit(event);
+    // Para llevarle a ella; en la papelera, a lo compartido.
+    const [task] =
+      grant?.resourceType === "task"
+        ? await tx
+            .select({ key: sql<string>`${organization.key} || '-' || ${tasks.number}` })
+            .from(tasks)
+            .innerJoin(organization, eq(organization.id, tasks.workspaceId))
+            .where(and(eq(tasks.id, grant.resourceId), isNull(tasks.deletedAt)))
+        : [];
     return {
       workspaceId: row.workspaceId,
       role,
       grant:
         grant === null ? null : { resourceType: grant.resourceType, resourceId: grant.resourceId },
+      taskKey: task?.key ?? null,
     };
   },
 );

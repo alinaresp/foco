@@ -4,7 +4,7 @@
 // y borrar la lista. Marcar se pinta al instante; borrar una lista con ítems pide confirmación.
 import type { TaskDetail } from "@foco/core";
 import { useMutation } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
+import { Square, SquareCheck, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { useHydrated } from "../account/use-hydrated";
@@ -133,6 +133,7 @@ function Checklist({
               {item.text}
             </span>
           );
+          const State = item.done ? SquareCheck : Square;
           return (
             <li key={item.itemId}>
               <EditableLine
@@ -165,27 +166,36 @@ function Checklist({
                   ) : null
                 }
               >
-                <label className="flex min-h-11 items-center gap-3">
-                  <input
-                    type="checkbox"
-                    className="size-5 shrink-0"
-                    checked={item.done}
-                    disabled={!write || !hydrated}
-                    onChange={(event) => {
-                      const checked = event.target.checked;
-                      change(
-                        patchItems((items) =>
-                          items.map((other) =>
-                            other.itemId === item.itemId ? { ...other, done: checked } : other,
+                {write ? (
+                  <label className="flex min-h-11 items-center gap-3">
+                    <input
+                      type="checkbox"
+                      className="size-5 shrink-0"
+                      checked={item.done}
+                      disabled={!hydrated}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        change(
+                          patchItems((items) =>
+                            items.map((other) =>
+                              other.itemId === item.itemId ? { ...other, done: checked } : other,
+                            ),
                           ),
-                        ),
-                        () =>
-                          updateItem.mutateAsync({ taskId, itemId: item.itemId, done: checked }),
-                      );
-                    }}
-                  />
-                  {text}
-                </label>
+                          () =>
+                            updateItem.mutateAsync({ taskId, itemId: item.itemId, done: checked }),
+                        );
+                      }}
+                    />
+                    {text}
+                  </label>
+                ) : (
+                  // Quien solo mira ve su estado, no una casilla que no puede marcar (FLUJO §16).
+                  <p className="flex min-h-11 items-center gap-3">
+                    <State aria-hidden="true" className="text-muted-foreground size-5 shrink-0" />
+                    <span className="sr-only">{t(item.done ? "itemDone" : "itemPending")}</span>
+                    {text}
+                  </p>
+                )}
               </EditableLine>
             </li>
           );

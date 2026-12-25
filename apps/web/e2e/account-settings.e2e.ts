@@ -286,6 +286,11 @@ test("web.switch-workspace-order: las páginas de la cuenta enseñan el workspac
   await workspace(guest, "Taller Unax", "TUN");
   await mutate(guest, "invitations.accept", { invitationId });
   await guest.goto("/me");
+  // Desde el suyo, lo que le han compartido en otro está a mano.
+  const nav = guest.getByRole("navigation", { name: "Navegación principal" });
+  await nav.getByRole("link", { name: "Compartido" }).click();
+  await expect(guest.getByRole("main").getByRole("link", { name: /Obra/ })).toBeVisible();
+  await guest.goto("/me");
   const switcher = guest.getByRole("button", { name: /^Cambiar de workspace/ });
   await switcher.click();
   await guest.getByRole("button", { name: /Casa Itsaso/ }).click();

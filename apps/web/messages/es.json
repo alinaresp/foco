@@ -160,7 +160,15 @@
   },
   "shared": {
     "title": "Compartido conmigo",
-    "empty": "Aún no te han compartido nada."
+    "empty": "Aún no te han compartido nada.",
+    "projects": "Proyectos",
+    "tasks": "Tareas",
+    "archived": "Archivado: solo puedes ver",
+    "can": {
+      "view": "Puedes ver",
+      "comment": "Puedes ver y comentar",
+      "edit": "Puedes ver, comentar y editar"
+    }
   },
   "roles": {
     "owner": "Propietario",
@@ -356,6 +364,7 @@
   "shell": {
     "navLabel": "Navegación principal",
     "myTasks": "Mis tareas",
+    "shared": "Compartido",
     "focus": "Foco",
     "sections": "Secciones",
     "board": "Tablero",
@@ -643,6 +652,8 @@
     "deleteChecklist": "Borrar la checklist {name}",
     "deleteChecklistIntro": "{count, plural, one {Se borra con su ítem.} other {Se borra con sus # ítems.}} No se puede deshacer.",
     "addChecklist": "Nueva checklist",
+    "itemDone": "Hecho:",
+    "itemPending": "Pendiente:",
     "itemText": "Texto del ítem",
     "itemInvalid": "Escribe un texto de 1 a 500 caracteres.",
     "editItem": "Editar «{text}»",

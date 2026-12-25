@@ -2,9 +2,10 @@
 
 // Navegación inferior en móvil (DESIGN-SYSTEM §5): Tablero, Lista, Foco y Yo; Buscar llega en
 // F3. Tablero y Lista llevan al tablero abierto o, fuera de uno, al último que se abrió. Va al final de
-// la página y se queda pegada abajo: nada queda detrás de ella. La de un guest es otra (F3-T02).
+// la página y se queda pegada abajo: nada queda detrás de ella. La de un
+// guest tiene Compartido y Foco; Buscar y Avisos llegan en F3.
 import type { WorkspaceStructure } from "@foco/core";
-import { CircleUserRound, Columns3, List, Timer } from "lucide-react";
+import { CircleUserRound, Columns3, List, Timer, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -16,6 +17,9 @@ const itemClass =
   "flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground " +
   "aria-[current=page]:font-semibold aria-[current=page]:text-link";
 
+const barClass =
+  "border-border bg-card sticky bottom-0 z-20 shrink-0 border-t pb-[env(safe-area-inset-bottom)] md:hidden";
+
 export function BottomNav({ structure }: { structure: WorkspaceStructure }) {
   const t = useTranslations("shell");
   const pathname = usePathname();
@@ -25,10 +29,7 @@ export function BottomNav({ structure }: { structure: WorkspaceStructure }) {
   const open = boardLinks(structure, { archived: true }).find((board) => board.path === pathname);
   const board = open ?? last;
   return (
-    <nav
-      aria-label={t("sections")}
-      className="border-border bg-card sticky bottom-0 z-20 shrink-0 border-t pb-[env(safe-area-inset-bottom)] md:hidden"
-    >
+    <nav aria-label={t("sections")} className={barClass}>
       <ul className="flex">
         {board === null ? null : (
           <>
@@ -76,6 +77,33 @@ export function BottomNav({ structure }: { structure: WorkspaceStructure }) {
             {t("me")}
           </Link>
         </li>
+      </ul>
+    </nav>
+  );
+}
+
+export function GuestBottomNav() {
+  const t = useTranslations("shell");
+  const pathname = usePathname();
+  const items = [
+    { href: "/compartido", icon: Users, label: t("shared") },
+    { href: "/foco", icon: Timer, label: t("focus") },
+  ];
+  return (
+    <nav aria-label={t("sections")} className={barClass}>
+      <ul className="flex">
+        {items.map(({ href, icon: Icon, label }) => (
+          <li key={href} className="flex-1">
+            <Link
+              href={href}
+              className={itemClass}
+              aria-current={pathname === href ? "page" : undefined}
+            >
+              <Icon aria-hidden="true" className="size-5" />
+              {label}
+            </Link>
+          </li>
+        ))}
       </ul>
     </nav>
   );

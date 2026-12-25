@@ -1,7 +1,8 @@
 "use client";
 
 // Aceptar (FLUJO §4): la membresía (y el grant, si lo lleva) los crea `core` en una transacción.
-// Sin grant, el workspace pasa a ser el activo y se va a su Mis tareas; con grant, a lo compartido.
+// Sin grant, el workspace pasa a ser el activo y se va a su Mis tareas; con grant,
+// a la tarea compartida o, si es un proyecto, a lo compartido.
 import { useMutation } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
@@ -10,6 +11,7 @@ import { FormMessage } from "../../../components/account/account-shell";
 import { useHydrated } from "../../../components/account/use-hydrated";
 import { apiError } from "../../../components/api/errors";
 import { useTRPC } from "../../../components/api/trpc";
+import { taskPath } from "../../../components/shell/paths";
 import { Button } from "../../../components/ui/button";
 
 export function AcceptInvitation({ invitationId }: { invitationId: string }) {
@@ -52,7 +54,7 @@ export function AcceptInvitation({ invitationId }: { invitationId: string }) {
       const result = await accept.mutateAsync({ invitationId });
       if (result.grant !== null) {
         setLeaving(true);
-        window.location.assign("/compartido");
+        window.location.assign(result.taskKey === null ? "/compartido" : taskPath(result.taskKey));
         return;
       }
       await open(result.workspaceId);

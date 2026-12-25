@@ -1,0 +1,114 @@
+// F3-T02, «Compartido conmigo» (FLUJO §16): un guest entra, ve lo compartido y nada más, sin controles
+// por encima de su nivel. escalation.guest-task-grant-cannot-list-board y
+// escalation.guest-comment-grant-cannot-edit-title, en la página y en la API.
+import type { Page } from "@playwright/test";
+import { linkFromMailbox, signUp } from "./support/account";
+import { mutate, query } from "./support/api";
+import { violations } from "./support/axe";
+import { setUpBoard } from "./support/board";
+import { WEB_URL } from "./support/env";
+import { expect, test } from "./support/test";
+import { textOutsideCatalog } from "./support/visible-text";
+
+const GUEST = "eufemia@foco.test";
+
+/** a11y.axe-pages: en claro y en oscuro, y todo el texto del catálogo. */
+async function check(page: Page, where: string) {
+  for (const colorScheme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator("html")).toHaveClass(new RegExp(colorScheme));
+    expect(await violations(page), `${where} (${colorScheme})`).toEqual([]);
+  }
+  expect(await textOutsideCatalog(page), where).toEqual([]);
+}
+
+test("un guest entra, ve lo compartido y nada más", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const { url, workspaceId, boardId, task, add } = await setUpBoard(
+    page,
+    "casilda@foco.test",
+    "CAS",
+  );
+  const other = await add("Otra del mismo tablero");
+  const invite = (grant: object) =>
+    mutate<{ invitationId?: string }>(page, "invitations.create", {
+      workspaceId,
+      email: GUEST,
+      role: "guest",
+      grant,
+    });
+  await invite({ resourceType: "task", resourceId: task.taskId, level: "comment" });
+
+  // Acepta desde su invitación y llega a la tarea.
+  const guest = await (await browser.newContext()).newPage();
+  const invitation = await linkFromMailbox(guest, GUEST, "/invitacion/");
+  await guest.goto(invitation);
+  await signUp(guest, GUEST);
+  await guest.goto(await linkFromMailbox(guest, GUEST, "/verificar?token="));
+  await guest.getByRole("button", { name: "Confirmar mi email" }).click();
+  await guest.waitForURL("**/invitacion/*");
+  await guest.getByRole("button", { name: "Aceptar", exact: false }).click();
+  await guest.waitForURL(`**/t/${task.key}`);
+  const title = guest.getByRole("heading", { level: 1, name: /Un título largo/ });
+  await expect(title).toBeVisible();
+
+  // Sin controles por encima de `comment`: ocultos, no deshabilitados.
+  await expect(guest.getByRole("button", { name: `Acciones de ${task.key}` })).toHaveCount(0);
+  await expect(guest.locator("main :disabled, main [aria-disabled=true]")).toHaveCount(0);
+  await expect(guest.locator("main").getByRole("textbox")).toHaveCount(0);
+  await check(guest, "la tarea de un guest");
+  const refused = await guest.request.post("/api/trpc/tasks.update", {
+    headers: { origin: WEB_URL },
+    data: { taskId: task.taskId, changes: { title: "Cambiado" } },
+  });
+  expect(refused.status()).toBe(403);
+  await guest.reload();
+  await expect(title).toBeVisible();
+
+  // Ni el tablero, ni sus otras tareas.
+  const input = encodeURIComponent(JSON.stringify({ boardId }));
+  expect((await guest.request.get(`/api/trpc/tasks.list?input=${input}`)).status()).toBe(404);
+  for (const path of [url, `/t/${other.key}`]) {
+    expect((await guest.request.get(path)).status(), path).toBe(404);
+  }
+
+  // Su inicio es lo compartido, y ahí solo está la tarea.
+  await guest.goto("/me");
+  await guest.waitForURL("**/compartido");
+  const main = guest.getByRole("main");
+  await expect(main.getByRole("link")).toHaveCount(1);
+  await expect(main.getByRole("link")).toContainText(task.key);
+  await expect(main.getByText("Puedes ver y comentar", { exact: true })).toBeVisible();
+  const nav = guest.getByRole("navigation", { name: "Navegación principal" });
+  await expect(nav.getByRole("link", { name: "Compartido" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(nav.getByRole("link", { name: "Mis tareas" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Ajustes del workspace" })).toHaveCount(0);
+
+  // Ahora también el proyecto, para editar: la tarea hereda ese nivel.
+  const { projects } = await query<{ projects: { projectId: string }[] }>(
+    page,
+    "workspaces.structure",
+    { slug: new URL(url, WEB_URL).pathname.split("/")[2] },
+  );
+  await invite({ resourceType: "project", resourceId: projects[0]!.projectId, level: "edit" });
+  await guest.reload();
+  await expect(main.getByText("Puedes ver, comentar y editar", { exact: true })).toHaveCount(2);
+  await check(guest, "/compartido");
+
+  // En el móvil, su navegación inferior; el proyecto lleva a su tablero, sin gestión de columnas.
+  await guest.setViewportSize({ width: 375, height: 740 });
+  const sections = guest.getByRole("navigation", { name: "Secciones" });
+  await expect(sections.getByRole("link")).toHaveText(["Compartido", "Foco"]);
+  await check(guest, "/compartido en el móvil");
+  await main.getByRole("link", { name: /Reforma/ }).click();
+  await main.getByRole("link", { name: "Obra" }).click();
+  await expect(guest.getByRole("region", { name: "Columnas del tablero" })).toBeVisible();
+  await expect(
+    guest.getByRole("button", { name: /Acciones de la columna|Nueva columna/ }),
+  ).toHaveCount(0);
+  await sections.getByRole("link", { name: "Compartido" }).click();
+  await guest.waitForURL("**/compartido");
+});

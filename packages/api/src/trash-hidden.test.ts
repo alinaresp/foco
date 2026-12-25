@@ -17,7 +17,7 @@ const CHECKED = [
   "columns",
   "focus",
   "folders",
-  // Personas con acceso a un recurso: nada de su contenido.
+  // Personas con acceso, y lo compartido conmigo: su caso, en usecases/grants/shared.test.ts.
   "grants",
   "invitations",
   "people",

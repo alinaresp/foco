@@ -2,12 +2,10 @@
 // mismo recurso, se queda el nivel más alto. Lo usan aceptar una invitación y crear una con grant
 // para quien ya es guest.
 import { and, eq } from "drizzle-orm";
-import type { GrantLevel } from "../auth/roles";
+import { type GrantLevel, LEVEL_RANK } from "../auth/roles";
 import type { Tx } from "../db/client";
 import { grants } from "../db/schema/grants";
 import type { GrantSpec } from "../schemas/invitation";
-
-const LEVEL_RANK: Record<GrantLevel, number> = { view: 0, comment: 1, edit: 2 };
 
 /** Devuelve el nivel que queda y si cambió algo (para emitir `grant.created` solo entonces). */
 export async function addGrant(

@@ -3,10 +3,10 @@
 // Marco de la app (DESIGN-SYSTEM §5). Desde 1024 px, barra lateral completa de 264 px: selector de
 // workspace, «Mis tareas», árbol de proyectos y ajustes. De 768 a 1023 px, barra de iconos de 64 px
 // con tooltip y nombre accesible; «Proyectos» abre el árbol en un panel. Por debajo de 768 px, barra
-// superior con el selector y el árbol plegable (la navegación inferior llega con su vista). Solo se
-// muestran destinos ya entregados: Buscar y Avisos aparecen en su fase.
+// superior con el selector y el árbol plegable, y la navegación inferior. Un guest tiene «Compartido» en
+// lugar de «Mis tareas». Solo se muestran destinos ya entregados: Buscar y Avisos aparecen en su fase.
 import type { AccountSummary, WorkspaceStructure } from "@foco/core";
-import { FolderTree, ListTodo, Settings, Timer, Trash2, X } from "lucide-react";
+import { FolderTree, ListTodo, Settings, Timer, Trash2, Users, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { SignInAgain } from "../account/sign-in-again";
@@ -21,7 +21,7 @@ import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 
 import { useEscape } from "./use-escape";
 import { AccountMenu } from "./account-menu";
 import { homePath, trashPath } from "./paths";
-import { BottomNav } from "./bottom-nav";
+import { BottomNav, GuestBottomNav } from "./bottom-nav";
 import { ProjectTree } from "./project-tree";
 import { type WorkspaceOption, WorkspaceSwitcher } from "./workspace-switcher";
 
@@ -86,7 +86,10 @@ export function AppShell({
   const trashHref = trashPath(structure.slug);
   const homeHref = homePath(structure.slug);
   const switcher = { current, workspaces, canCreate: account.canCreateWorkspace };
-  const showSettings = structure.role !== "guest";
+  const guest = structure.role === "guest";
+  const showSettings = !guest;
+  // También desde un workspace propio, si en otro es guest.
+  const showShared = guest || workspaces.some(({ role }) => role === "guest");
   const here = (href: string) => (pathname === href ? "page" : undefined);
 
   return (
@@ -101,10 +104,22 @@ export function AppShell({
             <aside className="border-border bg-card hidden w-66 shrink-0 flex-col gap-4 border-r p-3 lg:flex">
               <nav aria-label={t("navLabel")} className="flex flex-1 flex-col gap-4">
                 <WorkspaceSwitcher {...switcher} />
-                <Link href={homeHref} className={navLinkClass} aria-current={here("/me")}>
-                  <ListTodo aria-hidden="true" className="size-5" />
-                  {t("myTasks")}
-                </Link>
+                {guest ? null : (
+                  <Link href={homeHref} className={navLinkClass} aria-current={here("/me")}>
+                    <ListTodo aria-hidden="true" className="size-5" />
+                    {t("myTasks")}
+                  </Link>
+                )}
+                {showShared ? (
+                  <Link
+                    href="/compartido"
+                    className={navLinkClass}
+                    aria-current={here("/compartido")}
+                  >
+                    <Users aria-hidden="true" className="size-5" />
+                    {t("shared")}
+                  </Link>
+                ) : null}
                 <Link href="/foco" className={navLinkClass} aria-current={here("/foco")}>
                   <Timer aria-hidden="true" className="size-5" />
                   {t("focus")}
@@ -130,15 +145,28 @@ export function AppShell({
             <aside className="border-border bg-card hidden w-16 shrink-0 flex-col items-center gap-2 border-r py-3 md:flex lg:hidden">
               <nav aria-label={t("navLabel")} className="flex flex-1 flex-col items-center gap-2">
                 <WorkspaceSwitcher {...switcher} compact />
-                <Link
-                  href={homeHref}
-                  className={railButtonClass}
-                  aria-label={t("myTasks")}
-                  title={t("myTasks")}
-                  aria-current={here("/me")}
-                >
-                  <ListTodo aria-hidden="true" className="size-5" />
-                </Link>
+                {guest ? null : (
+                  <Link
+                    href={homeHref}
+                    className={railButtonClass}
+                    aria-label={t("myTasks")}
+                    title={t("myTasks")}
+                    aria-current={here("/me")}
+                  >
+                    <ListTodo aria-hidden="true" className="size-5" />
+                  </Link>
+                )}
+                {showShared ? (
+                  <Link
+                    href="/compartido"
+                    className={railButtonClass}
+                    aria-label={t("shared")}
+                    title={t("shared")}
+                    aria-current={here("/compartido")}
+                  >
+                    <Users aria-hidden="true" className="size-5" />
+                  </Link>
+                ) : null}
                 <Link
                   href="/foco"
                   className={railButtonClass}
@@ -226,17 +254,15 @@ export function AppShell({
                     className="appear flex max-h-[60dvh] flex-col gap-2 overflow-y-auto"
                   >
                     {/* El resto lo tiene en la navegación inferior. */}
-                    {structure.role === "guest" ? (
-                      <>
-                        <Link href={homeHref} className={navLinkClass} aria-current={here("/me")}>
-                          <ListTodo aria-hidden="true" className="size-5" />
-                          {t("myTasks")}
-                        </Link>
-                        <Link href="/foco" className={navLinkClass} aria-current={here("/foco")}>
-                          <Timer aria-hidden="true" className="size-5" />
-                          {t("focus")}
-                        </Link>
-                      </>
+                    {!guest && showShared ? (
+                      <Link
+                        href="/compartido"
+                        className={navLinkClass}
+                        aria-current={here("/compartido")}
+                      >
+                        <Users aria-hidden="true" className="size-5" />
+                        {t("shared")}
+                      </Link>
                     ) : null}
                     <ProjectTree structure={structure} />
                     <Link href={trashHref} className={navLinkClass} aria-current={here(trashHref)}>
@@ -255,7 +281,7 @@ export function AppShell({
               <main className="mx-auto flex w-full max-w-[1600px] min-w-0 flex-1 flex-col gap-4 p-4 max-md:has-[[data-board-view]]:min-h-0 max-md:has-[[data-board-view]]:gap-2 max-md:has-[[data-board-view]]:overflow-y-auto max-md:has-[[data-board-view]]:py-2 md:p-8">
                 {children}
               </main>
-              {structure.role === "guest" ? null : <BottomNav structure={structure} />}
+              {guest ? <GuestBottomNav /> : <BottomNav structure={structure} />}
             </div>
           </div>
         </FocusProvider>

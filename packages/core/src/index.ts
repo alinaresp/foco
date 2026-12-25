@@ -62,6 +62,8 @@ export { changeMemberRole } from "./usecases/members/change-role";
 export { listAccess } from "./usecases/grants/list";
 export type { AccessList, AccessPerson } from "./usecases/grants/list";
 export { revokeGrant } from "./usecases/grants/revoke";
+export { listShared } from "./usecases/grants/shared";
+export type { SharedWithMe } from "./usecases/grants/shared";
 export { createInvitation } from "./usecases/invitations/create";
 export { cancelInvitation } from "./usecases/invitations/cancel";
 export { resendInvitation } from "./usecases/invitations/resend";

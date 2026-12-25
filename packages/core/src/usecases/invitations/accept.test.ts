@@ -67,6 +67,7 @@ describe("aceptar", () => {
       workspaceId: world.workspaces.foc,
       role: "guest",
       grant: { resourceType: "project", resourceId: world.resources.project },
+      taskKey: null,
     });
     expect(await statusOf(conn(), invitationId)).toBe("accepted");
     const [grant] = await conn()

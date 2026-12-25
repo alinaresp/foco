@@ -11,6 +11,7 @@ export const SERVER_LOGS = "test-results/servidores";
 export const E2E_SIGNUP_EMAILS = [
   "vera@foco.test",
   "leocadia@foco.test",
+  "casilda@foco.test",
   "ivan@foco.test",
   "olga@foco.test",
   "rita@foco.test",

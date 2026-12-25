@@ -12,3 +12,5 @@ export type GrantResourceType = z.infer<typeof grantResourceType>;
 export const GRANT_LEVELS = ["view", "comment", "edit"] as const;
 export const grantLevel = z.enum(GRANT_LEVELS);
 export type GrantLevel = z.infer<typeof grantLevel>;
+/** Cada nivel incluye los anteriores. */
+export const LEVEL_RANK: Record<GrantLevel, number> = { view: 0, comment: 1, edit: 2 };
