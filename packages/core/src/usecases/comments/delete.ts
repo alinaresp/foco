@@ -5,6 +5,7 @@ import { count, eq, sql } from "drizzle-orm";
 import { type Actor, authorize } from "../../auth/can";
 import { commentOf } from "../../comments/resolve";
 import type { Tx } from "../../db/client";
+import { attachments } from "../../db/schema/attachments";
 import { comments, mentions } from "../../db/schema/comments";
 import { NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
@@ -38,6 +39,7 @@ export const deleteComment = writeUseCase(
         .set({ bodyMd: "", authorId: null, editedAt: null, deletedAt: sql`now()` })
         .where(eq(comments.id, comment.id));
       await tx.delete(mentions).where(eq(mentions.commentId, comment.id));
+      await tx.delete(attachments).where(eq(attachments.commentId, comment.id));
     } else {
       await tx.delete(comments).where(eq(comments.id, comment.id));
       if (comment.parentId !== null) {

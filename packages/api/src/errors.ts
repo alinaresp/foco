@@ -4,6 +4,7 @@
 import { Conflict, Forbidden, Invalid, NotFound, RateLimited } from "@foco/core";
 import { TRPCError } from "@trpc/server";
 import { getHTTPStatusCodeFromError } from "@trpc/server/http";
+import { TRPC_ERROR_CODES_BY_KEY } from "@trpc/server/rpc";
 import { ZodError } from "zod";
 
 export const ERROR_MESSAGES = {
@@ -113,4 +114,19 @@ export function toPublicError(error: unknown): PublicError {
     if (error.code !== "INTERNAL_SERVER_ERROR") return new PublicError(error.code, {}, error);
   }
   return new PublicError("INTERNAL_SERVER_ERROR", {}, error);
+}
+
+/** Lo que recibe el cliente. Solo los campos públicos, uno a uno: nada que venga en `publicData`
+ * además de ellos sale. Sin `path`: el cliente ya sabe a qué llamó. */
+export function publicErrorShape(error: PublicError, requestId?: string) {
+  const { reason, fields, retryAfterSeconds } = error.publicData;
+  const data: PublicErrorData & { code: string; httpStatus: number; requestId?: string } = {
+    code: error.code,
+    httpStatus: getHTTPStatusCodeFromError(error),
+    ...(requestId === undefined ? {} : { requestId }),
+    ...(typeof reason === "string" ? { reason } : {}),
+    ...(Array.isArray(fields) ? { fields: fields.filter((f) => typeof f === "string") } : {}),
+    ...(typeof retryAfterSeconds === "number" ? { retryAfterSeconds } : {}),
+  };
+  return { message: error.message, code: TRPC_ERROR_CODES_BY_KEY[error.code], data };
 }

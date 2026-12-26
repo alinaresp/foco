@@ -153,8 +153,8 @@ Lista única. Se validan al arrancar: si falta una obligatoria, el servicio no a
 | `WS_PATH` | worker | No | Ruta del WebSocket (`/ws`). El worker lo acepta además en `/`, que es como llega si el proxy recorta el prefijo |
 | `WORKER_URL` | web | No | URL interna del worker para la salud agregada de `/api/health` (`http://localhost:3001`; en Coolify, `http://worker:3001`) |
 | `WS_PUBLIC_URL` | web | No | URL del WebSocket que usa el navegador. Por defecto, `/ws` en el mismo origen (como en Coolify); en desarrollo, `ws://localhost:3001/ws`, porque web y worker escuchan en puertos distintos y Next no reenvía WebSockets |
-| `ATTACHMENTS_DIR` | web, worker | No | Directorio de adjuntos (`/data/attachments`). Los adjuntos llegan en F3; hasta entonces está vacío |
-| `ATTACHMENTS_QUOTA_MB` | web | No | Cuota por workspace (2048), desde F3 |
+| `ATTACHMENTS_DIR` | web, worker | No | Directorio de adjuntos (`/data/attachments`) |
+| `ATTACHMENTS_QUOTA_MB` | web | No | Cuota de adjuntos por workspace, en MB (2048). Lo borrado cuenta hasta que su archivo se retira ([TRD D104](docs/TRD.md#15-decisiones)) |
 | `LOG_LEVEL` | todos | No | `info` por defecto |
 
 Para el CLI (en el equipo de quien lo usa): `FOCO_URL`, `FOCO_TOKEN` y `FOCO_WORKSPACE` sustituyen la configuración guardada por `foco auth login` y `foco workspace use`. El token guardado solo se envía a la dirección con la que se guardó: con otra `FOCO_URL` hace falta también `FOCO_TOKEN`. La dirección debe ser `https://`, salvo en el propio equipo.

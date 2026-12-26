@@ -18,6 +18,11 @@ export const isFocusEvent = (event: Pick<StoredEvent, "type">): boolean =>
 export const changesTaskTime = (event: Pick<StoredEvent, "type" | "taskId">): boolean =>
   event.type === "pomodoro.completed" && event.taskId !== null;
 
+/** Los de un adjunto aún sin publicar: solo existe para quien lo subió, que ya tiene la respuesta de su
+ * petición. No salen por ningún canal (TRD D104). */
+export const isDraftEvent = (event: Pick<StoredEvent, "type">): boolean =>
+  event.type.startsWith("attachment.");
+
 /** Los que cambian a qué llega una cuenta, que está en su payload: ella los oye por su `user:`, aunque
  * no pueda oír el workspace. Los mismos que el índice `events_access_user_created_idx`. */
 export const ACCESS_EVENTS = [
@@ -45,6 +50,7 @@ export const changesColumns = (event: Pick<StoredEvent, "type">): boolean =>
 export function eventChannels(event: StoredEvent): ChannelName[] {
   if (event.type === "workspace.deleted") return event.payload.memberIds.map(userChannel);
   if (isFocusEvent(event)) return event.actorId === null ? [] : [userChannel(event.actorId)];
+  if (isDraftEvent(event)) return [];
   const channels: ChannelName[] = [];
   if (event.workspaceId !== null) channels.push(wsChannel(event.workspaceId));
   if (event.projectId !== null) channels.push(projectChannel(event.projectId));

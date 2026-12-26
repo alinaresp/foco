@@ -1,4 +1,5 @@
-// Punto de entrada de @foco/api: el router tRPC, su contexto y el manejador HTTP.
+// Punto de entrada de @foco/api: el router tRPC, su contexto y los manejadores HTTP.
+export { createAttachmentHandlers } from "./attachments";
 export { ERROR_MESSAGES, isPublicError, PublicError, toPublicError } from "./errors";
 export type { PublicErrorData } from "./errors";
 export { API_ENDPOINT, createApiCaller, createApiHandler } from "./handler";

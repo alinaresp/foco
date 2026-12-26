@@ -1,10 +1,13 @@
 // realtime.replayEvents: qué recibe quien reconecta con su último evento (TRD §8, D23).
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createTestDb, type TestDb } from "../../../test/db";
 import { createWorld, SPARE_RESOURCES, type World } from "../../../test/fixtures/world";
 import { events } from "../../db/schema/events";
+import { parseStored, storedColumns } from "../../events/outbox";
+import { eventChannels } from "../../realtime/channels";
 import { REPLAY_LIMIT } from "../../realtime/protocol";
+import { relatedTaskChannels } from "./related-task-channels";
 import { type Replay, replayEvents } from "./replay-events";
 
 let db: TestDb;
@@ -119,6 +122,35 @@ test("ws.since-replay-abuse: un `since` muy antiguo, o demasiados pendientes, pi
   expect(ids(await replay("member", boardOf("tablero"), since))).toHaveLength(REPLAY_LIMIT);
   await change(0, "La que pasa del límite");
   expect(await replay("member", boardOf("tablero"), since)).toEqual(RESYNC);
+});
+
+test("attachments.draft-event-private: un adjunto sin publicar no sale por ningún canal", async () => {
+  const since = await change(20, "Última");
+  const hija = tasks().boceto.id;
+  for (const taskId of [tasks().portada.id, hija]) {
+    const eventId = await put(10, {
+      type: "attachment.uploaded",
+      projectId: world.resources.project,
+      boardId: boards().tablero.boardId,
+      taskId,
+      payload: { title: "Portada", attachmentId: crypto.randomUUID() },
+    });
+    const [row] = await db.select(storedColumns).from(events).where(eq(events.id, eventId));
+    const event = parseStored(row!);
+    if (typeof event === "string") throw new Error(event);
+    expect(eventChannels(event)).toEqual([]);
+    const open = () => [`task:${tasks().portada.id}`];
+    expect(await relatedTaskChannels(db, { event, open })).toEqual([]);
+  }
+  for (const channel of [
+    boardOf("tablero"),
+    `task:${tasks().portada.id}`,
+    `project:${world.resources.project}`,
+    `ws:${world.workspaces.foc}`,
+  ]) {
+    const found = await replay("owner", channel, since);
+    expect(found).toEqual({ kind: "replay", events: [], resync: false });
+  }
 });
 
 test("una fecha imposible en `sinceAt` no rompe la consulta", async () => {

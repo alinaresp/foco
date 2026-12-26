@@ -2,8 +2,10 @@
 // compose (D29): una base inexistente hace de base caída; un puerto sin nadie, de worker caído.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { Pool } from "pg";
+import { tempStorage } from "../test/attachments";
 import { freezingProxy } from "../test/freezing-proxy";
 import { createPgTestDb } from "../test/pg";
+import { createLocalStorage } from "./attachments/storage";
 import { connectDb } from "./db/connect";
 import type { Db } from "./db/client";
 import { checkHealth, pingDb } from "./health";
@@ -12,7 +14,9 @@ let db: Awaited<ReturnType<typeof createPgTestDb>>;
 let down: ReturnType<typeof connectDb>;
 let worker: ReturnType<typeof Bun.serve>;
 let closedPort: number;
+let temp: Awaited<ReturnType<typeof tempStorage>>;
 beforeAll(async () => {
+  temp = await tempStorage();
   db = await createPgTestDb();
   const url = new URL(db.url);
   url.pathname = `/foco_no_existe_${crypto.randomUUID().replaceAll("-", "")}`;
@@ -28,6 +32,7 @@ beforeAll(async () => {
   await probe.stop(true);
 });
 afterAll(async () => {
+  await temp.remove();
   await worker.stop(true);
   await down.close();
   await db.close();
@@ -37,33 +42,57 @@ const workerUp = () => `http://127.0.0.1:${worker.port}`;
 const workerDown = () => `http://127.0.0.1:${closedPort}`;
 
 test("todo arriba: 200 en el agregado y en scope=self", async () => {
-  expect(await checkHealth({ db, workerUrl: workerUp(), scope: "all" })).toEqual({
+  expect(
+    await checkHealth({ db, workerUrl: workerUp(), storage: temp.storage, scope: "all" }),
+  ).toEqual({
     status: 200,
-    body: { status: "ok", db: "ok", worker: "ok" },
+    body: { status: "ok", db: "ok", worker: "ok", attachmentsFreeMb: expect.any(Number) },
   });
-  expect(await checkHealth({ db, workerUrl: workerUp(), scope: "self" })).toEqual({
+  expect(
+    await checkHealth({ db, workerUrl: workerUp(), storage: temp.storage, scope: "self" }),
+  ).toEqual({
     status: 200,
     body: { status: "ok", db: "ok" },
   });
 });
 
 test("health.503-when-db-down: 503 en el agregado y en scope=self", async () => {
-  expect(await checkHealth({ db: down.db, workerUrl: workerUp(), scope: "all" })).toEqual({
+  expect(
+    await checkHealth({ db: down.db, workerUrl: workerUp(), storage: temp.storage, scope: "all" }),
+  ).toEqual({
     status: 503,
-    body: { status: "error", db: "error", worker: "ok" },
+    body: { status: "error", db: "error", worker: "ok", attachmentsFreeMb: expect.any(Number) },
   });
-  expect(await checkHealth({ db: down.db, workerUrl: workerUp(), scope: "self" })).toEqual({
+  expect(
+    await checkHealth({ db: down.db, workerUrl: workerUp(), storage: temp.storage, scope: "self" }),
+  ).toEqual({
     status: 503,
     body: { status: "error", db: "error" },
   });
 });
 
 test("health.503-when-worker-down: 503 en el agregado; scope=self sigue en 200", async () => {
-  expect(await checkHealth({ db, workerUrl: workerDown(), scope: "all" })).toEqual({
+  expect(
+    await checkHealth({ db, workerUrl: workerDown(), storage: temp.storage, scope: "all" }),
+  ).toEqual({
     status: 503,
-    body: { status: "error", db: "ok", worker: "error" },
+    body: { status: "error", db: "ok", worker: "error", attachmentsFreeMb: expect.any(Number) },
   });
-  expect((await checkHealth({ db, workerUrl: workerDown(), scope: "self" })).status).toBe(200);
+  expect(
+    (await checkHealth({ db, workerUrl: workerDown(), storage: temp.storage, scope: "self" }))
+      .status,
+  ).toBe(200);
+});
+
+test("adjuntos: sin su directorio, 503 en el agregado; la web sola sigue en 200", async () => {
+  const storage = createLocalStorage("/dev/null/adjuntos");
+  const all = await checkHealth({ db, workerUrl: workerUp(), storage, scope: "all" });
+  expect(all).toEqual({
+    status: 503,
+    body: { status: "error", db: "ok", worker: "ok", attachmentsFreeMb: null },
+  });
+  const own = await checkHealth({ db, workerUrl: workerUp(), storage, scope: "self" });
+  expect(own.status).toBe(200);
 });
 
 test("un worker que responde con error, otra cosa o no contesta a tiempo cuenta como caído", async () => {
@@ -90,6 +119,7 @@ test("un worker que responde con error, otra cosa o no contesta a tiempo cuenta 
       const report = await checkHealth({
         db,
         workerUrl: `http://127.0.0.1:${target.port}`,
+        storage: temp.storage,
         scope: "all",
         timeoutMs: 300,
       });

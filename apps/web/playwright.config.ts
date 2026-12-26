@@ -5,6 +5,7 @@
 // permitido es el de los tests.
 import { defineConfig, devices } from "@playwright/test";
 import {
+  E2E_ATTACHMENTS,
   E2E_SIGNUP_EMAILS,
   PRODUCTION_URL,
   SERVER_LOGS,
@@ -33,6 +34,7 @@ const common = {
   // Una clave definida: con FOCO_ENV=test el envío va igualmente al buzón (TRD D32).
   RESEND_API_KEY: "re_e2e_nunca_se_usa",
   NEXT_TELEMETRY_DISABLED: "1",
+  ATTACHMENTS_DIR: E2E_ATTACHMENTS,
   // Todo lo que se puede registrar: lo que no debe salir en un log no sale con ningún nivel.
   LOG_LEVEL: "debug",
 };

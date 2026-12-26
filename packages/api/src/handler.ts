@@ -129,14 +129,14 @@ export function createApiCaller(options: ApiHandlerOptions) {
  * cookies `SameSite=Lax` ya frenan a otro sitio, pero no a otro origen del mismo sitio (otra
  * aplicación en un subdominio hermano).
  */
-function crossOriginWithCookie(request: Request, appUrl: string): boolean {
+export function crossOriginWithCookie(request: Request, appUrl: string): boolean {
   if (request.method === "GET" || request.method === "HEAD") return false;
   if (!request.headers.has("cookie")) return false;
   return request.headers.get("origin") !== new URL(appUrl).origin;
 }
 
 /** Las respuestas de la API son de una persona: ninguna caché las guarda ni las comparte. */
-const NO_STORE = "private, no-store";
+export const NO_STORE = "private, no-store";
 
 export function createApiHandler(options: ApiHandlerOptions) {
   return async (request: Request): Promise<Response> => {

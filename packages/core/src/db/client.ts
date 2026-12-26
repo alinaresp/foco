@@ -2,6 +2,7 @@
 // PGlite (tests): los casos de uso solo ven `Db` y `Tx`.
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT, PgTransaction } from "drizzle-orm/pg-core";
+import * as attachmentTables from "./schema/attachments";
 import * as authTables from "./schema/auth";
 import * as commentTables from "./schema/comments";
 import * as devMailboxTables from "./schema/dev-mailbox";
@@ -18,6 +19,7 @@ export const schema = {
   ...devMailboxTables,
   ...workTables,
   ...commentTables,
+  ...attachmentTables,
   ...focusTables,
   ...tokenTables,
 };

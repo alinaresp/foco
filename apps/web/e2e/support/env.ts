@@ -7,6 +7,9 @@ export const WORKER_WS_URL = `ws://localhost:${WORKER_PORT}/ws`;
 /** Lo que escribe cada servidor, en un archivo con su nombre; desde la raíz del repo. */
 export const SERVER_LOGS = "test-results/servidores";
 
+/** Adjuntos de los servidores: fuera del repo, en el contenedor de los tests. */
+export const E2E_ATTACHMENTS = "/tmp/foco-e2e-adjuntos";
+
 /** FOCO_SIGNUP_EMAILS de los E2E: cada test usa la suya, así el orden no importa. */
 export const E2E_SIGNUP_EMAILS = [
   "vera@foco.test",
@@ -78,6 +81,7 @@ export const E2E_SIGNUP_EMAILS = [
   "salma@foco.test",
   "hermelinda@foco.test",
   "iluminada@foco.test",
+  "petronila@foco.test",
 ];
 
 /** Un email que no está en la lista permitida ni tiene invitación. */

@@ -7,7 +7,12 @@ import { PRODUCTION_URL, WEB_URL } from "./support/env";
 test("GET /api/health y ?scope=self dan 200 con todo arriba", async ({ request }) => {
   const all = await request.get(`${WEB_URL}/api/health`);
   expect(all.status()).toBe(200);
-  expect(await all.json()).toEqual({ status: "ok", db: "ok", worker: "ok" });
+  expect(await all.json()).toEqual({
+    status: "ok",
+    db: "ok",
+    worker: "ok",
+    attachmentsFreeMb: expect.any(Number),
+  });
   expect(all.headers()["cache-control"]).toContain("no-store");
   const self = await request.get(`${WEB_URL}/api/health?scope=self`);
   expect(self.status()).toBe(200);
@@ -19,7 +24,12 @@ test("health.503-when-worker-down: sin worker, el agregado da 503 y scope=self 2
 }) => {
   const all = await request.get(`${PRODUCTION_URL}/api/health`);
   expect(all.status()).toBe(503);
-  expect(await all.json()).toEqual({ status: "error", db: "ok", worker: "error" });
+  expect(await all.json()).toEqual({
+    status: "error",
+    db: "ok",
+    worker: "error",
+    attachmentsFreeMb: expect.any(Number),
+  });
   const self = await request.get(`${PRODUCTION_URL}/api/health?scope=self`);
   expect(self.status()).toBe(200);
 });

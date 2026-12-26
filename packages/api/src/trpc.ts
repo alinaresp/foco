@@ -9,8 +9,7 @@ import {
 } from "@foco/core";
 import { initTRPC, TRPCError } from "@trpc/server";
 import { getHTTPStatusCodeFromError } from "@trpc/server/http";
-import { TRPC_ERROR_CODES_BY_KEY } from "@trpc/server/rpc";
-import { PublicError, toPublicError, type PublicErrorData } from "./errors";
+import { PublicError, publicErrorShape, toPublicError } from "./errors";
 import type { Services, SessionInfo } from "./services";
 import type { TokenCaller } from "./token";
 
@@ -44,22 +43,7 @@ const t = initTRPC
     isDev: false,
     errorFormatter({ error, ctx }) {
       const publicError = error instanceof PublicError ? error : toPublicError(error);
-      // Sin `path`: el cliente ya sabe a qué llamó. Solo los campos públicos, uno a uno: nada que
-      // venga en `publicData` además de ellos llega al cliente.
-      const { reason, fields, retryAfterSeconds } = publicError.publicData;
-      const data: PublicErrorData & { code: string; httpStatus: number; requestId?: string } = {
-        code: publicError.code,
-        httpStatus: getHTTPStatusCodeFromError(publicError),
-        ...(ctx === undefined ? {} : { requestId: ctx.requestId }),
-        ...(typeof reason === "string" ? { reason } : {}),
-        ...(Array.isArray(fields) ? { fields: fields.filter((f) => typeof f === "string") } : {}),
-        ...(typeof retryAfterSeconds === "number" ? { retryAfterSeconds } : {}),
-      };
-      return {
-        message: publicError.message,
-        code: TRPC_ERROR_CODES_BY_KEY[publicError.code],
-        data,
-      };
+      return publicErrorShape(publicError, ctx?.requestId);
     },
   });
 

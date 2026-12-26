@@ -201,3 +201,11 @@ export {
 } from "./limits/session";
 export type { SessionLimiter } from "./limits/session";
 export { forwardedIp } from "./limits/ip";
+
+// Adjuntos (F3).
+export { createLocalStorage } from "./attachments/storage";
+export type { Storage } from "./attachments/storage";
+export { uploadAttachment } from "./attachments/upload";
+export type { Upload } from "./attachments/upload";
+export { getAttachment } from "./usecases/attachments/get";
+export { INLINE_IMAGE_TYPES } from "./schemas/attachment";

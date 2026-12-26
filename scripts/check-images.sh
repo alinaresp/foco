@@ -180,7 +180,7 @@ fi
 migrate_exit="$("${compose[@]}" ps -a migrate --format '{{.ExitCode}}')"
 [ "$migrate_exit" = "0" ] && ok "migrate terminó con 0" || fail "migrate terminó con $migrate_exit"
 health="$(curl -sS -w ' %{http_code}' "http://127.0.0.1:${web_port}/api/health" || true)"
-[ "$health" = '{"status":"ok","db":"ok","worker":"ok"} 200' ] && ok "/api/health: $health" \
+[[ "$health" =~ ^'{"status":"ok","db":"ok","worker":"ok","attachmentsFreeMb":'[0-9]+'} 200'$ ]] && ok "/api/health: $health" \
   || fail "/api/health: $health"
 page="$(curl -sS "http://127.0.0.1:${web_port}/entrar" || true)"
 css="$(grep -oE '/_next/static/[^"]+\.css' <<<"$page" | head -1 || true)"

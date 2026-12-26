@@ -3,6 +3,7 @@
 // y el README. La respuesta no lleva detalles de errores: solo qué parte falla.
 import { sql } from "drizzle-orm";
 import { Pool, type QueryConfig } from "pg";
+import type { Storage } from "./attachments/storage";
 import type { Db } from "./db/client";
 
 export const HEALTH_TIMEOUT_MS = 2_000;
@@ -106,27 +107,44 @@ async function pingWorker(workerUrl: string, timeoutMs: number): Promise<boolean
   }
 }
 
+/** Lo que queda libre para los adjuntos, en MB; `null` si su directorio no responde a tiempo. */
+async function freeAttachmentsMb(storage: Storage, timeoutMs: number): Promise<number | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), timeoutMs);
+  });
+  const free = storage.freeBytes().then(
+    (bytes) => Math.floor(bytes / 1024 / 1024),
+    () => null,
+  );
+  return Promise.race([free, late]).finally(() => clearTimeout(timer));
+}
+
 export type HealthScope = "self" | "all";
 
 export interface HealthReport {
   status: 200 | 503;
-  body: { status: Check; db: Check; worker?: Check };
+  body: { status: Check; db: Check; worker?: Check; attachmentsFreeMb?: number | null };
 }
 
-/** Salud de la web: con `self`, solo su base; si no, también el worker. */
+/** Salud de la web: con `self`, solo su base; si no, también el worker y dónde se guardan los adjuntos. */
 export async function checkHealth(options: {
   db: Db;
   workerUrl: string;
+  storage: Storage;
   scope: HealthScope;
   timeoutMs?: number;
 }): Promise<HealthReport> {
   const timeoutMs = options.timeoutMs ?? HEALTH_TIMEOUT_MS;
-  const [db, worker] = await Promise.all([
+  const own = options.scope === "self";
+  const [db, worker, freeMb] = await Promise.all([
     pingDb(options.db, timeoutMs),
-    options.scope === "self" ? null : pingWorker(options.workerUrl, timeoutMs),
+    own ? null : pingWorker(options.workerUrl, timeoutMs),
+    own ? null : freeAttachmentsMb(options.storage, timeoutMs),
   ]);
-  const healthy = db && worker !== false;
+  const healthy = db && (own || (worker === true && freeMb !== null));
   const body: HealthReport["body"] = { status: healthy ? "ok" : "error", db: db ? "ok" : "error" };
   if (worker !== null) body.worker = worker ? "ok" : "error";
+  if (!own) body.attachmentsFreeMb = freeMb;
   return { status: healthy ? 200 : 503, body };
 }

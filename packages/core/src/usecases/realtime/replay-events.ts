@@ -73,10 +73,12 @@ async function within(
   }
   const resource = (await resolveChannels(tx, [name])).get(name);
   if (resource === undefined) return undefined;
-  // Los de foco solo pasan por `user:`: aquí ni salen ni cuentan para el tope.
+  // Los de foco solo pasan por `user:`, y los de un adjunto sin publicar, por ninguno: aquí ni salen ni
+  // cuentan para el tope.
   const inWorkspace = and(
     eq(events.workspaceId, resource.workspaceId),
     sql`${events.type} NOT LIKE 'pomodoro.%'`,
+    sql`${events.type} NOT LIKE 'attachment.%'`,
   );
   if (resource.kind === "workspace") return inWorkspace;
   if (resource.kind === "task") {

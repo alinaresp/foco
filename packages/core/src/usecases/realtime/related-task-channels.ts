@@ -16,6 +16,7 @@ import {
   changesSubtasks,
   changesTags,
   changesTaskTime,
+  isDraftEvent,
   isFocusEvent,
 } from "../../realtime/channels";
 import {
@@ -46,6 +47,7 @@ export const relatedTaskChannels = readUseCase(
     },
   ): Promise<ChannelName[]> => {
     const { event, open } = input;
+    if (isDraftEvent(event)) return [];
     if (changesProjectTasks(event)) {
       const watched = open().filter((name) => parseChannel(name)?.kind === "task");
       if (watched.length === 0) return [];

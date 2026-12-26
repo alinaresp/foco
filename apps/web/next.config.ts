@@ -35,7 +35,8 @@ const config: NextConfig = {
   headers: () => [
     { source: "/:path*", headers: [...STATIC_HEADERS] },
     {
-      source: "/api/:path*",
+      // La descarga de un adjunto pone la suya, más estricta: esta la sustituiría.
+      source: "/api/:path((?!attachments/).*)",
       headers: [{ key: "Content-Security-Policy", value: API_POLICY }],
     },
   ],
