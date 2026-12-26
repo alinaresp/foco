@@ -8,6 +8,7 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { type Actor, authorize, can } from "../../auth/can";
 import { organization, user } from "../../db/schema/auth";
+import { taskWatchers } from "../../db/schema/comments";
 import {
   boards,
   checklistItems,
@@ -64,6 +65,8 @@ export interface TaskDetail {
   } | null;
   /** La tarea padre; `hidden` si lo es pero quien mira no puede leerla. */
   parent: { key: string; title: string } | "hidden" | null;
+  /** Quien mira la observa. */
+  watching: boolean;
   allowed: {
     write: boolean;
     addSubtask: boolean;
@@ -197,11 +200,15 @@ export const getTask = readUseCase(
       .where(and(eq(tasks.parentId, task.taskId), isNull(tasks.deletedAt)))
       .orderBy(asc(tasks.position), asc(tasks.number));
 
-    const calendar = await accountCalendar(
-      tx,
-      actor.via === "system" ? null : actor.userId,
-      input.now,
-    );
+    const me = actor.via === "system" ? null : actor.userId;
+    const [watching] =
+      me === null
+        ? []
+        : await tx
+            .select({ userId: taskWatchers.userId })
+            .from(taskWatchers)
+            .where(and(eq(taskWatchers.taskId, task.taskId), eq(taskWatchers.userId, me)));
+    const calendar = await accountCalendar(tx, me, input.now);
     return {
       taskId: task.taskId,
       key: row.key,
@@ -225,6 +232,7 @@ export const getTask = readUseCase(
           }
         : null,
       parent,
+      watching: watching !== undefined,
       allowed: {
         write,
         addSubtask,

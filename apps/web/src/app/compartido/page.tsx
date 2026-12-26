@@ -3,6 +3,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { AccountFrame, accountHome } from "../../components/shell/account-frame";
+import { LiveShared } from "../../components/shell/live-shared";
 import { SharedList } from "../../components/shell/shared-with-me";
 import { loadFromApi } from "../../server/api";
 
@@ -13,14 +14,18 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SharedPage() {
   // Sin sesión, a entrar y volver aquí.
-  const [{ slug }, shared] = await Promise.all([
+  const [{ slug }, { userId, shared }] = await Promise.all([
     accountHome(),
-    loadFromApi((api) => api.grants.shared()),
+    loadFromApi(async (api) => {
+      const [{ userId }, shared] = await Promise.all([api.session.account(), api.grants.shared()]);
+      return { userId, shared };
+    }),
   ]);
   const t = await getTranslations("shared");
   return (
     <AccountFrame slug={slug}>
       <h1 className="text-2xl font-semibold">{t("title")}</h1>
+      <LiveShared userId={userId} shared={shared} />
       <SharedList shared={shared} />
     </AccountFrame>
   );

@@ -12,6 +12,7 @@ import {
   type SessionLimiter,
   startFocus,
 } from "@foco/core";
+import { addComment } from "../../core/test/comments";
 import { createTestDb, type TestDb } from "../../core/test/db";
 import {
   createWorld,
@@ -29,7 +30,15 @@ let db: TestDb;
 let world: World;
 /** Una fila de cada clase en el otro workspace, de su dueño. */
 let theirs: Record<
-  "folderId" | "checklistId" | "itemId" | "tagId" | "tokenId" | "sessionId",
+  | "folderId"
+  | "checklistId"
+  | "itemId"
+  | "tagId"
+  | "tokenId"
+  | "sessionId"
+  | "commentId"
+  | "replyTo"
+  | "before",
   string
 >;
 beforeAll(async () => {
@@ -62,7 +71,22 @@ beforeAll(async () => {
     scopes: ["read"],
     expiresInDays: null,
   });
-  theirs = { folderId, checklistId, itemId, tagId, tokenId: token.tokenId, sessionId: focus!.id };
+  const commentId = await addComment(db, {
+    taskId: world.work.tasks.factura.id,
+    authorId: world.people.outsider,
+    bodyMd: SECRET,
+  });
+  theirs = {
+    commentId,
+    replyTo: commentId,
+    before: commentId,
+    folderId,
+    checklistId,
+    itemId,
+    tagId,
+    tokenId: token.tokenId,
+    sessionId: focus!.id,
+  };
 });
 afterAll(() => db.close());
 
@@ -160,6 +184,7 @@ const contents = async () =>
     await db.execute(`
       select (select count(*) from events) events, (select count(*) from tasks) tasks,
         (select count(*) from projects) projects, (select count(*) from boards) boards,
+        (select count(*) from comments) comments, (select count(*) from task_watchers) watchers,
         (select count(*) from member) members, (select count(*) from invitation) invitations,
         (select count(*) from grants) grants,
         (select count(*) from api_tokens where revoked_at is null) tokens`)
@@ -210,6 +235,8 @@ function foreign(): Record<string, unknown> {
     email: "ajena@foco.test",
     scopes: ["read"],
     done: true,
+    watching: true,
+    bodyMd: "Escrito con un token ajeno",
     changes: { title: "Escrito con un token ajeno" },
     from: "2026-12-01",
     to: "2026-12-31",

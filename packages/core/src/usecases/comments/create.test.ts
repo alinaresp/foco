@@ -1,0 +1,171 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+import { addComment } from "../../../test/comments";
+import { createTestDb, type TestDb } from "../../../test/db";
+import { eventState } from "../../../test/events";
+import { createWorld, type World } from "../../../test/fixtures/world";
+import { session } from "../../../test/invitations";
+import { mentionedHandles } from "../../comments/mentions";
+import { comments, mentions, taskWatchers } from "../../db/schema/comments";
+import { events } from "../../db/schema/events";
+import { Conflict, Forbidden, Invalid, NotFound } from "../../errors";
+import { MAX_REPLIES_PER_COMMENT } from "../../work/task-limits";
+import { trashTask } from "../tasks/trash";
+import { createComment } from "./create";
+import { listComments } from "./list";
+
+let db: TestDb;
+let world: World;
+beforeAll(async () => {
+  db = await createTestDb();
+  world = await createWorld(db);
+});
+afterAll(() => db.close());
+
+const payloadOf = async (commentId: string) =>
+  (await db.select({ payload: events.payload, type: events.type }).from(events)).find(
+    ({ type, payload }) =>
+      type === "comment.created" && (payload as { commentId: string }).commentId === commentId,
+  )!.payload;
+const mentionsOf = async (commentId: string) =>
+  (await db.select().from(mentions).where(eq(mentions.commentId, commentId))).map(
+    ({ userId }) => userId,
+  );
+
+test("qué es una mención: ni un email, ni parte de una palabra, ni lo que está en código", () => {
+  const cases: [string, string[]][] = [
+    ["Hola @ada y @Grace_1, ¿lo veis? @ada", ["ada", "grace_1"]],
+    ["(@ada) **@bob_2**: @eve.", ["ada", "bob_2", "eve"]],
+    ["ada@foco.test @ada@foco x@ada ñ@ada @adañ /@ada", []],
+    ["`@ada` y ```\n@bob\n``` y @eve", ["eve"]],
+    ["```sin cerrar\n@ada", []],
+    [`@ab @${"a".repeat(31)}`, []],
+  ];
+  for (const [text, handles] of cases)
+    expect([text, mentionedHandles(text)]).toEqual([text, handles]);
+  const start = performance.now();
+  for (const hostile of ["@", "`", "```", "@a", "`@"]) mentionedHandles(hostile.repeat(50_000));
+  expect(performance.now() - start).toBeLessThan(1_000);
+});
+
+describe("comentar", () => {
+  test("quien puede comentar, y desde entonces la observa; con view, no", async () => {
+    const taskId = world.work.tasks.portada.id;
+    for (const who of ["member", "guestComment", "guestEdit"] as const) {
+      const { commentId } = await createComment(db, {
+        actor: session(world.people[who]),
+        taskId,
+        bodyMd: "  Hola\r\nequipo  ",
+      });
+      const [row] = await db.select().from(comments).where(eq(comments.id, commentId));
+      expect(row).toMatchObject({ bodyMd: "Hola\nequipo", authorId: world.people[who] });
+    }
+    const watchers = await db.select().from(taskWatchers).where(eq(taskWatchers.taskId, taskId));
+    expect(watchers.map(({ userId }) => userId).toSorted()).toEqual(
+      [world.people.member, world.people.guestComment, world.people.guestEdit].toSorted(),
+    );
+    const before = await eventState(db);
+    const as = (userId: string) =>
+      createComment(db, { actor: session(userId), taskId, bodyMd: "No" });
+    await expect(as(world.people.guestView)).rejects.toBeInstanceOf(Forbidden);
+    await expect(as(world.people.outsider)).rejects.toBeInstanceOf(NotFound);
+    expect(await eventState(db)).toEqual(before);
+  });
+
+  test("vacío, invisible, demasiado largo o con controles: inválido", async () => {
+    const taskId = world.work.tasks.portada.id;
+    for (const bodyMd of ["", " \n ", "\u200b", "a".repeat(5001), "a\u0000b", "\u001b[31m"]) {
+      await expect(
+        createComment(db, { actor: session(world.people.member), taskId, bodyMd }),
+      ).rejects.toBeInstanceOf(Invalid);
+    }
+  });
+
+  test("notifications.mention-without-access-ignored: solo cuenta quien puede comentar en la tarea", async () => {
+    const actor = session(world.people.guestComment);
+    const { commentId } = await createComment(db, {
+      actor,
+      taskId: world.work.tasks.portada.id,
+      bodyMd: "@owner @guest_edit @guest_view @outsider @no_existe",
+    });
+    const { owner, guestEdit } = world.people;
+    expect((await mentionsOf(commentId)).toSorted()).toEqual([owner, guestEdit].toSorted());
+    // El evento nombra a esos dos; ni el texto ni a los demás.
+    const payload = await payloadOf(commentId);
+    expect((payload as { mentioned: string[] }).mentioned.toSorted()).toEqual(
+      [owner, guestEdit].toSorted(),
+    );
+    const text = JSON.stringify(payload);
+    for (const hidden of [world.people.guestView, world.people.outsider, "no_existe"]) {
+      expect(text).not.toContain(hidden);
+    }
+    // Para quien lo lee, uno sin acceso y uno que no existe son lo mismo: texto.
+    const { threads } = await listComments(db, { actor, taskId: world.work.tasks.portada.id });
+    expect(threads.at(-1)!.mentions).toEqual(["guest_edit", "owner"]);
+    // Con grant de tarea, tampoco se le menciona en otra.
+    const other = await createComment(db, {
+      actor: session(owner),
+      taskId: world.work.tasks.texto.id,
+      bodyMd: "@guest_comment",
+    });
+    expect(await mentionsOf(other.commentId)).toEqual([]);
+  });
+
+  test("las respuestas son de un nivel, y a un comentario de otra tarea no se responde", async () => {
+    const { portada, texto } = world.work.tasks;
+    const authorId = world.people.member;
+    const actor = session(authorId);
+    const root = await addComment(db, { taskId: portada.id, authorId });
+    const reply = await createComment(db, {
+      actor,
+      taskId: portada.id,
+      bodyMd: "Uno",
+      replyTo: root,
+    });
+    const nested = await createComment(db, {
+      actor,
+      taskId: portada.id,
+      bodyMd: "Dos",
+      replyTo: reply.commentId,
+    });
+    const rows = await db.select().from(comments).where(eq(comments.parentId, root));
+    expect(rows.map(({ id }) => id).toSorted()).toEqual(
+      [reply.commentId, nested.commentId].toSorted(),
+    );
+    for (const replyTo of [root, crypto.randomUUID(), "x"]) {
+      await expect(
+        createComment(db, { actor, taskId: texto.id, bodyMd: "No", replyTo }),
+      ).rejects.toBeInstanceOf(NotFound);
+    }
+    // Ni saltándose el caso de uso: la base no admite un padre de otra tarea.
+    await expect(
+      addComment(db, { taskId: texto.id, authorId, parentId: root }).then(() => "guardado"),
+    ).rejects.toThrow();
+  });
+
+  test("un hilo tiene tope, y en la papelera no se comenta", async () => {
+    const { anuncio } = world.work.tasks;
+    const authorId = world.people.member;
+    const actor = session(authorId);
+    const root = await addComment(db, { taskId: anuncio.id, authorId });
+    await db.insert(comments).values(
+      Array.from({ length: MAX_REPLIES_PER_COMMENT }, () => ({
+        taskId: anuncio.id,
+        parentId: root,
+        authorId,
+        bodyMd: "Más",
+      })),
+    );
+    const input = { actor, taskId: anuncio.id, bodyMd: "Otra" };
+    await expect(createComment(db, { ...input, replyTo: root })).rejects.toMatchObject({
+      reason: "too_many_replies",
+    });
+    await trashTask(db, { actor, taskId: anuncio.id });
+    await expect(createComment(db, input)).rejects.toBeInstanceOf(Conflict);
+    // Pero se siguen leyendo.
+    expect(await listComments(db, { actor, taskId: anuncio.id })).toMatchObject({
+      total: MAX_REPLIES_PER_COMMENT + 1,
+      canComment: false,
+    });
+  });
+});

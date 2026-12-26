@@ -45,6 +45,10 @@ function server() {
     answer: (workspace: string) => answers.get(workspace)!.resolve(),
     /** La respuesta de la que está en curso, para darla más tarde. */
     answerOf: (workspace: string) => answers.get(workspace)!.resolve,
+    failureOf: (workspace: string) => {
+      const { reject } = answers.get(workspace)!;
+      return () => reject(new Error("sin red"));
+    },
     commit: (workspace: string) => commits.get(workspace)!(),
     fail: (workspace: string) => answers.get(workspace)!.reject(new Error("sin red")),
   };
@@ -337,6 +341,35 @@ test("web.switch-workspace-order: las dudosas van juntas, sin hueco para otra pe
   await waitForActivation();
   expect(api.sent.length - before).toBe(1);
   expect(api.active()).toBe("B");
+});
+
+test("web.switch-workspace-order: los repetidos no echan a los demás del tope de la API", async () => {
+  const api = server();
+  const patience = 5;
+  void enqueueActivation(api.activate("B"), patience);
+  const failures: (() => void)[] = [];
+  for (let n = 0; n < 25; n++) {
+    void enqueueActivation(api.activate("D"), patience);
+    await Bun.sleep(patience * 2);
+    failures.push(api.failureOf("D"));
+  }
+  void enqueueActivation(api.activate("C", "A"), patience);
+  await Bun.sleep(patience * 2);
+  // C se guarda y su respuesta se retrasa; B la pisa, y después fallan sin guardar nada las de D.
+  api.commit("C");
+  const late = api.answerOf("C");
+  for (const settleOne of [() => api.answer("B"), ...failures]) {
+    settleOne();
+    await Bun.sleep(patience * 2);
+    api.answer("C");
+    await settle();
+  }
+  expect(api.active()).toBe("B");
+  late();
+  await settle();
+  api.answer("C");
+  await waitForActivation();
+  expect(api.active()).toBe("C");
 });
 
 test("web.switch-workspace-order: volver a uno que ya era el activo cuenta si se pidió otro después", async () => {

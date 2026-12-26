@@ -31,6 +31,13 @@ const focusSession = z.strictObject({
   task: z.strictObject({ key: z.string().min(1), title: z.string().min(1) }).nullable(),
 });
 
+const commentRef = {
+  title: z.string().min(1),
+  commentId: uuid,
+  /** El comentario al que responde. */
+  parentId: uuid.nullable(),
+};
+
 /** Sin emails: los eventos del workspace llegan también a quien no puede verlos (PRD DP-06). */
 export const eventPayloads = {
   "workspace.created": z.strictObject({ key: workspaceKeyValue, name: z.string().min(1) }),
@@ -170,6 +177,16 @@ export const eventPayloads = {
     title: z.string().min(1),
     checklistId: uuid,
     itemId: uuid,
+  }),
+  // Comentarios (F3), sin su texto (TRD §8): quien los muestra los relee. `mentioned`, solo a quienes se
+  // menciona por primera vez en ese comentario y pueden comentar en la tarea.
+  "comment.created": z.strictObject({ ...commentRef, mentioned: z.array(uuid) }),
+  "comment.updated": z.strictObject({ ...commentRef, mentioned: z.array(uuid) }),
+  "comment.deleted": z.strictObject(commentRef),
+  "task.watching_changed": z.strictObject({
+    title: z.string().min(1),
+    userId: uuid,
+    watching: z.boolean(),
   }),
   // Una tarea (con sus subtareas) pasa a otro tablero, quizá de otro proyecto, con la misma clave.
   // `projectId` y `boardId` del evento son los de destino; los de origen van aquí para que su

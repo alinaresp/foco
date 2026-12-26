@@ -1,0 +1,61 @@
+// Comentar una tarea o responder a un comentario suyo (PRD §7.2, FLUJO §18): quien tiene
+// `task.comment`. Las respuestas son de un nivel: responder a una respuesta sigue el mismo hilo.
+import { count, eq } from "drizzle-orm";
+import type { Actor } from "../../auth/can";
+import { resolveMentions } from "../../comments/mentions";
+import { authorOf, commentOf, parseBody } from "../../comments/resolve";
+import { comments, mentions } from "../../db/schema/comments";
+import { Conflict } from "../../errors";
+import { eventActor } from "../../events/actor";
+import { MAX_REPLIES_PER_COMMENT } from "../../work/task-limits";
+import { writableTask } from "../../work/tasks";
+import { watchTask } from "../../work/watchers";
+import { writeUseCase } from "../define";
+
+export const createComment = writeUseCase(
+  "comments.create",
+  async (
+    { tx, emit },
+    input: { actor: Actor; taskId: string; bodyMd: string; replyTo?: string | null },
+  ): Promise<{ commentId: string }> => {
+    const authorId = authorOf(input.actor);
+    const bodyMd = parseBody(input.bodyMd);
+    const task = await writableTask(tx, input.actor, input.taskId, { action: "task.comment" });
+
+    let parentId: string | null = null;
+    if (input.replyTo !== undefined && input.replyTo !== null) {
+      const target = await commentOf(tx, task.taskId, input.replyTo);
+      parentId = target.parentId ?? target.id;
+      const [replies] = await tx
+        .select({ n: count() })
+        .from(comments)
+        .where(eq(comments.parentId, parentId));
+      if (replies!.n >= MAX_REPLIES_PER_COMMENT) throw new Conflict("too_many_replies");
+    }
+    const [row] = await tx
+      .insert(comments)
+      .values({ taskId: task.taskId, parentId, authorId, bodyMd })
+      .returning({ id: comments.id });
+    const commentId = row!.id;
+    const mentioned = await resolveMentions(tx, task, bodyMd);
+    if (mentioned.length > 0) {
+      await tx.insert(mentions).values(mentioned.map((one) => ({ commentId, ...one })));
+    }
+    await watchTask(tx, task.taskId, [authorId]);
+    await emit({
+      type: "comment.created",
+      workspaceId: task.workspaceId,
+      projectId: task.projectId,
+      boardId: task.boardId,
+      taskId: task.taskId,
+      actor: eventActor(input.actor),
+      payload: {
+        title: task.title,
+        commentId,
+        parentId,
+        mentioned: mentioned.map(({ userId }) => userId),
+      },
+    });
+    return { commentId };
+  },
+);

@@ -274,11 +274,13 @@ const BOTH = ["tasks.destinations"];
 const ANY = ["tokens.current"];
 const OPEN: Record<Scope, string[]> = {
   read: [
+    "comments.list",
     "people.list",
     "tasks.filters",
     "tasks.get",
     "tasks.list",
     "tasks.mine",
+    "tasks.people",
     "trash.list",
     "workspaces.list",
     "workspaces.structure",
@@ -293,6 +295,7 @@ const OPEN: Record<Scope, string[]> = {
     "checklists.deleteItem",
     "checklists.rename",
     "checklists.updateItem",
+    "comments.create",
     "folders.create",
     "folders.rename",
     "projects.create",

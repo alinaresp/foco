@@ -1,12 +1,13 @@
 // Revocar el acceso de un guest a un recurso (PRD §6.4, FLUJO §17).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { refusedOnProject } from "../../../test/access";
 import { createTestDb, type TestDb } from "../../../test/db";
 import { expectEmits } from "../../../test/events";
 import { createWorld, type World } from "../../../test/fixtures/world";
 import { newAccount, session, statusOf } from "../../../test/invitations";
 import { member } from "../../db/schema/auth";
+import { events } from "../../db/schema/events";
 import { grants } from "../../db/schema/grants";
 import { NotFound } from "../../errors";
 import { acceptInvitation } from "../invitations/accept";
@@ -74,6 +75,26 @@ describe("revocar un acceso", () => {
     await expect(
       revokeGrant(db, { actor: owner(), ...project(), userId: guest }),
     ).rejects.toBeInstanceOf(NotFound);
+  });
+
+  test("realtime.guest-hears-own-grants: el evento nombra a la cuenta como la base, no como se pidió", async () => {
+    const guest = await newAccount(db, "guest");
+    const { foc: workspaceId } = world.workspaces;
+    await db
+      .insert(member)
+      .values({ organizationId: workspaceId, userId: guest.id, role: "guest" });
+    await db
+      .insert(grants)
+      .values({ userId: guest.id, workspaceId, ...task(), level: "view", grantedBy: null });
+    const { resourceType, resourceId } = task();
+    await revokeGrant(db, {
+      actor: owner(),
+      resourceType,
+      resourceId: resourceId.toUpperCase(),
+      userId: guest.id.toUpperCase(),
+    });
+    const [event] = await db.select().from(events).orderBy(desc(events.seq)).limit(1);
+    expect(event!.payload).toEqual({ userId: guest.id, ...task() });
   });
 
   test("un enlace anterior al mismo recurso no devuelve lo revocado", async () => {

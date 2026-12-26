@@ -15,6 +15,8 @@ const CHECKED = [
   "boards",
   "checklists",
   "columns",
+  // Los de una tarea en la papelera se leen con ella, y no se escriben (comments/create.test.ts).
+  "comments",
   "focus",
   "folders",
   // Personas con acceso, y lo compartido conmigo: su caso, en usecases/grants/shared.test.ts.

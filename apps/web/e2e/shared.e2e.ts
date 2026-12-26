@@ -1,7 +1,7 @@
 // F3-T02, «Compartido conmigo» (FLUJO §16): un guest entra, ve lo compartido y nada más, sin controles
 // por encima de su nivel. escalation.guest-task-grant-cannot-list-board y
 // escalation.guest-comment-grant-cannot-edit-title, en la página y en la API.
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import { linkFromMailbox, signUp } from "./support/account";
 import { mutate, query } from "./support/api";
 import { violations } from "./support/axe";
@@ -121,4 +121,23 @@ test("un guest entra, ve lo compartido y nada más", async ({ page, browser }) =
   ).toHaveCount(0);
   await sections.getByRole("link", { name: "Compartido" }).click();
   await guest.waitForURL("**/compartido");
+
+  // realtime.guest-hears-own-grants: el acceso cambia con la página ya pintada y antes de que escuche.
+  const revoke = async (route: Route) => {
+    const response = await route.fetch();
+    const { people } = await query<{ people: { userId: string }[] }>(page, "grants.list", {
+      resourceType: "task",
+      resourceId: task.taskId,
+    });
+    await mutate(page, "grants.revoke", {
+      resourceType: "task",
+      resourceId: task.taskId,
+      userId: people[0]!.userId,
+    });
+    await route.fulfill({ response });
+  };
+  await guest.route("**/compartido", revoke, { times: 1 });
+  await guest.goto("/compartido");
+  await expect(main.getByRole("link")).toHaveCount(1);
+  await expect(main.getByRole("link", { name: /Reforma/ })).toBeVisible();
 });

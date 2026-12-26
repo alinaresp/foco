@@ -4,6 +4,7 @@
 // de ellas lo vuelve a comprobar.
 import { and, asc, eq, exists, inArray, ne, or, sql } from "drizzle-orm";
 import type { Tx } from "../db/client";
+import { GRANT_LEVELS, type GrantLevel, LEVEL_RANK } from "../auth/roles";
 import { member, user } from "../db/schema/auth";
 import { grants } from "../db/schema/grants";
 
@@ -13,6 +14,15 @@ export interface TaskPerson {
   handle: string;
   image: string | null;
 }
+
+/** Cada nivel y los que lo incluyen. */
+const from = (level: GrantLevel) =>
+  GRANT_LEVELS.filter((one) => LEVEL_RANK[one] >= LEVEL_RANK[level]);
+const LEVELS_FROM: Record<GrantLevel, GrantLevel[]> = {
+  view: from("view"),
+  comment: from("comment"),
+  edit: from("edit"),
+};
 
 export const personFields = {
   userId: user.id,
@@ -28,11 +38,13 @@ export async function peopleOf(tx: Tx, userIds: readonly string[]): Promise<Task
   return tx.select(personFields).from(user).where(inArray(user.id, ids)).orderBy(asc(user.handle));
 }
 
-/** `taskIds`: la tarea y su padre, para contar también los grants de tarea. */
+/** `taskIds`: la tarea y su padre, para contar también los grants de tarea. `level`: el mínimo que se
+ * pide a un guest; el equipo los tiene todos. */
 export async function readersOf(
   tx: Tx,
   where: { workspaceId: string; projectId: string },
   taskIds: readonly string[] = [],
+  level: GrantLevel = "view",
 ): Promise<TaskPerson[]> {
   const onProject = and(eq(grants.resourceType, "project"), eq(grants.resourceId, where.projectId));
   const covering =
@@ -60,6 +72,7 @@ export async function readersOf(
                   eq(grants.userId, member.userId),
                   eq(grants.workspaceId, where.workspaceId),
                   covering,
+                  inArray(grants.level, LEVELS_FROM[level]),
                 ),
               ),
           ),

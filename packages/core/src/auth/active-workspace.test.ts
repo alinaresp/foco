@@ -72,6 +72,7 @@ describe("setActiveWorkspace", () => {
     const other = crypto.randomUUID();
     expect(await set(otr, [other, otr])).toBe(foc);
     expect(await set(null, [other, null])).toBe(foc);
+    expect(await set(otr, [otr.toUpperCase()])).toBe(foc);
     for (const expected of [[other], [null], ["no-es-un-uuid"], []]) {
       expect(await set(otr, expected)).toBe(otr);
     }

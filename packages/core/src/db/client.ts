@@ -3,6 +3,7 @@
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT, PgTransaction } from "drizzle-orm/pg-core";
 import * as authTables from "./schema/auth";
+import * as commentTables from "./schema/comments";
 import * as devMailboxTables from "./schema/dev-mailbox";
 import * as eventTables from "./schema/events";
 import * as focusTables from "./schema/focus";
@@ -16,6 +17,7 @@ export const schema = {
   ...eventTables,
   ...devMailboxTables,
   ...workTables,
+  ...commentTables,
   ...focusTables,
   ...tokenTables,
 };

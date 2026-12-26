@@ -153,6 +153,15 @@ export { addChecklistItem } from "./usecases/checklists/add-item";
 export { updateChecklistItem } from "./usecases/checklists/update-item";
 export { deleteChecklistItem } from "./usecases/checklists/delete-item";
 
+// Comentarios y observadores (F3).
+export { createComment } from "./usecases/comments/create";
+export { updateComment } from "./usecases/comments/update";
+export { deleteComment } from "./usecases/comments/delete";
+export { listComments } from "./usecases/comments/list";
+export type { CommentList, CommentThread, TaskComment } from "./usecases/comments/list";
+export { taskPeople } from "./usecases/tasks/people";
+export { setWatching } from "./usecases/tasks/watch";
+
 // Foco (F2).
 export { focusStatus } from "./usecases/focus/status";
 export { startFocus } from "./usecases/focus/start";

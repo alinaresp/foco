@@ -13,15 +13,23 @@ import {
   removeTag,
   restoreTask,
   setAssignees,
+  setWatching,
   taskDestinations,
   taskFilters,
   taskListQuery,
+  taskPeople,
   transferTask,
   trashTask,
   updateTask,
 } from "@foco/core";
 import { z } from "zod";
-import { readProcedure, readWriteProcedure, router, writeProcedure } from "../trpc";
+import {
+  readProcedure,
+  readWriteProcedure,
+  router,
+  sessionProcedure,
+  writeProcedure,
+} from "../trpc";
 import { given, id, lineInput, taskFieldsInput } from "./inputs";
 
 const task = z.strictObject({ taskId: id });
@@ -41,6 +49,17 @@ export const tasksRouter = router({
   filters: readProcedure
     .input(z.strictObject({ boardId: id }))
     .query(({ ctx, input }) => taskFilters(ctx.services.db, { actor: ctx.actor, ...given(input) })),
+
+  /** A quién se puede asignar o mencionar en ella. */
+  people: readProcedure
+    .input(task)
+    .query(({ ctx, input }) => taskPeople(ctx.services.db, { actor: ctx.actor, ...given(input) })),
+
+  watch: sessionProcedure
+    .input(task.extend({ watching: z.boolean() }))
+    .mutation(({ ctx, input }) =>
+      setWatching(ctx.services.db, { actor: ctx.actor, ...given(input) }),
+    ),
 
   mine: readProcedure
     .input(

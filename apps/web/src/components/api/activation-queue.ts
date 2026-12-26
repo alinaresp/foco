@@ -20,7 +20,7 @@ let sent = 0;
 
 /** Una petición colgada no detiene a la siguiente para siempre. */
 const PATIENCE_MS = 5000;
-/** Las que admite la API de una vez; más viejas que esas, ya no están en camino. */
+/** Las que admite la API de una vez: las últimas, y cada workspace una vez. */
 const MAX_CANDIDATES = 20;
 
 /** Espera a los cambios en curso, si los hay; nunca falla. */
@@ -66,7 +66,8 @@ function run(activation: Activation, patience: number, over: string[] = []): Pro
       // elegido otro.
       const free = activation.expected === undefined || saved.has(activation);
       // Todas las que pudieron pisarla, de una vez: probarlas de una en una dejaba hueco a otra pestaña.
-      const expected = over.length > 0 && free ? over.slice(-MAX_CANDIDATES) : activation.expected;
+      const candidates = [...new Set(over.toReversed())].slice(0, MAX_CANDIDATES);
+      const expected = candidates.length > 0 && free ? candidates : activation.expected;
       try {
         await activation.send({ workspaceId, ...(expected === undefined ? {} : { expected }) });
       } catch (error) {

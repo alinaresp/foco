@@ -128,7 +128,7 @@ export async function resolveTask(
 }
 
 /**
- * Una tarea que el actor puede cambiar (`task.write`), fuera de la papelera y de un proyecto
+ * Una tarea que el actor puede cambiar (`task.write`, o `task.comment` para comentarla), fuera de la papelera y de un proyecto
  * archivado, con su tablero en `FOR SHARE` y ella en `FOR NO KEY UPDATE`: los cambios sobre una
  * misma tarea van de uno en uno, y una transferencia (que cambia su tablero) espera. La
  * transferencia pide `update`: cambiar `board_id` toca la clave `(id, board_id)` de las subtareas, y
@@ -139,12 +139,16 @@ export async function writableTask(
   tx: Tx,
   actor: Actor,
   ref: string,
-  options: { lock?: "no key update" | "update"; allowTrashed?: boolean } = {},
+  options: {
+    lock?: "no key update" | "update";
+    allowTrashed?: boolean;
+    action?: "task.write" | "task.comment";
+  } = {},
 ): Promise<ResolvedTask> {
-  const { lock = "no key update", allowTrashed = false } = options;
+  const { lock = "no key update", allowTrashed = false, action = "task.write" } = options;
   const found = await resolveTask(tx, ref, undefined, actor);
   const project = await resolveProject(tx, found.projectId, "share");
-  await authorize(tx, actor, "task.write", found);
+  await authorize(tx, actor, action, found);
   if (project.archived) throw new Conflict("project_archived");
   await lockBoard(tx, found.boardId, "share");
   const task = await resolveTask(tx, found.taskId, lock);

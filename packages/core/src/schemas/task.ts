@@ -24,6 +24,10 @@ export function fitsGraphemes(value: string, max: number): boolean {
   return true;
 }
 
+/** Algo visible: un texto de solo espacios de ancho cero no se distingue de uno vacío. */
+export const visible = (value: string): boolean =>
+  /[^\s\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(value);
+
 /** Una línea de 1 a `max` grafemas. Los saltos de línea y tabuladores de un texto pegado se
  * vuelven espacios; el texto de derecha a izquierda es válido (se aísla al mostrarlo); el resto de
  * controles y las marcas de dirección explícitas, que falsean lo que se ve, no. */
@@ -33,10 +37,7 @@ export const lineText = (max: number) =>
     // Tope previo, antes de recorrer la cadena: nada más largo puede caber tras normalizar.
     .max(max * GRAPHEME_MAX_UNITS * 2)
     .transform((value) => value.replace(/\s+/g, " ").trim())
-    // Algo visible: un texto de solo espacios de ancho cero no se distingue de uno vacío.
-    .refine((value) => /[^\s\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(value), {
-      message: "vacío",
-    })
+    .refine(visible, { message: "vacío" })
     .refine((value) => value.isWellFormed(), { message: "texto mal formado" })
     .refine((value) => !hasControlOrDirection(value), { message: "sin caracteres de control" })
     .refine((value) => fitsGraphemes(value, max), { message: `hasta ${max} caracteres` });
@@ -48,19 +49,20 @@ export const CHECKLIST_ITEM_MAX = 500;
 /** Ítem de checklist: de 1 a 500 grafemas. */
 export const checklistItemText = lineText(CHECKLIST_ITEM_MAX);
 
-/** Descripción en Markdown: varias líneas, hasta 20 000 grafemas; sin controles salvo saltos y
- * tabuladores. */
-export const taskDescription = z
-  .string()
-  .max(TASK_DESCRIPTION_MAX * GRAPHEME_MAX_UNITS)
-  .transform((value) => value.replace(/\r\n?/g, "\n"))
-  .refine((value) => value.isWellFormed(), { message: "texto mal formado" })
-  .refine((value) => !/[\p{Cc}]/u.test(value.replace(/[\n\t]/g, "")), {
-    message: "sin caracteres de control",
-  })
-  .refine((value) => fitsGraphemes(value, TASK_DESCRIPTION_MAX), {
-    message: `hasta ${TASK_DESCRIPTION_MAX} caracteres`,
-  });
+/** Markdown de varias líneas, hasta `max` grafemas; sin controles salvo saltos y tabuladores. */
+export const markdownText = (max: number) =>
+  z
+    .string()
+    .max(max * GRAPHEME_MAX_UNITS)
+    .transform((value) => value.replace(/\r\n?/g, "\n"))
+    .refine((value) => value.isWellFormed(), { message: "texto mal formado" })
+    .refine((value) => !/[\p{Cc}]/u.test(value.replace(/[\n\t]/g, "")), {
+      message: "sin caracteres de control",
+    })
+    .refine((value) => fitsGraphemes(value, max), { message: `hasta ${max} caracteres` });
+
+/** Descripción de una tarea: hasta 20 000 grafemas. */
+export const taskDescription = markdownText(TASK_DESCRIPTION_MAX);
 
 /** Día del calendario `AAAA-MM-DD` (D25: sin zona). */
 export const calendarDate = z

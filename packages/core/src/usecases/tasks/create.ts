@@ -22,6 +22,7 @@ import {
   resolveProject,
 } from "../../work/resolve";
 import { lockColumnPositions, resolveTask } from "../../work/tasks";
+import { watchTask } from "../../work/watchers";
 import { writeUseCase } from "../define";
 
 export type CreateTaskInput = {
@@ -129,6 +130,9 @@ export const createTask = writeUseCase(
         createdBy,
       })
       .returning({ id: tasks.id });
+    if (actor.via === "session" || actor.via === "token") {
+      await watchTask(tx, row!.id, [actor.userId]);
+    }
     const key = `${counter.key}-${number}`;
     await emit({
       type: "task.created",

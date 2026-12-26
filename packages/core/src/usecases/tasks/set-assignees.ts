@@ -12,6 +12,7 @@ import { eventActor } from "../../events/actor";
 import { uuidOrNull } from "../../schemas/id";
 import { MAX_ASSIGNEES } from "../../work/task-limits";
 import { writableTask } from "../../work/tasks";
+import { watchTask } from "../../work/watchers";
 import { NothingChanged, writeUseCase } from "../define";
 
 function idsOf(raws: readonly string[]): Set<string> {
@@ -75,6 +76,7 @@ export const setAssignees = writeUseCase(
       await tx
         .insert(taskAssignees)
         .values(added.map((userId) => ({ taskId: task.taskId, userId })));
+      await watchTask(tx, task.taskId, added);
     }
     await emit({
       type: "task.assignees_changed",
