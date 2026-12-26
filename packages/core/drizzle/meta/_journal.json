@@ -134,6 +134,13 @@
       "when": 1798172470456,
       "tag": "0018_retire_unused_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798220908051,
+      "tag": "0019_access_events_user",
+      "breakpoints": true
     }
   ]
 }

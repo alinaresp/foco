@@ -440,3 +440,50 @@ test("un token sin `read`: lo que no puede recibir no llena el tope ni sirve de 
   expect(await as(["pomodoro"], gone)).toEqual(RESYNC);
   expect(await as(["read"], since)).toEqual(RESYNC);
 });
+
+test("realtime.guest-hears-own-grants: también al reconectar, con los tags de donde es guest", async () => {
+  const me = world.people.guestComment;
+  const channel = `user:${me}`;
+  const resource = { resourceType: "task", resourceId: tasks().portada.id };
+  const grant = (ago: number, userId: string) =>
+    put(ago, { type: "grant.created", payload: { userId, ...resource, level: "edit" } });
+  const since = await grant(60, me);
+  await grant(20, world.people.guestView);
+  const own = await grant(15, me);
+  const payload = { tagId: "0190a000-0000-7000-8000-0000000000f1", name: "Secreto" };
+  const tag = await put(10, { type: "tag.created", payload });
+  await put(8, { type: "tag.created", workspaceId: world.workspaces.otr, payload });
+  const found = await replay("guestComment", channel, since);
+  expect(ids(found)).toEqual([own, tag]);
+  expect(found).toMatchObject({
+    events: [{ type: "grant.own_changed" }, { type: "tag.list_changed" }],
+  });
+  expect(JSON.stringify(found)).not.toMatch(/Secreto|resourceId|payload/);
+  // Al equipo, los tags le llegan por el canal del workspace.
+  const mine = await grant(12, world.people.member);
+  expect(ids(await replay("member", `user:${world.people.member}`, mine))).toEqual([]);
+  // Un token sin `read` no recibe ninguno.
+  expect(await replayEvents(db, { userId: me, scopes: ["pomodoro"], channel, since: own })).toEqual(
+    RESYNC,
+  );
+});
+
+test("ws.guest-hears-tags-and-columns: las columnas del tablero de la tarea, desde que llegó a él", async () => {
+  const { portada } = tasks();
+  const column = (ago: number, board: "tablero" | "interno") =>
+    put(ago, {
+      type: "column.renamed",
+      projectId: world.resources.project,
+      boardId: boards()[board].boardId,
+      payload: { columnId: boards()[board].columns.active, name: "Secreto" },
+    });
+  const since = await change(60, "Antes");
+  await column(25, "tablero");
+  const moved = await transferred(20, "interno", world.resources.project);
+  const after = await column(15, "tablero");
+  await column(10, "interno");
+  const found = await replay("guestComment", `task:${portada.id}`, since);
+  expect(ids(found)).toEqual([moved, after]);
+  expect(found).toMatchObject({ events: [{}, { type: "task.column_changed" }] });
+  expect(JSON.stringify(found)).not.toContain("Secreto");
+});

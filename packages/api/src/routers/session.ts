@@ -6,6 +6,9 @@ import { z } from "zod";
 import { freshSessionProcedure, router, sessionProcedure } from "../trpc";
 import { id } from "./inputs";
 
+/** El activo que se vio o, si no se sabe cuál quedó, los que pudo ser. */
+const expectedActive = z.union([id.nullable(), z.array(id.nullable()).min(1).max(20)]);
+
 export const sessionRouter = router({
   /** Para el menú de la cuenta, en el marco de la app. */
   account: sessionProcedure.query(({ ctx }) =>
@@ -21,7 +24,7 @@ export const sessionRouter = router({
   ),
 
   setActive: freshSessionProcedure
-    .input(z.strictObject({ workspaceId: id.nullable(), expected: id.nullable().optional() }))
+    .input(z.strictObject({ workspaceId: id.nullable(), expected: expectedActive.optional() }))
     .mutation(({ ctx, input }) =>
       setActiveWorkspace(ctx.services.db, {
         sessionId: ctx.sessionId,

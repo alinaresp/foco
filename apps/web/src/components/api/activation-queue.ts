@@ -8,7 +8,7 @@ interface Activation {
   workspaceId: string;
   /** Solo si el activo sigue siendo este; sin decirlo, sea cual sea. */
   expected?: string | null | undefined;
-  send: (input: { workspaceId: string; expected?: string | null }) => Promise<unknown>;
+  send: (input: { workspaceId: string; expected?: string | null | string[] }) => Promise<unknown>;
 }
 /** El último que se pidió desde esta pestaña, haya salido ya o no. */
 let newest: Activation | null = null;
@@ -20,6 +20,8 @@ let sent = 0;
 
 /** Una petición colgada no detiene a la siguiente para siempre. */
 const PATIENCE_MS = 5000;
+/** Las que admite la API de una vez; más viejas que esas, ya no están en camino. */
+const MAX_CANDIDATES = 20;
 
 /** Espera a los cambios en curso, si los hay; nunca falla. */
 export async function waitForActivation(patience = PATIENCE_MS): Promise<void> {
@@ -63,25 +65,22 @@ function run(activation: Activation, patience: number, over: string[] = []): Pro
       // La que traía una condición y aún no se ha guardado la conserva: solo valía si nadie había
       // elegido otro.
       const free = activation.expected === undefined || saved.has(activation);
-      const conditions = over.length > 0 && free ? over : [activation.expected];
-      for (const expected of conditions) {
-        try {
-          await activation.send({ workspaceId, ...(expected === undefined ? {} : { expected }) });
-        } catch (error) {
-          const { code } = apiError(error);
-          // Rechazada, no guardó nada: esa no la pisó, y se prueba con la siguiente.
-          if (code !== undefined && code !== "INTERNAL_SERVER_ERROR") continue;
-          // Si se cortó la red o falló el servidor, no se sabe.
-          return settled();
-        }
-        saved.add(activation);
-        settled();
-        // Se guardó, pero lo dice cuando ya se había repetido sin saberlo: ahora sí.
-        const by = overwriters.get(activation);
-        if (over.length === 0 && by !== undefined && newest === activation) {
-          void run(activation, patience, by);
-        }
-        return;
+      // Todas las que pudieron pisarla, de una vez: probarlas de una en una dejaba hueco a otra pestaña.
+      const expected = over.length > 0 && free ? over.slice(-MAX_CANDIDATES) : activation.expected;
+      try {
+        await activation.send({ workspaceId, ...(expected === undefined ? {} : { expected }) });
+      } catch (error) {
+        const { code } = apiError(error);
+        // Rechazada, no guardó nada: esa no pisó a nadie. Si se cortó la red o falló el servidor, no se
+        // sabe.
+        return code !== undefined && code !== "INTERNAL_SERVER_ERROR" ? undefined : settled();
+      }
+      saved.add(activation);
+      settled();
+      // Se guardó, pero lo dice cuando ya se había repetido sin saberlo: ahora sí.
+      const by = overwriters.get(activation);
+      if (over.length === 0 && by !== undefined && newest === activation) {
+        void run(activation, patience, by);
       }
     })
     .finally(() => {

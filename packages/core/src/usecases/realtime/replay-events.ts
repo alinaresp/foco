@@ -9,11 +9,12 @@
 import { and, asc, eq, gt, gte, inArray, isNull, max, ne, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { TRANSACTION_TIMEOUT_S, type Tx } from "../../db/client";
+import { member } from "../../db/schema/auth";
 import { events } from "../../db/schema/events";
 import { tasks } from "../../db/schema/work";
 import type { EventType } from "../../events/catalog";
 import { parseStored, storedColumns } from "../../events/outbox";
-import { PROJECT_TASK_EVENTS, SUBTASK_EVENTS } from "../../realtime/channels";
+import { ACCESS_EVENTS, PROJECT_TASK_EVENTS, SUBTASK_EVENTS } from "../../realtime/channels";
 import { decideOutcomes } from "../../realtime/outcomes";
 import {
   type Channel,
@@ -36,8 +37,8 @@ export type Replay =
   | { kind: "lost" };
 
 /** Los eventos que pasan por el canal; los mismos que `eventChannels` y, por el de una tarea, los
- * de sus subtareas, los de su padre que la cambian, el archivado de su proyecto y los focos terminados
- * en ella. */
+ * de sus subtareas, los de su padre que la cambian, el archivado de su proyecto, las columnas de su tablero
+ * y los focos terminados en ella. */
 async function within(
   tx: Tx,
   name: string,
@@ -49,7 +50,19 @@ async function within(
     const focus = and(eq(events.actorId, channel.id), sql`${events.type} LIKE 'pomodoro.%'`);
     // Un token sin `read` no recibe los demás: tampoco cuentan para el tope ni valen de `since`.
     if (scopes !== null && !scopes.includes("read")) return focus;
+    // Lo que cambió a qué llega (índice `events_access_user_created_idx`) y los tags de donde es guest.
+    const access = and(
+      sql`${events.type} IN (${sql.raw(ACCESS_EVENTS.map((type) => `'${type}'`).join(", "))})`,
+      sql`${events.payload}->>'userId' = ${channel.id}`,
+    );
+    const guestIn = tx
+      .select({ id: member.organizationId })
+      .from(member)
+      .where(and(eq(member.userId, channel.id), eq(member.role, "guest")));
+    const tags = and(inArray(events.workspaceId, guestIn), sql`${events.type} LIKE 'tag.%'`);
     return or(
+      access,
+      tags,
       and(
         isNull(events.workspaceId),
         eq(events.type, "workspace.deleted" satisfies EventType),
@@ -75,16 +88,26 @@ async function within(
     // Lo que le pasó al proyecto antes de llegar ella (o su padre, que la lleva consigo) no era suyo.
     // Entre dos tableros del mismo proyecto no llega: ya estaba.
     const travelled = [channel.id, resource.parentTaskId].filter((id) => id !== null);
-    const arrival = tx
-      .select({ seq: max(arrivals.seq) })
-      .from(arrivals)
-      .where(
-        and(
-          inArray(arrivals.taskId, travelled),
-          eq(arrivals.type, "task.transferred" satisfies EventType),
-          sql`${arrivals.payload}->>'fromProjectId' <> ${resource.projectId}`,
-        ),
-      );
+    const arrivedFrom = (elsewhere?: SQL) =>
+      tx
+        .select({ seq: max(arrivals.seq) })
+        .from(arrivals)
+        .where(
+          and(
+            inArray(arrivals.taskId, travelled),
+            eq(arrivals.type, "task.transferred" satisfies EventType),
+            elsewhere,
+          ),
+        );
+    const arrival = arrivedFrom(
+      sql`${arrivals.payload}->>'fromProjectId' <> ${resource.projectId}`,
+    );
+    // Las columnas de su tablero, desde que llegó a él.
+    const columns = and(
+      eq(events.boardId, resource.boardId!),
+      sql`${events.type} LIKE 'column.%'`,
+      gt(events.seq, sql`coalesce(${arrivedFrom()}, 0)`),
+    );
     const project = and(
       eq(events.projectId, resource.projectId),
       inArray(events.type, [...PROJECT_TASK_EVENTS]),
@@ -93,7 +116,13 @@ async function within(
     return or(
       and(
         inWorkspace,
-        or(eq(events.taskId, channel.id), parent, project, inArray(events.taskId, subtasks)),
+        or(
+          eq(events.taskId, channel.id),
+          parent,
+          project,
+          columns,
+          inArray(events.taskId, subtasks),
+        ),
       ),
       and(eq(events.taskId, channel.id), eq(events.type, "pomodoro.completed" satisfies EventType)),
     );

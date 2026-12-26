@@ -59,6 +59,25 @@ describe("setActiveWorkspace", () => {
     expect(await activeWorkspaceOf(conn(), sessionId)).toBe(world.workspaces.foc);
   });
 
+  test("web.switch-workspace-order: con varios esperados, vale cualquiera de ellos y ningún otro", async () => {
+    const { foc, otr } = world.workspaces;
+    const { member: userId } = world.people;
+    const set = async (active: string | null, expected: (string | null)[]) => {
+      const sessionId = await sessionOf(userId, active);
+      await setActiveWorkspace(conn(), { sessionId, userId, workspaceId: foc, expected }).catch(
+        (error: unknown) => expect(error).toBeInstanceOf(Conflict),
+      );
+      return activeWorkspaceOf(conn(), sessionId);
+    };
+    const other = crypto.randomUUID();
+    expect(await set(otr, [other, otr])).toBe(foc);
+    expect(await set(null, [other, null])).toBe(foc);
+    for (const expected of [[other], [null], ["no-es-un-uuid"], []]) {
+      expect(await set(otr, expected)).toBe(otr);
+    }
+    expect(await set(null, [other])).toBeNull();
+  });
+
   test("la sesión de otra persona: NotFound, sin tocarla", async () => {
     const theirs = await sessionOf(world.people.admin, world.workspaces.foc);
     for (const workspaceId of [world.workspaces.foc, null]) {

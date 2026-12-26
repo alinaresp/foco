@@ -54,7 +54,7 @@ async function shared(key: string, people: [string, string]) {
   const grant = (type: "project" | "task", id: string) =>
     s.db.execute(sql`INSERT INTO grants (user_id, workspace_id, resource_type, resource_id, level,
                      granted_by) VALUES (${guest.id}, ${ws}, ${type}, ${id}, 'edit', ${owner.id})`);
-  /** Quita el grant y emite su evento en la misma transacción, como hará compartir (F3-T01). */
+  /** Quita el grant y emite su evento en la misma transacción, como `revokeGrant`. */
   const revoke = (type: "project" | "task", id: string) =>
     s.db.transaction(async (tx) => {
       await tx.execute(sql`DELETE FROM grants WHERE user_id = ${guest.id} AND resource_id = ${id}`);

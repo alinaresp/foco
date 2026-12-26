@@ -176,3 +176,27 @@ test("quien lee el padre, también por un grant solo suyo, sabe que cambió una 
   expect(outcomes.get(world.people.member)).toEqual(notice);
   expect(outcomes.get(world.people.outsider)).toEqual({ kind: "lost" });
 });
+
+test("ws.guest-hears-tags-and-columns: las tareas abiertas del tablero y los guests conectados", async () => {
+  const { portada, nomina } = world.work.tasks;
+  const open = () => [
+    `task:${portada.id}`,
+    `task:${nomina.id}`,
+    `board:${world.work.boards.tablero.boardId}`,
+    ...Object.values(world.people).map((id) => `user:${id}`),
+  ];
+  expect(await relatedTaskChannels(db, { event: eventOf("column.renamed", null), open })).toEqual([
+    `task:${portada.id}`,
+  ]);
+  const { guestView, guestComment, guestEdit } = world.people;
+  const told = await relatedTaskChannels(db, { event: eventOf("tag.renamed", null), open });
+  expect(told.toSorted()).toEqual(
+    [guestView, guestComment, guestEdit].map((id) => `user:${id}`).toSorted(),
+  );
+  // Sin nadie mirando no se pregunta por nadie.
+  for (const type of ["column.renamed", "tag.renamed"]) {
+    expect(await relatedTaskChannels(db, { event: eventOf(type, null), open: () => [] })).toEqual(
+      [],
+    );
+  }
+});

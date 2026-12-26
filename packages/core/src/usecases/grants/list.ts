@@ -20,7 +20,7 @@ export interface AccessPerson extends PersonBasic {
 
 export interface AccessList {
   workspaceId: string;
-  /** Se puede dar acceso; si no (archivado o en la papelera), solo ver y revocar. */
+  /** Se puede dar acceso; si no (archivado), solo ver y revocar. */
   open: boolean;
   people: AccessPerson[];
   invitations: { invitationId: string; email: string; level: GrantLevel; expired: boolean }[];
@@ -34,7 +34,7 @@ export const listAccess = readUseCase(
   ): Promise<AccessList> => {
     const target = await visibleTarget(tx, input.actor, input);
     const { workspaceId, resourceType, resourceId, projectId, parentTaskId } = target;
-    await authorizeAccess(tx, input.actor, workspaceId);
+    await authorizeAccess(tx, input.actor, target);
     const on = (type: string, id: string) =>
       and(eq(grants.resourceType, type), eq(grants.resourceId, id));
     const rows = await tx

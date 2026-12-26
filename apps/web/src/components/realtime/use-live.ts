@@ -88,7 +88,8 @@ export function useLiveShell(
     event: (event) => {
       if (STRUCTURE.test(event.type)) refresh();
       // Los tags son del workspace: no pasan por el canal de ningún tablero.
-      if (event.type.startsWith("tag.")) refreshTasks();
+      // Y con otro acceso, lo que se puede hacer en las tareas a la vista es otra cosa.
+      if (event.type.startsWith("tag.") || event.type === "grant.own_changed") refreshTasks();
     },
     resync: (first) => {
       if (first) {

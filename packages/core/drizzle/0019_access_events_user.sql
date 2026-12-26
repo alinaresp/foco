@@ -1,0 +1,1 @@
+CREATE INDEX "events_access_user_created_idx" ON "events" USING btree (("payload"->>'userId'),"created_at") WHERE "events"."type" IN ('grant.created', 'grant.revoked', 'member.removed', 'member.role_changed');

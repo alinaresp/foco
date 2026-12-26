@@ -28,7 +28,8 @@ export async function activeWorkspaceOf(db: Executor, sessionId: string): Promis
 
 /**
  * Fija el activo de la sesión `sessionId` de `userId`: `workspaceId` (si es miembro) o `null`.
- * Con `expected`, solo si el activo sigue siendo ese (`null` incluido); si no, `Conflict`.
+ * Con `expected`, solo si el activo sigue siendo ese (`null` incluido) o, si son varios, uno de ellos; si
+ * no, `Conflict`.
  */
 export async function setActiveWorkspace(
   db: Executor,
@@ -36,7 +37,7 @@ export async function setActiveWorkspace(
     sessionId: string;
     userId: string;
     workspaceId: string | null;
-    expected?: string | null;
+    expected?: string | null | readonly (string | null)[];
   },
 ): Promise<{ activeWorkspaceId: string | null }> {
   const sessionId = uuidOrNull(input.sessionId);
@@ -50,10 +51,10 @@ export async function setActiveWorkspace(
     throw new NotFound("workspace");
   }
   const hasExpected = input.expected !== undefined;
-  const expected = input.expected ?? null;
-  if (hasExpected && expected !== null && uuidOrNull(expected) === null) {
-    throw new Conflict("active_changed");
-  }
+  const given = input.expected ?? null;
+  const expected = given === null || typeof given === "string" ? [given] : given;
+  // Uno mal formado no es el activo de nadie.
+  const known = expected.flatMap((id) => (id === null ? [] : (uuidOrNull(id) ?? [])));
   const updated = rowsOf<{ active: string | null }>(
     await db.execute(sql`
       WITH workspace AS (
@@ -66,7 +67,10 @@ export async function setActiveWorkspace(
       UPDATE session SET active_organization_id = ${workspaceId}::uuid
       WHERE id = ${sessionId}::uuid AND user_id = ${userId}::uuid
         AND (${workspaceId}::uuid IS NULL OR EXISTS (SELECT 1 FROM membership))
-        AND (NOT ${hasExpected} OR active_organization_id IS NOT DISTINCT FROM ${expected}::uuid)
+        AND (NOT ${hasExpected}
+          OR (${expected.includes(null)} AND active_organization_id IS NULL)
+          OR active_organization_id::text IN
+            (SELECT jsonb_array_elements_text(${JSON.stringify(known)}::jsonb)))
       RETURNING active_organization_id AS active`),
   );
   if (updated.length > 0) return { activeWorkspaceId: updated[0]!.active };

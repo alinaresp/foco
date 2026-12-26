@@ -530,3 +530,54 @@ describe("adv.pomodoro.stats-hide-lost-access: eventos de foco por el canal de l
     }
   });
 });
+
+describe("lo que un guest no puede oír por el workspace", () => {
+  const notice = (event: StoredEvent, type: string): Extract<Outcome, { kind: "event" }> => ({
+    kind: "event",
+    event: { id: event.id, seq: event.seq, createdAt: event.createdAt, type },
+  });
+  const decide = async (event: StoredEvent, channel: string, userId: string) =>
+    (await filterRecipients(db, { event, channel, userIds: [userId] })).get(userId);
+
+  test("realtime.guest-hears-own-grants: solo que algo cambió, y solo a su cuenta", async () => {
+    const { guestView, guestEdit, owner } = world.people;
+    const resource = { resourceType: "project", resourceId: world.resources.project } as const;
+    for (const event of [
+      inFoc({ type: "grant.created", payload: { userId: guestView, ...resource, level: "edit" } }),
+      inFoc({ type: "grant.revoked", payload: { userId: guestView, ...resource } }),
+      inFoc({ type: "member.removed", payload: { userId: guestView, role: "guest" } }),
+    ]) {
+      const channel = `user:${guestView}`;
+      expect(eventChannels(event)).toContain(channel);
+      expect(await decide(event, channel, guestView)).toEqual(notice(event, "grant.own_changed"));
+      // Ni a otra cuenta por ese canal, ni a otra por el suyo.
+      expect(await decide(event, channel, owner)).toEqual({ kind: "lost" });
+      expect(await decide(event, `user:${guestEdit}`, guestEdit)).toEqual({ kind: "skip" });
+    }
+  });
+
+  test("ws.guest-hears-tags-and-columns: sin el nombre del tag ni el de la columna", async () => {
+    const { guestComment, member } = world.people;
+    const id = "0190a000-0000-7000-8000-0000000000f1";
+    const tag = inFoc({ type: "tag.renamed", payload: { tagId: id, name: "Secreto" } });
+    expect(await decide(tag, `user:${guestComment}`, guestComment)).toEqual(
+      notice(tag, "tag.list_changed"),
+    );
+    // Al equipo le llega por el del workspace; a quien no es de él, nada.
+    for (const who of [member, world.people.outsider]) {
+      expect(await decide(tag, `user:${who}`, who)).toEqual({ kind: "skip" });
+    }
+    const { portada, nomina } = world.work.tasks;
+    const column = {
+      ...inFoc({ type: "column.renamed", payload: { columnId: id, name: "Secreto" } }),
+      projectId: world.resources.project,
+      boardId: world.work.boards.tablero.boardId,
+    } as StoredEvent;
+    const told = notice(column, "task.column_changed");
+    expect(await decide(column, `task:${portada.id}`, guestComment)).toEqual({
+      ...told,
+      event: { ...told.event, taskId: portada.id },
+    });
+    expect(await decide(column, `task:${nomina.id}`, member)).toEqual({ kind: "skip" });
+  });
+});

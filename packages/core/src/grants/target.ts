@@ -15,8 +15,9 @@ export interface AccessTarget {
   workspaceId: string;
   projectId: string;
   parentTaskId: string | null;
-  /** Se puede dar acceso: ni archivado ni en la papelera, que son de solo lectura (PRD §7). */
+  /** Se puede dar acceso: lo archivado es de solo lectura (PRD §7). */
   open: boolean;
+  trashed: boolean;
 }
 
 export async function visibleTarget(
@@ -38,6 +39,7 @@ export async function visibleTarget(
       projectId,
       parentTaskId: null,
       open: !project.archived,
+      trashed: false,
     };
   }
   const task = await resolveTask(tx, id);
@@ -50,11 +52,12 @@ export async function visibleTarget(
     workspaceId,
     projectId,
     parentTaskId,
-    open: !archived && !task.trashed,
+    open: !archived,
+    trashed: task.trashed,
   };
 }
 
-/** Dar acceso a lo archivado o a lo que está en la papelera se rechaza; ver y revocar, no. Sin
+/** Dar acceso a lo archivado o a lo que está en la papelera se rechaza. Sin
  * bloquear el recurso: archivarlo justo después deja el mismo acceso que haberlo dado antes. */
 export async function requireOpenTarget(
   tx: Tx,
@@ -69,8 +72,10 @@ export async function requireOpenTarget(
   if ((await resolveProject(tx, projectId)).archived) throw new Conflict("project_archived");
 }
 
-/** Owner y admin, con sesión: ningún token administra (DP-16). */
-export async function authorizeAccess(tx: Tx, actor: Actor, workspaceId: string): Promise<void> {
+/** Owner y admin, con sesión: ningún token administra (DP-16). En la papelera no se administra nada. */
+export async function authorizeAccess(tx: Tx, actor: Actor, target: AccessTarget): Promise<void> {
+  const { workspaceId } = target;
   await authorize(tx, actor, "members.manage", { kind: "workspace", workspaceId });
   if (actor.via !== "session") throw new Forbidden("workspace", "members.manage");
+  if (target.trashed) throw new Conflict("task_trashed");
 }

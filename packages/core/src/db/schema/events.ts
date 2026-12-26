@@ -51,6 +51,12 @@ export const events = pgTable(
     index("events_focus_actor_created_idx")
       .on(table.actorId, table.createdAt)
       .where(sql`${table.type} LIKE 'pomodoro.%'`),
+    // Los que cambian a qué llega una cuenta (`ACCESS_EVENTS`), al reconectar por `user:<id>`.
+    index("events_access_user_created_idx")
+      .on(sql`(${table.payload}->>'userId')`, table.createdAt)
+      .where(
+        sql`${table.type} IN ('grant.created', 'grant.revoked', 'member.removed', 'member.role_changed')`,
+      ),
     check("events_actor_client_valid", sql`${table.actorClient} IN (${inList(ACTOR_CLIENTS)})`),
     check(
       "events_actor_present",

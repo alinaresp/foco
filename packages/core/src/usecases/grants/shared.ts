@@ -74,13 +74,16 @@ export const listShared = readUseCase(
       .innerJoin(projects, eq(projects.id, boards.projectId))
       .where(and(own, eq(grants.resourceType, "task"), isNull(tasks.deletedAt)))
       .orderBy(asc(organization.name), asc(tasks.number));
-    const levels = new Map([...projectRows, ...taskRows].map((row) => [row.resourceId, row.level]));
+    // Por tipo: un proyecto y una tarea podrían tener el mismo id.
+    const byId = (rows: readonly { resourceId: string; level: GrantLevel }[]) =>
+      new Map(rows.map((row) => [row.resourceId, row.level]));
+    const [onProjects, onTasks] = [byId(projectRows), byId(taskRows)];
     return {
       projects: projectRows.map(({ resourceId, ...row }) => ({ projectId: resourceId, ...row })),
       tasks: taskRows.map(({ resourceId, parentId, projectId, level, ...row }) => ({
         taskId: resourceId,
         ...row,
-        level: highest(level, levels.get(projectId), levels.get(parentId ?? "")),
+        level: highest(level, onProjects.get(projectId), onTasks.get(parentId ?? "")),
       })),
     };
   },

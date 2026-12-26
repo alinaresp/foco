@@ -24,14 +24,15 @@ function server() {
     activate: (workspaceId: string, expected?: string) => ({
       workspaceId,
       expected,
-      send: ({ expected }: { expected?: string | null }) => {
+      send: ({ expected }: { expected?: string | null | string[] }) => {
         sent.push(workspaceId);
         const answer = Promise.withResolvers<void>();
         answers.set(workspaceId, answer);
         let result: "saved" | "refused" | undefined;
         const commit = () => {
           if (result !== undefined) return;
-          result = expected !== undefined && active !== expected ? "refused" : "saved";
+          result =
+            expected !== undefined && ![expected].flat().includes(active) ? "refused" : "saved";
           if (result === "saved") active = workspaceId;
         };
         commits.set(workspaceId, commit);
@@ -308,6 +309,33 @@ test("web.switch-workspace-order: arreglado sobre una, no se repite sobre la otr
   api.choose("B");
   api.answer("C");
   await waitForActivation();
+  expect(api.active()).toBe("B");
+});
+
+test("web.switch-workspace-order: las dudosas van juntas, sin hueco para otra pestaña", async () => {
+  const api = server();
+  const patience = 20;
+  void enqueueActivation(api.activate("D"), patience);
+  void enqueueActivation(api.activate("B"), patience);
+  void enqueueActivation(api.activate("C", "A"), patience);
+  await Bun.sleep(patience * 5);
+  api.commit("C");
+  const late = api.answerOf("C");
+  for (const older of ["D", "B"]) {
+    api.fail(older);
+    await Bun.sleep(patience * 3);
+    api.answer("C");
+    await settle();
+  }
+  const before = api.sent.length;
+  late();
+  await settle();
+  api.answer("C");
+  await settle();
+  // Otra pestaña elige B: no queda otra candidata por probar que se lo quite.
+  api.choose("B");
+  await waitForActivation();
+  expect(api.sent.length - before).toBe(1);
   expect(api.active()).toBe("B");
 });
 

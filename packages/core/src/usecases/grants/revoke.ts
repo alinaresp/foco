@@ -20,9 +20,10 @@ export const revokeGrant = writeUseCase(
     { tx, emit },
     input: { actor: Actor; resourceType: string; resourceId: string; userId: string },
   ) => {
-    const { workspaceId, resourceType, resourceId } = await visibleTarget(tx, input.actor, input);
+    const target = await visibleTarget(tx, input.actor, input);
+    const { workspaceId, resourceType, resourceId } = target;
     await lockWorkspaceForWrite(tx, workspaceId, "manage");
-    await authorizeAccess(tx, input.actor, workspaceId);
+    await authorizeAccess(tx, input.actor, target);
     const userId = uuidOrNull(input.userId);
     if (userId === null) throw new NotFound("grant");
     const [account] = await tx.select({ email: user.email }).from(user).where(eq(user.id, userId));

@@ -152,11 +152,13 @@ test("una sesión de foco compartida: iniciar, pausar, detener, descansar y term
     await expect(counter(other)).toHaveText(/^(01:00|00:5\d)$/);
     // Empezó en otra pestaña: aquí el foco del teclado no se mueve.
     await expect(other.getByRole("region", { name: "Sesión de foco" })).not.toBeFocused();
-    await expect(other.getByRole("heading", { name: "Toca descansar" })).toBeVisible({
-      timeout: 75_000,
-    });
+    // A la vez: el aviso dura unos segundos, y la otra pestaña puede enterarse más tarde.
+    const timeout = 75_000;
     const toast = page.getByText("Has terminado el foco. Toca un descanso de 5 min.");
-    await expect(toast).toBeVisible();
+    await Promise.all([
+      expect(other.getByRole("heading", { name: "Toca descansar" })).toBeVisible({ timeout }),
+      expect(toast).toBeVisible({ timeout }),
+    ]);
     await expect.poll(() => notices).toEqual(["Has terminado el foco."]);
     await expect(page.getByText("Tiempo dedicado: 1 min")).toBeVisible();
     await page.waitForTimeout(1_000);

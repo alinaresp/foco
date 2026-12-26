@@ -7,11 +7,14 @@ import { inUuids } from "../db/in-uuids";
 import { boards, projects, tasks } from "../db/schema/work";
 import { boardChannel, parseChannel, projectChannel, taskChannel, wsChannel } from "./protocol";
 
+/** De una tarea, además su tablero. */
+export type ChannelResource = ReadableResource & { boardId?: string };
+
 export async function resolveChannels(
   tx: Tx,
   names: readonly string[],
-): Promise<Map<string, ReadableResource>> {
-  const found = new Map<string, ReadableResource>();
+): Promise<Map<string, ChannelResource>> {
+  const found = new Map<string, ChannelResource>();
   const ids = { project: new Set<string>(), board: new Set<string>(), task: new Set<string>() };
   for (const name of names) {
     const channel = parseChannel(name);
@@ -40,6 +43,7 @@ export async function resolveChannels(
       .select({
         taskId: tasks.id,
         parentTaskId: tasks.parentId,
+        boardId: tasks.boardId,
         projectId: boards.projectId,
         workspaceId: tasks.workspaceId,
       })

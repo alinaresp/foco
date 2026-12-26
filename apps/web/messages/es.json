@@ -277,6 +277,7 @@
     "alreadyGranted": "{email} ya tiene ese acceso, o uno mayor. Para bajarlo, revócalo primero.",
     "alreadyInvited": "{email} ya tiene una invitación pendiente al workspace, que da más acceso.",
     "closed": "Está archivado: puedes ver y revocar accesos, pero no dar otros nuevos.",
+    "stale": "La lista no se ha podido actualizar: puede no estar al día.",
     "listTitle": "Invitados con acceso",
     "empty": "Nadie más que tu equipo tiene acceso.",
     "access": {

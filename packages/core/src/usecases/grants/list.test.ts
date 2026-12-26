@@ -10,6 +10,7 @@ import { archiveProject } from "../projects/archive";
 import { restoreTask } from "../tasks/restore";
 import { trashTask } from "../tasks/trash";
 import { listAccess } from "./list";
+import { revokeGrant } from "./revoke";
 
 let db: TestDb;
 let world: World;
@@ -99,7 +100,13 @@ describe("listar los accesos", () => {
       expect((await listAccess(own, { actor, ...on.task })).open).toBe(true);
       const { trashedAt } = await trashTask(own, { actor, taskId: other.resources.task });
       await expect(share(on.task)).rejects.toMatchObject({ reason: "task_trashed" });
-      expect(await listAccess(own, { actor, ...on.task })).toMatchObject({ open: false });
+      // En la papelera tampoco se ve ni se revoca.
+      const trashed = { actor, ...on.task };
+      await expect(listAccess(own, trashed)).rejects.toMatchObject({ reason: "task_trashed" });
+      const userId = other.people.guestComment;
+      await expect(revokeGrant(own, { ...trashed, userId })).rejects.toMatchObject({
+        reason: "task_trashed",
+      });
       await restoreTask(own, { actor, taskId: other.resources.task, trashedAt: trashedAt! });
 
       await archiveProject(own, { actor, projectId: other.resources.project });

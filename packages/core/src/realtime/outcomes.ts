@@ -7,6 +7,8 @@
 //   la tarea padre, lo que cambia en una subtarea, como `task.subtask_changed`.
 // - Por el canal de una tarea, que su proyecto se archivó o se desarchivó va como
 //   `task.project_changed`, sin decir cuál: quien solo tiene la tarea puede no verlo.
+// - Por el canal de una tarea, un cambio en las columnas de su tablero va como `task.column_changed`:
+//   quien solo tiene la tarea no oye el tablero.
 // - De los de foco, por el canal de su tarea solo sale que cambió su tiempo dedicado
 //   (`task.time_changed`), sin de quién es la sesión (PRD DP-20).
 // - Los eventos que llevan invitaciones, grants o roles de otros solo llegan a quien gestiona personas
@@ -15,13 +17,18 @@
 // - Un guest no recibe los ids de los contenedores que no puede leer, como en `tasks.get` (D56).
 // - `user:<id>`: `workspace.deleted` llega a cada exmiembro proyectado, sin la lista de miembros; y los
 //   de foco de la cuenta, sin su tarea si hoy no puede leerla (adv.pomodoro.stats-hide-lost-access).
+//   Que cambió a qué llega la cuenta va como `grant.own_changed`, y a un guest, que cambiaron los tags,
+//   como `tag.list_changed`: sin nada más, porque el workspace no puede oírlo.
 import { roleAllows } from "../auth/can";
 import { loadReadAccess } from "../auth/read-access";
 import type { Tx } from "../db/client";
 import type { StoredEvent } from "../events/outbox";
 import {
+  accessAccount,
+  changesColumns,
   changesProjectTasks,
   changesSubtasks,
+  changesTags,
   changesTaskTime,
   eventChannels,
   isFocusEvent,
@@ -87,7 +94,10 @@ function forAccount(
   accountId: string,
   userIds: readonly string[],
   readable: ReadonlySet<string>,
+  /** La cuenta es guest del workspace del evento. */
+  guest: boolean,
 ) {
+  const { id, seq, createdAt } = event;
   const outcomes = new Map<string, Outcome>();
   for (const userId of userIds) {
     const own = userId === accountId;
@@ -105,6 +115,16 @@ function forAccount(
       });
     } else if (own && isFocusEvent(event) && event.actorId === userId) {
       outcomes.set(userId, { kind: "event", event: focusEvent(event, readable) });
+    } else if (own && accessAccount(event) === userId) {
+      outcomes.set(userId, {
+        kind: "event",
+        event: { id, seq, createdAt, type: "grant.own_changed" },
+      });
+    } else if (own && guest && changesTags(event)) {
+      outcomes.set(userId, {
+        kind: "event",
+        event: { id, seq, createdAt, type: "tag.list_changed" },
+      });
     } else {
       outcomes.set(userId, own ? { kind: "skip" } : { kind: "lost" });
     }
@@ -124,7 +144,15 @@ export async function decideOutcomes(
       isFocusEvent(event) && event.taskId !== null ? [event.taskId] : [],
     );
     const readable = await readableBy(tx, channel.id, taskIds);
-    return input.events.map((event) => forAccount(event, channel.id, input.userIds, readable));
+    const tagged = input.events.flatMap((event) =>
+      changesTags(event) && event.workspaceId !== null ? [event.workspaceId] : [],
+    );
+    const access = await loadReadAccess(tx, [channel.id], tagged);
+    return input.events.map((event) => {
+      const guest =
+        event.workspaceId !== null && access.role(channel.id, event.workspaceId) === "guest";
+      return forAccount(event, channel.id, input.userIds, readable, guest);
+    });
   }
 
   const names = input.events.flatMap((event) => {
@@ -145,11 +173,14 @@ export async function decideOutcomes(
   /** Qué le pasa a la tarea del canal con un evento que no pasa por él: de su proyecto, de otra tarea o
    * de foco. */
   const relation = (
-    task: { taskId: string; parentTaskId: string | null; projectId: string },
+    task: { taskId: string; parentTaskId: string | null; projectId: string; boardId?: string },
     event: StoredEvent,
   ) => {
     if (changesProjectTasks(event)) {
       return event.projectId === task.projectId ? "task.project_changed" : null;
+    }
+    if (changesColumns(event)) {
+      return event.boardId === task.boardId ? "task.column_changed" : null;
     }
     if (event.taskId === null) return null;
     if (isFocusEvent(event)) {
@@ -167,7 +198,7 @@ export async function decideOutcomes(
     const { id, seq, createdAt } = event;
     // Un evento solo pasa por los canales que lo contienen; además, avisa a la tarea padre y, si
     // cambia una tarea con sus subtareas, a ellas; uno de foco, a la suya; y el archivado de un
-    // proyecto, a las suyas.
+    // proyecto o las columnas de un tablero, a las suyas.
     if (!eventChannels(event).some((name) => name === input.channel)) {
       const related = own?.kind === "task" ? relation(own, event) : null;
       if (own?.kind === "task" && related !== null) {

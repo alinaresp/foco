@@ -52,6 +52,16 @@ test("un guest entra, ve lo compartido y nada más", async ({ page, browser }) =
   const title = guest.getByRole("heading", { level: 1, name: /Un título largo/ });
   await expect(title).toBeVisible();
 
+  // En vivo, aunque no pueda oír ni el tablero ni el workspace: la columna y los tags.
+  const { columns } = await query<{ columns: { id: string; name: string }[] }>(page, "tasks.list", {
+    boardId,
+  });
+  await mutate(page, "columns.rename", { columnId: columns[0]!.id, name: "Pendiente de Eufemia" });
+  await expect(guest.getByText("Pendiente de Eufemia").first()).toBeVisible();
+  const { tags } = await query<{ tags: { tagId: string }[] }>(page, "tasks.filters", { boardId });
+  await mutate(page, "tags.rename", { tagId: tags[0]!.tagId, name: "sin prisa" });
+  await expect(guest.getByText("sin prisa")).toBeVisible();
+
   // Sin controles por encima de `comment`: ocultos, no deshabilitados.
   await expect(guest.getByRole("button", { name: `Acciones de ${task.key}` })).toHaveCount(0);
   await expect(guest.locator("main :disabled, main [aria-disabled=true]")).toHaveCount(0);
@@ -94,7 +104,7 @@ test("un guest entra, ve lo compartido y nada más", async ({ page, browser }) =
     { slug: new URL(url, WEB_URL).pathname.split("/")[2] },
   );
   await invite({ resourceType: "project", resourceId: projects[0]!.projectId, level: "edit" });
-  await guest.reload();
+  // Sin recargar.
   await expect(main.getByText("Puedes ver, comentar y editar", { exact: true })).toHaveCount(2);
   await check(guest, "/compartido");
 

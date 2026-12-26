@@ -18,8 +18,28 @@ export const isFocusEvent = (event: Pick<StoredEvent, "type">): boolean =>
 export const changesTaskTime = (event: Pick<StoredEvent, "type" | "taskId">): boolean =>
   event.type === "pomodoro.completed" && event.taskId !== null;
 
+/** Los que cambian a qué llega una cuenta, que está en su payload: ella los oye por su `user:`, aunque
+ * no pueda oír el workspace. Los mismos que el índice `events_access_user_created_idx`. */
+export const ACCESS_EVENTS = [
+  "grant.created",
+  "grant.revoked",
+  "member.removed",
+  "member.role_changed",
+] as const satisfies readonly EventType[];
+const ACCESS = new Set<string>(ACCESS_EVENTS);
+export const accessAccount = (event: StoredEvent): string | null =>
+  ACCESS.has(event.type) ? (event.payload as { userId: string }).userId : null;
+
+/** Los de tags solo pasan por el canal del workspace, que un guest no puede oír. */
+export const changesTags = (event: Pick<StoredEvent, "type">): boolean =>
+  event.type.startsWith("tag.");
+
+/** Las columnas de un tablero se ven también desde sus tareas. */
+export const changesColumns = (event: Pick<StoredEvent, "type">): boolean =>
+  event.type.startsWith("column.");
+
 /** Canales que contienen el evento: los de su workspace, proyecto, tablero y tarea; en una
- * transferencia, también los de origen; para `workspace.deleted`, el `user:` de cada cuenta que era
+ * transferencia, también los de origen; si cambia el acceso de alguien, el `user:` de esa cuenta; para `workspace.deleted`, el `user:` de cada cuenta que era
  * miembro (el evento ya no tiene workspace); y, para los de foco, solo el `user:` de su cuenta: nadie
  * más ve quién está en foco ni en qué (PRD DP-20). */
 export function eventChannels(event: StoredEvent): ChannelName[] {
@@ -30,6 +50,8 @@ export function eventChannels(event: StoredEvent): ChannelName[] {
   if (event.projectId !== null) channels.push(projectChannel(event.projectId));
   if (event.boardId !== null) channels.push(boardChannel(event.boardId));
   if (event.taskId !== null) channels.push(taskChannel(event.taskId));
+  const account = accessAccount(event);
+  if (account !== null) channels.push(userChannel(account));
   if (event.type === "task.transferred") {
     channels.push(projectChannel(event.payload.fromProjectId));
     channels.push(boardChannel(event.payload.fromBoardId));

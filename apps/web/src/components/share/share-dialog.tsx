@@ -177,7 +177,13 @@ export function ShareDialog({
             )}
             <div aria-live="polite">
               {notice === null ? null : <FormMessage kind={notice.kind}>{notice.text}</FormMessage>}
+              {isError && !isFetching ? <FormMessage kind="error">{t("stale")}</FormMessage> : null}
             </div>
+            {isError ? (
+              <Button className="self-start" onClick={() => void refetch()}>
+                {t("retry")}
+              </Button>
+            ) : null}
             <section aria-labelledby={`${id}-accesos`} className="flex flex-col gap-2">
               <h3 id={`${id}-accesos`} tabIndex={-1} className="font-semibold">
                 {t("listTitle")}
@@ -262,8 +268,8 @@ function Accesses({
             <span className="text-sm">{t(`access.${person.via}.${person.level}`)}</span>
           </div>
           {person.via !== "direct" ? null : confirming === person.userId ? (
-            <div className="flex flex-col gap-2">
-              <p id={`${buttonId(person.userId)}-aviso`} className="text-sm">
+            <div className="flex max-w-full flex-col gap-2">
+              <p id={`${buttonId(person.userId)}-aviso`} className="text-sm wrap-anywhere">
                 {t("confirm", { name: person.name })}
               </p>
               <div className="flex flex-wrap gap-2">
