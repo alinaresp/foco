@@ -38,7 +38,7 @@ let theirs: Record<
   | "sessionId"
   | "commentId"
   | "replyTo"
-  | "before",
+  | "cursor",
   string
 >;
 beforeAll(async () => {
@@ -79,7 +79,7 @@ beforeAll(async () => {
   theirs = {
     commentId,
     replyTo: commentId,
-    before: commentId,
+    cursor: commentId,
     folderId,
     checklistId,
     itemId,

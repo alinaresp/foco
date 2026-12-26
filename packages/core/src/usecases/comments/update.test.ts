@@ -6,7 +6,8 @@ import { eventState } from "../../../test/events";
 import { createWorld, type World } from "../../../test/fixtures/world";
 import { session } from "../../../test/invitations";
 import { grants } from "../../db/schema/grants";
-import { comments } from "../../db/schema/comments";
+import { user } from "../../db/schema/auth";
+import { comments, mentions } from "../../db/schema/comments";
 import { events } from "../../db/schema/events";
 import { Forbidden, NotFound } from "../../errors";
 import { createComment } from "./create";
@@ -73,4 +74,30 @@ test("a quien le bajan el acceso a view ya no edita lo suyo", async () => {
   await expect(
     updateComment(db, { actor: session(userId), taskId: taskId(), commentId, bodyMd: "Otro" }),
   ).rejects.toBeInstanceOf(Forbidden);
+});
+
+test("una mención que sigue escrita es de quien era, aunque otra cuenta tenga ya su handle", async () => {
+  const actor = session(world.people.member);
+  const { commentId } = await createComment(db, { actor, taskId: taskId(), bodyMd: "@admin" });
+  const rename = (userId: string, handle: string) =>
+    db.update(user).set({ handle }).where(eq(user.id, userId));
+  await rename(world.people.admin, "jefa");
+  await rename(world.people.owner, "admin");
+  await updateComment(db, { actor, taskId: taskId(), commentId, bodyMd: "@admin, míralo" });
+  const kept = await db.select().from(mentions).where(eq(mentions.commentId, commentId));
+  expect(kept).toEqual([{ commentId, userId: world.people.admin, handle: "admin" }]);
+  const [event] = await db.select().from(events).orderBy(desc(events.seq)).limit(1);
+  expect(event!.payload).toMatchObject({ mentioned: [] });
+});
+
+test("quien parte de un texto que ya es otro se entera y no lo pisa", async () => {
+  const actor = session(world.people.member);
+  const { commentId } = await createComment(db, { actor, taskId: taskId(), bodyMd: "Uno" });
+  const edit = (bodyMd: string, from: string) =>
+    updateComment(db, { actor, taskId: taskId(), commentId, bodyMd, expected: { bodyMd: from } });
+  await edit("Dos", "Uno");
+  await expect(edit("Tres", "Uno")).rejects.toMatchObject({ reason: "comment_changed" });
+  const [row] = await db.select().from(comments).where(eq(comments.id, commentId));
+  expect(row!.bodyMd).toBe("Dos");
+  await edit("Tres", "Dos");
 });

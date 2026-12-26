@@ -29,7 +29,7 @@ test("por páginas de hilos, los últimos primero, cada una en orden y con sus r
   const actor = session(world.people.guestView);
   const last = await listComments(db, { actor, taskId });
   expect(last.threads.map(({ commentId }) => commentId)).toEqual(ids.slice(3));
-  expect(last).toMatchObject({ total: ids.length + 1, canComment: false, before: ids[3]! });
+  expect(last).toMatchObject({ total: ids.length + 1, before: ids[3]! });
   const first = await listComments(db, { actor, taskId, before: last.before });
   expect(first.threads.map(({ commentId }) => commentId)).toEqual(ids.slice(0, 3));
   expect(first.before).toBeNull();
@@ -66,6 +66,17 @@ test("lo que cada cual puede hacer con cada comentario", async () => {
   expect(await allowed("owner")).toEqual({ edit: false, delete: true });
   expect(await allowed("guestEdit")).toEqual({ edit: false, delete: false });
   expect(await allowed("guestView")).toEqual({ edit: false, delete: false });
+  // Un token los lee y los crea, y nada más.
+  const token = {
+    via: "token",
+    userId: world.people.member,
+    activeWorkspaceId: null,
+    scopes: ["read", "write"],
+    tokenId: crypto.randomUUID(),
+    client: "cli",
+  } as const;
+  const { threads } = await listComments(db, { actor: token, taskId });
+  expect(threads[0]!.allowed).toEqual({ edit: false, delete: false });
 });
 
 test("xss.markdown-fixtures: el texto sale tal como se escribió, como Markdown y nada más", async () => {
@@ -75,7 +86,7 @@ test("xss.markdown-fixtures: el texto sale tal como se escribió, como Markdown 
     "<script>window.__xss=1</script>",
     '<img src=x onerror="alert(1)">',
     "[x](javascript:alert(1))",
-    "[@admin](data:text/html;base64,PHNjcmlwdD4=)",
+    "@admin [x](data:text/html;base64,PHNjcmlwdD4=)",
   ];
   for (const bodyMd of payloads) await createComment(db, { actor, taskId, bodyMd });
   const { threads } = await listComments(db, { actor, taskId });

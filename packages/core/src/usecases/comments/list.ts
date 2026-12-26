@@ -7,6 +7,7 @@ import { type Actor, authorize, can } from "../../auth/can";
 import { comments, mentions } from "../../db/schema/comments";
 import { Invalid } from "../../errors";
 import { uuidOrNull } from "../../schemas/id";
+import { accountCalendar } from "../../work/calendar";
 import { peopleOf, type TaskPerson } from "../../work/people";
 import { resolveProject } from "../../work/resolve";
 import { COMMENTS_PER_PAGE } from "../../work/task-limits";
@@ -37,8 +38,8 @@ export interface CommentList {
   before: string | null;
   /** Todos los de la tarea, sin los borrados. */
   total: number;
-  /** Quien mira puede comentar aquí y ahora. */
-  canComment: boolean;
+  /** La de quien mira, para las fechas. */
+  timeZone: string;
 }
 
 export const listComments = readUseCase(
@@ -116,7 +117,13 @@ export const listComments = readUseCase(
 
     const me = actor.via === "system" ? null : actor.userId;
     const shown = ({ authorId, parentId: _, ...row }: (typeof all)[number]): TaskComment => {
-      const own = canComment && !row.deleted && authorId !== null && authorId === me;
+      // Un token no edita ni borra, aunque sea de quien lo escribió.
+      const own =
+        canComment &&
+        actor.via === "session" &&
+        !row.deleted &&
+        authorId !== null &&
+        authorId === me;
       return {
         ...row,
         author: byId.get(authorId ?? "") ?? null,
@@ -132,7 +139,7 @@ export const listComments = readUseCase(
       })),
       before: found.length > COMMENTS_PER_PAGE ? rootIds[0]! : null,
       total: total!.n,
-      canComment,
+      timeZone: (await accountCalendar(tx, me)).timeZone,
     };
   },
 );

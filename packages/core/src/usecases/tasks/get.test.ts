@@ -68,6 +68,7 @@ describe("leer una tarea", () => {
       place: { project: { slug: "producto" }, board: { slug: "tablero" } },
       allowed: {
         write: true,
+        comment: true,
         addSubtask: true,
         createTags: true,
         transfer: true,
@@ -132,7 +133,9 @@ describe("leer una tarea", () => {
   test("un guest con grant de tarea la ve sin contenedores ni opciones; su subtarea también", async () => {
     const task = await get(world.people.guestComment);
     expect(task.place).toBeNull();
-    expect(Object.values(task.allowed)).not.toContain(true);
+    const { comment, ...rest } = task.allowed;
+    expect(comment).toBe(true);
+    expect(Object.values(rest)).not.toContain(true);
     expect(task.options).toEqual({ columns: [], people: [], tags: [] });
     expect(JSON.stringify(task)).not.toContain("Producto");
     expect(JSON.stringify(task)).not.toContain(world.work.boards.tablero.boardId);
@@ -163,6 +166,7 @@ describe("leer una tarea", () => {
       expect(JSON.stringify(child)).not.toContain("Portada");
       expect(child.allowed).toEqual({
         write: true,
+        comment: true,
         addSubtask: false,
         createTags: false,
         transfer: false,
@@ -200,6 +204,7 @@ describe("leer una tarea", () => {
     const task = await get(world.people.guestEdit);
     expect(task.allowed).toEqual({
       write: true,
+      comment: true,
       addSubtask: true,
       createTags: false,
       transfer: true,
@@ -234,6 +239,7 @@ describe("leer una tarea", () => {
     expect(trashed.trashed).toBe(true);
     expect(trashed.allowed).toEqual({
       write: false,
+      comment: false,
       addSubtask: false,
       createTags: false,
       transfer: false,

@@ -3,11 +3,12 @@
 // `rehype-sanitize` deja solo etiquetas y atributos de su lista. Una imagen se muestra como enlace a
 // ella: cargarla sola avisaría a un tercero de quién lee la tarea. Sus títulos empiezan en el nivel del
 // apartado donde está: ni compiten con el de la tarea ni saltan un nivel.
+import { isCostly, remarkLimits } from "@foco/core/markdown-limits";
 import { type ComponentPropsWithoutRef, createContext, useContext, useId, useMemo } from "react";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
-import { isCostly, remarkLimits } from "./markdown-limits";
+import { remarkMentions } from "./markdown-mentions";
 import { useSectionLevel } from "./section-heading";
 
 export interface MarkdownLabels {
@@ -50,10 +51,31 @@ function Anchor({
   );
 }
 
-export function Markdown({ source, labels }: { source: string; labels: MarkdownLabels }) {
+const NO_MENTIONS: readonly string[] = [];
+
+export function Markdown({
+  source,
+  labels,
+  mentions = NO_MENTIONS,
+}: {
+  source: string;
+  labels: MarkdownLabels;
+  /** Los handles del texto que son una mención: se resaltan. */
+  mentions?: readonly string[];
+}) {
   const top = useSectionLevel();
   const prefix = `user-content-${useId()}-`;
-  const schema = useMemo(() => ({ ...defaultSchema, clobberPrefix: prefix }), [prefix]);
+  const schema = useMemo(
+    () => ({
+      ...defaultSchema,
+      clobberPrefix: prefix,
+      attributes: {
+        ...defaultSchema.attributes,
+        strong: [["className", "mention"] as [string, string]],
+      },
+    }),
+    [prefix],
+  );
   const heading = (level: number) => `h${Math.min(top + level - 1, 6)}` as "h2" | "h6";
   const components: Components = {
     a: Anchor,
@@ -93,7 +115,11 @@ export function Markdown({ source, labels }: { source: string; labels: MarkdownL
     <div className={`markdown markdown-h${top}`} dir="auto" data-user-content>
       <IdPrefix value={prefix}>
         <ReactMarkdown
-          remarkPlugins={[remarkGfm, [remarkLimits, { source }]]}
+          remarkPlugins={[
+            remarkGfm,
+            [remarkLimits, { source }],
+            [remarkMentions, { handles: mentions }],
+          ]}
           remarkRehypeOptions={{ footnoteLabel: labels.footnotes, footnoteBackLabel: labels.back }}
           rehypePlugins={[[rehypeSanitize, schema]]}
           components={components}

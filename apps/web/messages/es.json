@@ -685,6 +685,7 @@
     "problem": {
       "failed": "No se ha podido guardar. Inténtalo otra vez.",
       "gone": "Esta tarea ya no está disponible para ti, o algo de lo que elegiste ya no existe.",
+      "comment_changed": "Este comentario ha cambiado en otra sesión. Si guardas ahora, sustituyes ese cambio por tu texto.",
       "description_changed": "Alguien ha cambiado la descripción mientras la editabas. Tu texto sigue aquí: compáralo con la guardada antes de reemplazarla.",
       "project_archived": "El proyecto está archivado: la tarea no se puede cambiar.",
       "task_trashed": "La tarea está en la papelera: no se puede cambiar.",
@@ -694,10 +695,40 @@
       "too_many_items": "Una checklist admite hasta 200 ítems.",
       "checklist_grew": "La checklist tiene ítems nuevos y no se ha borrado. Míralos antes de volver a intentarlo.",
       "tag_exists": "Ya hay un tag con ese nombre: elígelo en la lista.",
-      "parent_trashed": "Su tarea padre está en la papelera: restaura antes esa."
+      "parent_trashed": "Su tarea padre está en la papelera: restaura antes esa.",
+      "too_many_replies": "Este hilo ya tiene 100 respuestas: empieza otro comentario."
     },
     "restore": "Restaurar",
-    "dedicated": "Tiempo dedicado: {time}"
+    "dedicated": "Tiempo dedicado: {time}",
+    "comments": {
+      "title": "Comentarios",
+      "count": "· {count}",
+      "empty": "Aún no hay comentarios.",
+      "loading": "Cargando…",
+      "loadFailed": "Los comentarios no se han podido cargar.",
+      "retry": "Reintentar",
+      "previous": "Ver anteriores",
+      "write": "Escribe un comentario",
+      "submit": "Comentar",
+      "reply": "Escribe una respuesta",
+      "replySubmit": "Responder",
+      "replyTo": "Responder a {name}",
+      "replies": "Respuestas a {name}",
+      "edit": "Edita tu comentario",
+      "editOwn": "Editar tu comentario",
+      "deleteOf": "Borrar el comentario de {name}",
+      "deleteIntro": "El comentario se borra para todos. No se puede deshacer.",
+      "deleteWithReplies": "El comentario se borra para todos y sus respuestas se quedan. No se puede deshacer.",
+      "deleted": "Comentario borrado.",
+      "edited": "Editado",
+      "now": "Ahora",
+      "someone": "Alguien que ya no está",
+      "mention": "Personas a las que mencionar",
+      "suggestion": "Mencionar a {name}, {position} de {count}. Cambia con las flechas y pulsa Intro.",
+      "nothingToPreview": "Aún no hay nada que ver.",
+      "invalid": "Escribe un comentario de 1 a 5000 caracteres, sin caracteres de control.",
+      "readOnly": "Puedes leer los comentarios, pero no escribirlos."
+    }
   },
   "list": {
     "region": "Lista de tareas",

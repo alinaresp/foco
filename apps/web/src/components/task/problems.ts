@@ -8,6 +8,7 @@ import { useCallback } from "react";
 const KNOWN = [
   "gone",
   "description_changed",
+  "comment_changed",
   "project_archived",
   "task_trashed",
   "start_after_due",
@@ -17,6 +18,7 @@ const KNOWN = [
   "checklist_grew",
   "tag_exists",
   "parent_trashed",
+  "too_many_replies",
 ] as const;
 
 /** `invalid`: el texto del formulario para un dato que no vale (`*_invalid`). */

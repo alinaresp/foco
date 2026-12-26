@@ -17,15 +17,33 @@ import { refreshQueries } from "./refresh-queries";
 /** Uno por caché: el tablero y el panel de una tarea reciben el mismo evento y leen una vez. */
 const refreshers = new WeakMap<QueryClient, () => void>();
 
-/** Vuelve a leer lo de `tasks` que esté a la vista. */
+/** Vuelve a leer lo de `tasks`, y sus comentarios, que esté a la vista. */
 export function useRefreshTasks(): () => void {
   const queryClient = useQueryClient();
-  const trpc = useTRPC();
   return useMemo(() => {
     const known = refreshers.get(queryClient);
     if (known !== undefined) return known;
-    const refresh = refreshQueries(queryClient, trpc.tasks.pathFilter());
+    const refresh = refreshQueries(queryClient, {
+      // Los comentarios de la tarea abierta cambian con lo mismo que ella: quién comenta y dónde.
+      predicate: ({ queryKey: [path] }) =>
+        Array.isArray(path) && (path[0] === "tasks" || path[0] === "comments"),
+    });
     refreshers.set(queryClient, refresh);
+    return refresh;
+  }, [queryClient]);
+}
+
+const commentRefreshers = new WeakMap<QueryClient, () => void>();
+
+/** Solo los comentarios: un tablero no cambia con ellos y no se relee entero. */
+function useRefreshComments(): () => void {
+  const queryClient = useQueryClient();
+  const trpc = useTRPC();
+  return useMemo(() => {
+    const known = commentRefreshers.get(queryClient);
+    if (known !== undefined) return known;
+    const refresh = refreshQueries(queryClient, trpc.comments.pathFilter());
+    commentRefreshers.set(queryClient, refresh);
     return refresh;
   }, [queryClient, trpc]);
 }
@@ -39,9 +57,10 @@ function useRefreshPage(): () => void {
 /** Tareas en vivo: un tablero, una lista, Mis tareas o una tarea abierta. */
 export function useLiveTasks(channels: readonly ChannelName[]): void {
   const refresh = useRefreshTasks();
+  const refreshComments = useRefreshComments();
   const refreshPage = useRefreshPage();
   useChannels(channels, {
-    event: refresh,
+    event: (event) => (event.type.startsWith("comment.") ? refreshComments() : refresh()),
     resync: refresh,
     // Lo que se veía ya no existe para quien mira: la página y la tarea abierta lo dirán.
     lost: () => {

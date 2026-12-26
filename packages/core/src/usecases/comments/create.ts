@@ -37,7 +37,7 @@ export const createComment = writeUseCase(
       .values({ taskId: task.taskId, parentId, authorId, bodyMd })
       .returning({ id: comments.id });
     const commentId = row!.id;
-    const mentioned = await resolveMentions(tx, task, bodyMd);
+    const { added: mentioned } = await resolveMentions(tx, task, bodyMd);
     if (mentioned.length > 0) {
       await tx.insert(mentions).values(mentioned.map((one) => ({ commentId, ...one })));
     }

@@ -5,7 +5,7 @@ import type { Actor } from "../../auth/can";
 import { resolveMentions } from "../../comments/mentions";
 import { commentOf, parseBody } from "../../comments/resolve";
 import { comments, mentions } from "../../db/schema/comments";
-import { Forbidden, NotFound } from "../../errors";
+import { Conflict, Forbidden, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { writableTask } from "../../work/tasks";
 import { NothingChanged, writeUseCase } from "../define";
@@ -14,7 +14,14 @@ export const updateComment = writeUseCase(
   "comments.update",
   async (
     { tx, emit },
-    input: { actor: Actor; taskId: string; commentId: string; bodyMd: string },
+    input: {
+      actor: Actor;
+      taskId: string;
+      commentId: string;
+      bodyMd: string;
+      /** El texto del que parte quien lo reescribe: si ya es otro, no se guarda nada. */
+      expected?: { bodyMd: string };
+    },
   ): Promise<void> => {
     const { actor } = input;
     const bodyMd = parseBody(input.bodyMd);
@@ -25,6 +32,9 @@ export const updateComment = writeUseCase(
       throw new Forbidden("comment", "comment.edit");
     }
     if (bodyMd === comment.bodyMd) throw new NothingChanged(undefined);
+    if (input.expected !== undefined && input.expected.bodyMd !== comment.bodyMd) {
+      throw new Conflict("comment_changed");
+    }
     await tx
       .update(comments)
       .set({ bodyMd, editedAt: sql`now()` })
@@ -33,9 +43,10 @@ export const updateComment = writeUseCase(
     const before = await tx
       .delete(mentions)
       .where(eq(mentions.commentId, comment.id))
-      .returning({ userId: mentions.userId });
+      .returning({ userId: mentions.userId, handle: mentions.handle });
+    const { kept, added } = await resolveMentions(tx, task, bodyMd, before);
+    const mentioned = [...kept, ...added];
     const known = new Set(before.map(({ userId }) => userId));
-    const mentioned = await resolveMentions(tx, task, bodyMd);
     if (mentioned.length > 0) {
       await tx.insert(mentions).values(mentioned.map((one) => ({ commentId: comment.id, ...one })));
     }
@@ -50,7 +61,7 @@ export const updateComment = writeUseCase(
         title: task.title,
         commentId: comment.id,
         parentId: comment.parentId,
-        mentioned: mentioned.flatMap(({ userId }) => (known.has(userId) ? [] : [userId])),
+        mentioned: added.flatMap(({ userId }) => (known.has(userId) ? [] : [userId])),
       },
     });
   },

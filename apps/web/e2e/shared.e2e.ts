@@ -65,7 +65,9 @@ test("un guest entra, ve lo compartido y nada más", async ({ page, browser }) =
   // Sin controles por encima de `comment`: ocultos, no deshabilitados.
   await expect(guest.getByRole("button", { name: `Acciones de ${task.key}` })).toHaveCount(0);
   await expect(guest.locator("main :disabled, main [aria-disabled=true]")).toHaveCount(0);
-  await expect(guest.locator("main").getByRole("textbox")).toHaveCount(0);
+  // El único campo es el de comentar.
+  await expect(guest.locator("main").getByRole("textbox")).toHaveCount(1);
+  await expect(guest.getByLabel("Escribe un comentario")).toBeVisible();
   await check(guest, "la tarea de un guest");
   const refused = await guest.request.post("/api/trpc/tasks.update", {
     headers: { origin: WEB_URL },

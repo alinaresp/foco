@@ -92,6 +92,12 @@
     font-family: var(--font-mono);
     font-size: 0.875em;
   }
+  .mention {
+    background: var(--color-brand-soft);
+    border-radius: var(--radius-control);
+    color: var(--color-on-brand-soft);
+    padding-inline: 0.25rem;
+  }
   pre {
     background: var(--color-muted);
     border-radius: var(--radius-control);

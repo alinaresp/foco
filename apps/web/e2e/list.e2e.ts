@@ -175,8 +175,13 @@ test("lista: filtros y orden en la URL, filas virtualizadas y vuelta desde la ta
   expect(await rows.count()).toBeLessThan(60);
   const first = table(page).getByRole("link", { name: "Armario" });
   await first.focus();
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-  await expect(table(page).getByRole("link", { name: "Zócalo" })).toBeInViewport();
+  // Bajar antes de que la página atienda el desplazamiento no pinta nada: se vuelve a bajar.
+  await expect(async () => {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(table(page).getByRole("link", { name: "Zócalo" })).toBeInViewport({
+      timeout: 1000,
+    });
+  }).toPass({ timeout: 10_000 });
   await expect(rows.last()).toHaveAttribute("aria-rowindex", "154");
   expect(await rows.count()).toBeLessThan(60);
   // La fila con el foco sigue ahí aunque no se vea.

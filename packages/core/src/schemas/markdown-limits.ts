@@ -1,15 +1,19 @@
 // Límites del Markdown que se da formato (TRD D70, adv.markdown-bombs). El analizador tarda tiempo
 // cuadrático con marcas anidadas y una tabla rellena sus celdas vacías: 20 KB bastaban para agotar la
 // memoria del servidor. Un texto que los pasa se muestra tal cual, sin formato. Quedan muy por encima
-// de lo que escribe una persona.
+// de lo que escribe una persona. Valen al pintarlo en la web y al buscar menciones en el núcleo.
 
 /** Lo que se mira de un nodo de mdast. */
-interface MarkdownNode {
+export interface MarkdownNode {
   type: string;
-  value?: string;
-  children?: MarkdownNode[];
+  data?: object | undefined;
+  value?: string | undefined;
+  children?: MarkdownNode[] | undefined;
+  /** Dónde está en el texto original. */
+  position?:
+    { start: { offset?: number | undefined }; end: { offset?: number | undefined } } | undefined;
   /** Una por columna, solo en una tabla. */
-  align?: unknown[] | null;
+  align?: unknown[] | null | undefined;
 }
 
 /** Citas y listas abiertas en una misma línea. */

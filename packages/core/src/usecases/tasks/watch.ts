@@ -19,7 +19,9 @@ export const setWatching = writeUseCase(
     if (actor.via !== "session") throw new Forbidden("task", "task.watch");
     const found = await resolveTask(tx, input.taskId, undefined, actor);
     await authorize(tx, actor, "task.read", found);
-    const task = await resolveTask(tx, found.taskId, "key share");
+    // Bloqueada no se transfiere: se comprueba donde está ahora, no donde estaba.
+    const task = await resolveTask(tx, found.taskId, "share");
+    await authorize(tx, actor, "task.read", task);
     if (watching) {
       if (task.trashed) throw new Conflict("task_trashed");
       const { archived } = await resolveProject(tx, task.projectId);

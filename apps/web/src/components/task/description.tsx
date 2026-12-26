@@ -3,26 +3,14 @@
 // Descripción en Markdown: se lee pintada y se edita como texto, con vista previa igual que como
 // quedará (el mismo componente sanitizado).
 import { useTranslations } from "next-intl";
-import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { Button } from "../ui/button";
 import { Markdown } from "./markdown";
+import { useMarkdownLabels } from "./markdown-labels";
 import { useProblemText } from "./problems";
 import { useUnsaved } from "./unsaved";
 import { SectionHeading } from "./section-heading";
-
-function useMarkdownLabels() {
-  const t = useTranslations("task.markdown");
-  return useMemo(
-    () => ({
-      footnotes: t("footnotes"),
-      back: t("back"),
-      done: t("done"),
-      pending: t("pending"),
-    }),
-    [t],
-  );
-}
 
 export function Description({
   value,

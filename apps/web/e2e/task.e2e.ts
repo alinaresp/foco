@@ -137,7 +137,10 @@ test("la tarea se abre como panel y como página, y se edita entera", async ({ p
   await expect(panel.getByRole("alert")).toContainText("Hay cambios sin guardar");
   await checkAxe(page, "panel con formularios y cambios sin guardar");
   await panel.getByRole("button", { name: "Seguir editando" }).click();
-  await panel.getByRole("button", { name: "Vista previa" }).click();
+  await panel
+    .getByRole("region", { name: "Descripción" })
+    .getByRole("button", { name: "Vista previa" })
+    .click();
   await expect(panel.getByRole("heading", { level: 3, name: "Plan" })).toBeVisible();
   await panel.getByRole("button", { name: "Guardar", exact: true }).click();
   await expect(area).toHaveCount(0);

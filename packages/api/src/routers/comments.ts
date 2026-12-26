@@ -10,9 +10,15 @@ const comment = task.extend({ commentId: id });
 
 export const commentsRouter = router({
   list: readProcedure
-    .input(task.extend({ before: id.nullable().optional() }))
-    .query(({ ctx, input }) =>
-      listComments(ctx.services.db, { actor: ctx.actor, ...given(input) }),
+    .input(
+      task.extend({
+        cursor: id.nullish(),
+        // Lo añade el cliente de tRPC a toda lista por páginas; aquí solo se avanza.
+        direction: z.literal("forward").optional(),
+      }),
+    )
+    .query(({ ctx, input: { taskId, cursor } }) =>
+      listComments(ctx.services.db, { actor: ctx.actor, taskId, before: cursor ?? null }),
     ),
   create: writeProcedure
     .input(task.extend({ bodyMd: markdownInput, replyTo: id.nullable().optional() }))
@@ -20,7 +26,12 @@ export const commentsRouter = router({
       createComment(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
   update: sessionProcedure
-    .input(comment.extend({ bodyMd: markdownInput }))
+    .input(
+      comment.extend({
+        bodyMd: markdownInput,
+        expected: z.strictObject({ bodyMd: markdownInput }).optional(),
+      }),
+    )
     .mutation(({ ctx, input }) =>
       updateComment(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),

@@ -22,6 +22,7 @@ import { boardPath, projectPath, taskPath } from "../shell/paths";
 import { Button } from "../ui/button";
 import { CheckPicker } from "./check-picker";
 import { Checklists } from "./checklists";
+import { Comments } from "./comments";
 import { Description } from "./description";
 import { AddLine, EditableLine } from "./line-form";
 import { useProblemText } from "./problems";
@@ -34,6 +35,7 @@ import { SectionHeading, TaskHeadingProvider } from "./section-heading";
 const PRIORITIES = ["none", "low", "medium", "high", "urgent"] as const;
 const NOTHING: TaskDetail["allowed"] = {
   write: false,
+  comment: false,
   addSubtask: false,
   createTags: false,
   transfer: false,
@@ -566,6 +568,8 @@ export function TaskView({
             ) : null}
           </section>
         )}
+
+        <Comments task={task} />
       </article>
     </TaskHeadingProvider>
   );

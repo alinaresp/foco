@@ -69,6 +69,7 @@ export interface TaskDetail {
   watching: boolean;
   allowed: {
     write: boolean;
+    comment: boolean;
     addSubtask: boolean;
     createTags: boolean;
     /** A otro tablero: no una subtarea, ni quien solo tiene un grant de la tarea (FLUJO §10). */
@@ -235,6 +236,7 @@ export const getTask = readUseCase(
       watching: watching !== undefined,
       allowed: {
         write,
+        comment: live && (await can(tx, actor, "task.comment", task)),
         addSubtask,
         // Lo mismo que crear una subtarea: escribir en el proyecto y no ser una de ellas.
         transfer: write && addSubtask,

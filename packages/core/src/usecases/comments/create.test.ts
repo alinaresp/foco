@@ -6,6 +6,7 @@ import { eventState } from "../../../test/events";
 import { createWorld, type World } from "../../../test/fixtures/world";
 import { session } from "../../../test/invitations";
 import { mentionedHandles } from "../../comments/mentions";
+import { COMMENT_MAX } from "../../schemas/comment";
 import { comments, mentions, taskWatchers } from "../../db/schema/comments";
 import { events } from "../../db/schema/events";
 import { Conflict, Forbidden, Invalid, NotFound } from "../../errors";
@@ -37,15 +38,31 @@ test("qué es una mención: ni un email, ni parte de una palabra, ni lo que est�
     ["Hola @ada y @Grace_1, ¿lo veis? @ada", ["ada", "grace_1"]],
     ["(@ada) **@bob_2**: @eve.", ["ada", "bob_2", "eve"]],
     ["ada@foco.test @ada@foco x@ada ñ@ada @adañ /@ada", []],
-    ["`@ada` y ```\n@bob\n``` y @eve", ["eve"]],
-    ["```sin cerrar\n@ada", []],
+    ["`@ada` y ``` @bob ``` y @eve", ["eve"]],
+    ["```\n@ada", []],
+    ["~~~ts\n@ada\n```\n~~~~\n@eve", ["eve"]],
+    ["Mira:\n\n    @ada\n\n@eve", ["eve"]],
+    ["Sigue el párrafo\n    @ada", ["ada"]],
+    ["- uno\n\n    @ada", ["ada"]],
+    ["> ```\n> @ada\n> ```\n> @eve", ["eve"]],
+    ["``@ada ` @bob`` y ` suelta @eve", ["eve"]],
+    ["- ~~~\n  @ada\n  ~~~\n- @eve", ["eve"]],
+    ["1. > ```\n   > @ada\n\n@eve", ["eve"]],
+    ["[@ada](https://a.test) <b title='@bob'>@eve</b>", ["eve"]],
+    ["@_ana_, _hola @bob_ y __@eve__", ["_ana_", "bob", "eve"]],
+    ["@__ana__ y @a_na_ y @_no va_", ["__ana__", "a_na_"]],
+    // La web lo muestra tal cual, sin formato: tampoco menciona.
+    [`@ada ${"[".repeat(30)}`, []],
+    ["` abre\n\n@ada ` cierra", ["ada"]],
     [`@ab @${"a".repeat(31)}`, []],
   ];
   for (const [text, handles] of cases)
-    expect([text, mentionedHandles(text)]).toEqual([text, handles]);
+    expect([text, mentionedHandles(text).toSorted()]).toEqual([text, handles.toSorted()]);
+  // Lo peor que cabe en un comentario: nada más largo llega a analizarse.
   const start = performance.now();
-  for (const hostile of ["@", "`", "```", "@a", "`@"]) mentionedHandles(hostile.repeat(50_000));
-  expect(performance.now() - start).toBeLessThan(1_000);
+  for (const hostile of ["`", "`a``b", "> ", "~~~\n", "@a\n\n    ", "[", "*a", "_@a", "- a\n"])
+    mentionedHandles(`@ada ${hostile.repeat(COMMENT_MAX)}`.slice(0, COMMENT_MAX));
+  expect(performance.now() - start).toBeLessThan(2_000);
 });
 
 describe("comentar", () => {
@@ -55,10 +72,10 @@ describe("comentar", () => {
       const { commentId } = await createComment(db, {
         actor: session(world.people[who]),
         taskId,
-        bodyMd: "  Hola\r\nequipo  ",
+        bodyMd: "\n \n  Hola\r\nequipo  \n",
       });
       const [row] = await db.select().from(comments).where(eq(comments.id, commentId));
-      expect(row).toMatchObject({ bodyMd: "Hola\nequipo", authorId: world.people[who] });
+      expect(row).toMatchObject({ bodyMd: "  Hola\nequipo", authorId: world.people[who] });
     }
     const watchers = await db.select().from(taskWatchers).where(eq(taskWatchers.taskId, taskId));
     expect(watchers.map(({ userId }) => userId).toSorted()).toEqual(
@@ -165,7 +182,7 @@ describe("comentar", () => {
     // Pero se siguen leyendo.
     expect(await listComments(db, { actor, taskId: anuncio.id })).toMatchObject({
       total: MAX_REPLIES_PER_COMMENT + 1,
-      canComment: false,
+      threads: [{ allowed: { edit: false, delete: false } }],
     });
   });
 });

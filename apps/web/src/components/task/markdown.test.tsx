@@ -250,3 +250,36 @@ describe("Markdown", () => {
     for (const target of targets) expect(html).toContain(`id="${target}"`);
   });
 });
+
+describe("menciones de un comentario", () => {
+  const mentioning = (source: string, mentions: string[]) =>
+    renderToStaticMarkup(<Markdown source={source} labels={labels} mentions={mentions} />);
+  const MARK = '<strong class="mention">';
+
+  test("notifications.mention-without-access-ignored: solo se resalta la que lo es", () => {
+    const html = mentioning("Hola @Ada, @bob y ana@ada", ["ada"]);
+    expect(html).toContain(`Hola ${MARK}@Ada</strong>, @bob y ana@ada`);
+    expect(html.split(MARK)).toHaveLength(2);
+  });
+
+  test("un handle con guiones bajos no es un énfasis", () => {
+    expect(mentioning("Hola @_ada_, _ya_", ["_ada_"])).toContain(
+      `Hola ${MARK}@_ada_</strong>, <em>ya</em>`,
+    );
+  });
+
+  test("ni en código, ni en un enlace, ni a mano", async () => {
+    for (const source of [
+      "`@ada`",
+      "```\n@ada\n```",
+      "[@ada](https://a.test)",
+      '<strong class="mention">x</strong>',
+      "**ada**",
+    ]) {
+      expect(mentioning(source, ["ada"])).not.toContain(MARK);
+    }
+    for (const fixture of FIXTURES) {
+      expect(await dangers(mentioning(`@ada ${fixture}`, ["ada"]))).toEqual([]);
+    }
+  });
+});

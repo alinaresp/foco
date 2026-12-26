@@ -54,11 +54,11 @@ export const listTrash = readUseCase(
     input: { actor: Actor; workspaceId: string; cursor?: string | null },
   ): Promise<TrashList> => {
     const { actor } = input;
+    const workspace = await resolveWorkspace(tx, input.workspaceId);
+    await authorize(tx, actor, "workspace.read", workspace);
     const after = input.cursor ?? null;
     const cursor = after === null ? null : CURSOR.exec(after);
     if (after !== null && cursor === null) throw new Invalid("cursor_invalid", ["cursor"]);
-    const workspace = await resolveWorkspace(tx, input.workspaceId);
-    await authorize(tx, actor, "workspace.read", workspace);
     const { workspaceId } = workspace;
     const userId = actor.via === "system" ? null : actor.userId;
     const guest = await isGuest(tx, actor, workspaceId);

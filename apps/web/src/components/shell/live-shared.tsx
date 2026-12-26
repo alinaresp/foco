@@ -21,10 +21,10 @@ export function LiveShared({ userId, shared }: { userId: string; shared: SharedW
     checking.current?.abort();
     checking.current = new AbortController();
     const changed = async () => {
-      const now = await queryClient.fetchQuery({
-        ...trpc.grants.shared.queryOptions(),
-        staleTime: 0,
-      });
+      const options = trpc.grants.shared.queryOptions();
+      // Una lectura que ya estaba en camino pudo salir antes del cambio: no vale.
+      await queryClient.cancelQueries({ queryKey: options.queryKey });
+      const now = await queryClient.fetchQuery({ ...options, staleTime: 0 });
       return JSON.stringify(now) !== shown;
     };
     void refreshIfChanged(changed, () => router.refresh(), checking.current.signal);
