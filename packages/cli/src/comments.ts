@@ -1,7 +1,7 @@
 // Los comentarios de una tarea en la terminal y en el MCP (TRD §10): leerlos por hilos y escribir uno.
 // Editar y borrar, solo en la web: un token no puede (PRD §16).
 import { CliError, EXIT } from "./errors";
-import { block, plain } from "./output";
+import { block, enclosed, plain } from "./output";
 import { isId } from "./refs";
 import type { Outputs, Session } from "./session";
 import { forTask, noTask } from "./task-ref";
@@ -29,7 +29,8 @@ const row = ({ commentId, author, attachments, ...comment }: Written) => ({
     sizeBytes,
   })),
 });
-type Row = ReturnType<typeof row>;
+/** `bodyTruncated`: el texto sigue; entero, en la web. */
+type Row = ReturnType<typeof row> & { bodyTruncated?: true };
 
 type Thread = Row & { replies: Row[] };
 
@@ -51,11 +52,30 @@ const following = (id: string): string =>
     .padStart(32, "0")
     .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
 
-const sizeOf = (value: unknown) => JSON.stringify(value).length;
+/** Tal como se envía: escapado, un texto puede ocupar varias veces más. */
+const sizeOf = (value: unknown) => enclosed(value).length;
+
+/** El comentario, con su texto cortado si él solo no cabe: así siempre se puede seguir con el anterior. */
+function fitted(comment: Row, size: number): Row {
+  if (size === Infinity || sizeOf(comment) <= size) return comment;
+  const cut = (length: number): Row => ({
+    ...comment,
+    // Sin dejar suelta media letra.
+    bodyMd: comment.bodyMd.slice(0, length).replace(/[\ud800-\udbff]$/, ""),
+    bodyTruncated: true,
+  });
+  let [fits, over] = [0, comment.bodyMd.length];
+  while (over - fits > 1) {
+    const half = Math.floor((fits + over) / 2);
+    if (sizeOf(cut(half)) <= size) fits = half;
+    else over = half;
+  }
+  return cut(fits);
+}
 
 /** Los últimos `most` hilos con sus respuestas, del más antiguo al más reciente. Con `size`, solo los que
- * caben en esos caracteres: del hilo que no cabe entero, sus últimas respuestas; siempre al menos algo. El
- * `before` que devuelve sigue desde ahí. */
+ * caben en esos caracteres: del hilo que no cabe entero, sus últimas respuestas; siempre al menos algo, y
+ * un comentario ocupa como mucho la mitad. El `before` que devuelve sigue desde ahí. */
 export async function commentRows(
   opened: Session,
   ref: string,
@@ -79,11 +99,11 @@ export async function commentRows(
     for (const thread of page.threads.toReversed()) {
       const last = comments.at(-1)?.commentId;
       if (last !== undefined && comments.length === most) return done(last);
-      const root = row(thread);
+      const root = fitted(row(thread), size / 2);
       const inside = from?.reply != null && thread.commentId === from.thread ? from.reply : null;
       const all = thread.replies
         .filter(({ commentId }) => inside === null || commentId < inside)
-        .map(row);
+        .map((reply) => fitted(row(reply), size / 2));
       left -= sizeOf(root);
       const replies: Row[] = [];
       for (const reply of all.toReversed()) {

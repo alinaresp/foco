@@ -1,0 +1,97 @@
+// La bitácora de una tarea en la terminal (PRD §15): quién hizo qué, cuándo y desde qué cliente.
+import { plain } from "./output";
+import type { Outputs, Session } from "./session";
+import { forTask, noTask } from "./task-ref";
+
+type Entry = Outputs["activity"]["task"]["entries"][number];
+
+const DID: Partial<Record<Entry["kind"], string>> = {
+  "task.created": "creó la tarea",
+  "task.updated": "cambió la tarea",
+  "task.assigned": "asignó la tarea",
+  "task.unassigned": "quitó la asignación",
+  "task.assignees_changed": "cambió la asignación",
+  "task.tag_added": "puso un tag",
+  "task.tag_removed": "quitó un tag",
+  "task.watched": "empezó a observar la tarea",
+  "task.unwatched": "dejó de observar la tarea",
+  "task.moved": "movió la tarea",
+  "task.transferred": "pasó la tarea a otro tablero",
+  "task.trashed": "envió la tarea a la papelera",
+  "task.restored": "restauró la tarea",
+  "checklist.created": "creó una checklist",
+  "checklist.renamed": "cambió el nombre de una checklist",
+  "checklist.deleted": "borró una checklist",
+  "checklist.item_added": "añadió un ítem a una checklist",
+  "checklist.item_updated": "cambió un ítem de una checklist",
+  "checklist.item_checked": "marcó un ítem de una checklist",
+  "checklist.item_unchecked": "desmarcó un ítem de una checklist",
+  "checklist.item_deleted": "borró un ítem de una checklist",
+  "comment.created": "comentó",
+  "comment.updated": "editó un comentario",
+  "comment.deleted": "borró un comentario",
+  "attachment.uploaded": "subió un archivo sin publicar",
+  "attachment.removed": "quitó un archivo sin publicar",
+};
+const FIELD: Record<Entry["fields"][number], string> = {
+  title: "título",
+  description: "descripción",
+  priority: "prioridad",
+  start: "inicio",
+  due: "vencimiento",
+  estimate: "estimación",
+};
+const CLIENT: Record<Entry["client"], string> = {
+  web: "web",
+  cli: "terminal",
+  mcp: "MCP",
+  system: "automático",
+  automation: "automático",
+};
+
+/** Lo último que pasó en ella, de lo más antiguo a lo más reciente. */
+export async function activityRows(opened: Session, ref: string) {
+  const { entries, before, timeZone } = await forTask(opened, ref).read(
+    (api) => api.activity.task.query({ taskId: ref }),
+    noTask(ref),
+  );
+  return {
+    timeZone,
+    list: {
+      entries: entries
+        .toReversed()
+        // `task` y `projectName` no van en la de una tarea.
+        .map(({ kind, actorName, client, clientLabel, createdAt, details, fields }) => ({
+          kind,
+          actorName,
+          client,
+          clientLabel,
+          createdAt,
+          details,
+          fields,
+        })),
+      truncated: before !== null,
+    },
+  };
+}
+type Listed = Awaited<ReturnType<typeof activityRows>>["list"];
+
+/** Una línea cada una: los nombres pasan por `plain` y ninguno puede empezar otra. */
+export function activityLines({ entries }: Listed, timeZone: string): string {
+  return entries
+    .map((one) => {
+      const at = Temporal.Instant.from(one.createdAt)
+        .toZonedDateTimeISO(timeZone)
+        .toPlainDateTime()
+        .toString({ smallestUnit: "minute" })
+        .replace("T", " ");
+      const automatic = one.client === "system" || one.client === "automation";
+      const who = one.actorName === null ? (automatic ? "Foco" : "Alguien") : plain(one.actorName);
+      const label = plain(one.clientLabel ?? "");
+      const via = one.client === "mcp" && label !== "" ? `, vía ${label},` : "";
+      const details = [...one.fields.map((field) => FIELD[field]), ...one.details.map(plain)];
+      const what = `${DID[one.kind] ?? "cambió algo"}${details.length === 0 ? "" : `: ${details.join(", ")}`}`;
+      return `${at}  ${who}${via} ${what} (${CLIENT[one.client]})\n`;
+    })
+    .join("");
+}

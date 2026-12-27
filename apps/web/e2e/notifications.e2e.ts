@@ -192,4 +192,29 @@ test("qué llega por email se elige por tipo y se conserva", async ({ page }) =>
     shared: false,
     assignment: true,
   });
+
+  // Si la respuesta tarda y otra pestaña guarda después, vale lo último.
+  const answer = Promise.withResolvers<void>();
+  const stored = Promise.withResolvers<void>();
+  await page.route("**/api/trpc/notifications.updateSettings**", async (route) => {
+    const response = await route.fetch();
+    stored.resolve();
+    await answer.promise;
+    await route.fulfill({ response });
+  });
+  await kind("Te asignan una tarea").uncheck();
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await stored.promise;
+  await mutate(page, "notifications.updateSettings", { mention: true });
+  await expect(kind("Te mencionan en un comentario")).toBeChecked();
+  answer.resolve();
+  await expect(page.getByText("Ajustes guardados.")).toBeVisible();
+  await expect(kind("Te mencionan en un comentario")).toBeChecked();
+  await expect(kind("Te asignan una tarea")).not.toBeChecked();
+  await page.unrouteAll({ behavior: "wait" });
+
+  // Al volver a la pestaña se vuelve a contar: lo que pasa en otro workspace no se oye desde este.
+  const counted = page.waitForRequest(/notifications\.unread/);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await counted;
 });

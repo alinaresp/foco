@@ -74,6 +74,24 @@ test("la paleta busca, lleva a una clave y ejecuta acciones, todo con el teclado
     await field(page).fill("teléfono");
     await expect(group(page, "Tareas").getByRole("option")).toContainText([/CSM-1/]);
     await check(page, "paleta con una tarea");
+    // Mientras llega lo nuevo, lo de antes se ve pero no se abre.
+    const next = Promise.withResolvers<void>();
+    await page.route("**/api/trpc/*search.find*", async (route) => {
+      await next.promise;
+      await route.continue();
+    });
+    await field(page).fill("andamio");
+    await group(page, "Tareas").getByRole("option").click();
+    await expect(palette(page).getByRole("status")).toHaveText("Buscando…");
+    next.resolve();
+    await expect(group(page, "Comentarios").getByRole("option")).toHaveCount(1);
+    await expect(palette(page)).toBeVisible();
+    await page.unrouteAll({ behavior: "wait" });
+    // Intro en un botón es del botón, no de lo elegido en la lista.
+    await palette(page).getByRole("button", { name: "Cerrar" }).press("Enter");
+    await expect(palette(page)).toHaveCount(0);
+    expect(new URL(page.url()).pathname).toBe(url);
+    await page.keyboard.press("Control+k");
     // La de la papelera no está.
     await field(page).fill("descartada");
     await expect(palette(page).getByRole("status")).toHaveText(
@@ -138,7 +156,7 @@ test("la paleta busca, lleva a una clave y ejecuta acciones, todo con el teclado
     await expect(palette(page).getByRole("alert")).toHaveText("No se ha podido buscar.");
     await check(page, "paleta con un fallo");
     await page.unrouteAll({ behavior: "wait" });
-    await palette(page).getByRole("button", { name: "Reintentar" }).click();
+    await palette(page).getByRole("button", { name: "Reintentar" }).press("Enter");
     await expect(palette(page).getByRole("alert")).toHaveCount(0);
     await page.keyboard.press("Escape");
   });
@@ -230,7 +248,9 @@ test("search.no-leak-property: un guest solo encuentra lo que se le compartió",
   ]);
   await check(guest, "/buscar de una invitada");
 
-  // Al quitarle el acceso, deja de encontrarla.
+  // Al quitarle el acceso, lo que ya tenía a la vista se va sin volver a escribir.
+  await field(guest).fill("presupuesto");
+  await expect(guest.getByRole("main").getByRole("status")).toHaveText("Resultados: 2");
   const { people } = await query<{ people: { userId: string }[] }>(page, "grants.list", {
     resourceType: "task",
     resourceId: task.taskId,
@@ -240,7 +260,6 @@ test("search.no-leak-property: un guest solo encuentra lo que se le compartió",
     resourceId: task.taskId,
     userId: people[0]!.userId,
   });
-  await field(guest).fill("presupuesto");
   await expect(guest.getByRole("main").getByRole("status")).toHaveText(
     "Ninguna tarea ni comentario coincide.",
   );

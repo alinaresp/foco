@@ -53,8 +53,8 @@ export type Outcome =
   /** Ya no puede leer el canal: el worker lo da de baja con `unsubscribed`. */
   | { kind: "lost" };
 
-/** Eventos del canal del workspace con datos que solo ve quien gestiona personas (DP-06). */
-const MANAGERS_ONLY = new Set<string>([
+/** Eventos con datos que solo ve quien gestiona personas (DP-06), en vivo y en la bitácora. */
+export const MANAGERS_ONLY: ReadonlySet<string> = new Set<string>([
   "invitation.created",
   "invitation.canceled",
   "invitation.resent",

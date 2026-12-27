@@ -98,7 +98,11 @@ export function NotificationList() {
   const query = useInfiniteQuery(
     trpc.notifications.list.infiniteQueryOptions(
       {},
-      { getNextPageParam: (page) => page.before, refetchOnMount: "always" },
+      {
+        getNextPageParam: (page) => page.before,
+        refetchOnMount: "always",
+        refetchOnWindowFocus: "always",
+      },
     ),
   );
   // La cuenta la lleva el servidor: tras marcar se vuelve a leer, también el contador.

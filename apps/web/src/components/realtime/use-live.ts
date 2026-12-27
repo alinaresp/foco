@@ -58,6 +58,13 @@ function useRefreshNotifications(): () => void {
   );
 }
 
+/** Lo que se está buscando, si la búsqueda está abierta. */
+function useRefreshSearch(): () => void {
+  const queryClient = useQueryClient();
+  const trpc = useTRPC();
+  return useMemo(() => refreshQueries(queryClient, trpc.search.pathFilter()), [queryClient, trpc]);
+}
+
 /** Vuelve a pedir la página al servidor: la barra lateral, los nombres y el acceso. */
 function useRefreshPage(): () => void {
   const router = useRouter();
@@ -98,6 +105,7 @@ export function useLiveShell(
   const refresh = useRefreshPage();
   const refreshTasks = useRefreshTasks();
   const refreshNotifications = useRefreshNotifications();
+  const refreshSearch = useRefreshSearch();
   const queryClient = useQueryClient();
   const trpc = useTRPC();
   const { slug } = structure;
@@ -124,6 +132,7 @@ export function useLiveShell(
       // Los tags son del workspace: no pasan por el canal de ningún tablero.
       // Y con otro acceso, lo que se puede hacer en las tareas a la vista es otra cosa.
       if (event.type.startsWith("tag.") || event.type === "grant.own_changed") refreshTasks();
+      if (event.type === "grant.own_changed") refreshSearch();
       // Con otro acceso, también son otros los avisos que se pueden ver.
       if (
         event.type.startsWith("notification.") ||
@@ -135,6 +144,7 @@ export function useLiveShell(
     },
     resync: (first) => {
       refreshNotifications();
+      refreshSearch();
       if (first) {
         checking.current?.abort();
         checking.current = new AbortController();

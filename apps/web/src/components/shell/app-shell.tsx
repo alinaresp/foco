@@ -6,7 +6,17 @@
 // superior con el selector y el árbol plegable, y la navegación inferior. Un guest tiene «Compartido» en
 // lugar de «Mis tareas». «Buscar» abre la paleta; en el móvil es un destino de la navegación inferior.
 import type { AccountSummary, WorkspaceStructure } from "@foco/core";
-import { FolderTree, ListTodo, Search, Settings, Timer, Trash2, Users, X } from "lucide-react";
+import {
+  FolderTree,
+  History,
+  ListTodo,
+  Search,
+  Settings,
+  Timer,
+  Trash2,
+  Users,
+  X,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { SignInAgain } from "../account/sign-in-again";
@@ -23,7 +33,7 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useEscape } from "./use-escape";
 import { AccountMenu } from "./account-menu";
-import { homePath, trashPath } from "./paths";
+import { activityPath, homePath, trashPath } from "./paths";
 import { BottomNav, GuestBottomNav } from "./bottom-nav";
 import { ProjectTree } from "./project-tree";
 import { type WorkspaceOption, WorkspaceSwitcher } from "./workspace-switcher";
@@ -87,6 +97,7 @@ export function AppShell({
   };
   const settingsHref = `/w/${encodeURIComponent(structure.slug)}/ajustes/general`;
   const trashHref = trashPath(structure.slug);
+  const activityHref = activityPath(structure.slug);
   const homeHref = homePath(structure.slug);
   const switcher = { current, workspaces, canCreate: account.canCreateWorkspace };
   const guest = structure.role === "guest";
@@ -148,6 +159,16 @@ export function AppShell({
                 <div className="mt-auto">
                   <FocusWidget />
                 </div>
+                {guest ? null : (
+                  <Link
+                    href={activityHref}
+                    className={navLinkClass}
+                    aria-current={here(activityHref)}
+                  >
+                    <History aria-hidden="true" className="size-5" />
+                    {t("activity")}
+                  </Link>
+                )}
                 <Link href={trashHref} className={navLinkClass} aria-current={here(trashHref)}>
                   <Trash2 aria-hidden="true" className="size-5" />
                   {t("trash")}
@@ -219,9 +240,20 @@ export function AppShell({
                 >
                   <FolderTree aria-hidden="true" className="size-5" />
                 </button>
+                {guest ? null : (
+                  <Link
+                    href={activityHref}
+                    className={`${railButtonClass} mt-auto`}
+                    aria-label={t("activity")}
+                    title={t("activity")}
+                    aria-current={here(activityHref)}
+                  >
+                    <History aria-hidden="true" className="size-5" />
+                  </Link>
+                )}
                 <Link
                   href={trashHref}
-                  className={`${railButtonClass} mt-auto`}
+                  className={`${railButtonClass} ${guest ? "mt-auto" : ""}`}
                   aria-label={t("trash")}
                   title={t("trash")}
                   aria-current={here(trashHref)}
@@ -298,6 +330,16 @@ export function AppShell({
                       </Link>
                     ) : null}
                     <ProjectTree structure={structure} />
+                    {guest ? null : (
+                      <Link
+                        href={activityHref}
+                        className={navLinkClass}
+                        aria-current={here(activityHref)}
+                      >
+                        <History aria-hidden="true" className="size-5" />
+                        {t("activity")}
+                      </Link>
+                    )}
                     <Link href={trashHref} className={navLinkClass} aria-current={here(trashHref)}>
                       <Trash2 aria-hidden="true" className="size-5" />
                       {t("trash")}

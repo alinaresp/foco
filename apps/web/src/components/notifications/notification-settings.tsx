@@ -43,6 +43,8 @@ export function NotificationSettingsForm({ initial }: { initial: EmailPreference
         // Una lectura de antes del cambio no puede pisarlo.
         await queryClient.cancelQueries({ queryKey: options.queryKey });
         queryClient.setQueryData(options.queryKey, settings);
+        // Y si la respuesta tardó, otra pestaña pudo guardar algo después.
+        void queryClient.invalidateQueries({ queryKey: options.queryKey });
         // Lo que se tocó mientras viajaba se conserva: aún no está guardado.
         setTouched((now) => {
           const next = { ...now };

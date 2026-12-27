@@ -12,6 +12,8 @@ import { appRouter } from "./router";
 
 /** Routers revisados. */
 const CHECKED = [
+  // Lo que pasó, también con una tarea de la papelera, a quien la puede leer (usecases/activity).
+  "activity",
   // Solo quita lo que uno subió y no ha publicado: no devuelve nada.
   "attachments",
   "boards",

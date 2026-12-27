@@ -1,4 +1,5 @@
 // Router de Foco (TRD §6, D7): la única API de dominio para web, CLI y MCP.
+import { activityRouter } from "./routers/activity";
 import { attachmentsRouter } from "./routers/attachments";
 import { checklistsRouter } from "./routers/checklists";
 import { columnsRouter } from "./routers/columns";
@@ -34,6 +35,7 @@ export const appRouter = router({
   trash: trashRouter,
   checklists: checklistsRouter,
   comments: commentsRouter,
+  activity: activityRouter,
   attachments: attachmentsRouter,
   focus: focusRouter,
   notifications: notificationsRouter,

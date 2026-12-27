@@ -38,6 +38,11 @@ export interface SearchScope {
   shared: boolean;
 }
 
+/** Intro en un botón es suyo: no elige en la lista. */
+export function ownEnter(event: KeyboardEvent) {
+  if (event.key === "Enter") event.stopPropagation();
+}
+
 interface Option {
   value: string;
   choose: () => void;
@@ -95,6 +100,10 @@ export function SearchMenu({
     run();
   };
   const to = (href: string) => choose(() => go(href));
+  /** Lo encontrado con un texto anterior se ve mientras llega lo nuevo, pero ya no se abre. */
+  const current = (run: () => void) => () => {
+    if (settled) run();
+  };
   async function startFocus() {
     const problem = (await focus?.start({ kind: "focus" })) ?? null;
     if (problem === null) go("/foco");
@@ -205,7 +214,7 @@ export function SearchMenu({
             {t(apiError(query.error).reason === "text_invalid" ? "invalid" : "failed")}
           </FormMessage>
           {apiError(query.error).reason === "text_invalid" ? null : (
-            <Button variant="secondary" onClick={() => void query.refetch()}>
+            <Button variant="secondary" onKeyDown={ownEnter} onClick={() => void query.refetch()}>
               {t("retry")}
             </Button>
           )}
@@ -228,7 +237,7 @@ export function SearchMenu({
               <Command.Item
                 key={task.value}
                 value={task.value}
-                onSelect={task.choose}
+                onSelect={current(task.choose)}
                 className={itemClass}
               >
                 <span className="wrap-anywhere" data-user-content>
@@ -247,7 +256,7 @@ export function SearchMenu({
               <Command.Item
                 key={comment.value}
                 value={comment.value}
-                onSelect={comment.choose}
+                onSelect={current(comment.choose)}
                 className={itemClass}
               >
                 <span className="line-clamp-2 wrap-anywhere" data-user-content>

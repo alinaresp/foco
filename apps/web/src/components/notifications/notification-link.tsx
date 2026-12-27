@@ -22,7 +22,11 @@ export function NotificationLink({
 }) {
   const t = useTranslations("shell");
   const pathname = usePathname();
-  const { data: unread = 0 } = useQuery(useTRPC().notifications.unread.queryOptions());
+  const { data: unread = 0 } = useQuery({
+    ...useTRPC().notifications.unread.queryOptions(),
+    // Lo que oculta un aviso de otro workspace no se oye desde este: se mira al volver a la pestaña.
+    refetchOnWindowFocus: "always",
+  });
   const name = t(place === "bottom" ? "notices" : "notifications");
   const shown = unread > MANY ? `${MANY}+` : String(unread);
   const label = unread === 0 ? name : t("unread", { name, count: shown });

@@ -417,13 +417,15 @@
     "notices": "Avisos",
     "unread": "{name}, {count} sin leer",
     "search": "Buscar",
-    "searchKeys": "Ctrl + K"
+    "searchKeys": "Ctrl + K",
+    "activity": "Actividad"
   },
   "project": {
     "boards": "Tableros",
     "empty": "Este proyecto aún no tiene tableros.",
     "archived": "Proyecto archivado: se puede consultar, pero no cambiar.",
-    "title": "Proyecto {name}"
+    "title": "Proyecto {name}",
+    "activity": "Actividad"
   },
   "board": {
     "breadcrumb": "Ruta",
@@ -758,7 +760,8 @@
       "readOnly": "Puedes leer los comentarios, pero no escribirlos."
     },
     "watch": "Observar",
-    "unwatch": "Dejar de observar"
+    "unwatch": "Dejar de observar",
+    "activity": "Actividad"
   },
   "list": {
     "region": "Lista de tareas",
@@ -1091,6 +1094,119 @@
       "focus": "Ir a Foco",
       "notifications": "Ir a Notificaciones",
       "trash": "Ir a Papelera"
+    }
+  },
+  "activity": {
+    "title": "Actividad",
+    "empty": "Aún no ha pasado nada.",
+    "loading": "Cargando la actividad…",
+    "loadFailed": "No se ha podido cargar la actividad.",
+    "retry": "Reintentar",
+    "older": "Ver anteriores",
+    "show": "Ver la actividad",
+    "hide": "Ocultar la actividad",
+    "someone": "Alguien",
+    "foco": "Foco",
+    "via": ", vía",
+    "purged": "Eliminada para siempre",
+    "client": {
+      "web": "Desde la web",
+      "cli": "Desde la terminal",
+      "mcp": "Por MCP",
+      "system": "Automático",
+      "automation": "Automático"
+    },
+    "field": {
+      "title": "título",
+      "description": "descripción",
+      "priority": "prioridad",
+      "start": "inicio",
+      "due": "vencimiento",
+      "estimate": "estimación"
+    },
+    "did": {
+      "workspace": {
+        "created": "creó el workspace",
+        "renamed": "cambió el nombre del workspace",
+        "ownership_transferred": "transfirió la propiedad del workspace"
+      },
+      "invitation": {
+        "created": "invitó a alguien",
+        "canceled": "canceló una invitación",
+        "resent": "reenvió una invitación",
+        "accepted": "aceptó una invitación"
+      },
+      "member": {
+        "joined": "se unió al workspace",
+        "removed": "quitó a una persona del workspace",
+        "role_changed": "cambió el rol de una persona"
+      },
+      "grant": {
+        "created": "dio acceso a una persona",
+        "revoked": "quitó el acceso a una persona"
+      },
+      "project": {
+        "created": "creó un proyecto",
+        "renamed": "cambió el nombre de un proyecto",
+        "archived": "archivó un proyecto",
+        "unarchived": "desarchivó un proyecto"
+      },
+      "folder": {
+        "created": "creó una carpeta",
+        "renamed": "cambió el nombre de una carpeta",
+        "deleted": "borró una carpeta"
+      },
+      "board": {
+        "created": "creó un tablero",
+        "renamed": "cambió el nombre de un tablero",
+        "moved": "cambió de carpeta un tablero",
+        "deleted": "borró un tablero"
+      },
+      "tag": {
+        "created": "creó un tag",
+        "renamed": "cambió el nombre de un tag"
+      },
+      "column": {
+        "created": "creó una columna",
+        "renamed": "cambió el nombre de una columna",
+        "moved": "cambió de sitio una columna",
+        "category_changed": "cambió la categoría de una columna",
+        "deleted": "borró una columna"
+      },
+      "task": {
+        "created": "creó la tarea",
+        "updated": "cambió la tarea",
+        "assigned": "asignó la tarea",
+        "unassigned": "quitó la asignación",
+        "assignees_changed": "cambió la asignación",
+        "tag_added": "puso un tag",
+        "tag_removed": "quitó un tag",
+        "watched": "empezó a observar la tarea",
+        "unwatched": "dejó de observar la tarea",
+        "moved": "movió la tarea",
+        "transferred": "pasó la tarea a otro tablero",
+        "trashed": "envió la tarea a la papelera",
+        "restored": "restauró la tarea"
+      },
+      "checklist": {
+        "created": "creó una checklist",
+        "renamed": "cambió el nombre de una checklist",
+        "deleted": "borró una checklist",
+        "item_added": "añadió un ítem a una checklist",
+        "item_updated": "cambió un ítem de una checklist",
+        "item_checked": "marcó un ítem de una checklist",
+        "item_unchecked": "desmarcó un ítem de una checklist",
+        "item_deleted": "borró un ítem de una checklist"
+      },
+      "comment": {
+        "created": "comentó",
+        "updated": "editó un comentario",
+        "deleted": "borró un comentario"
+      },
+      "attachment": {
+        "uploaded": "subió un archivo sin publicar",
+        "removed": "quitó un archivo sin publicar"
+      }
     }
   }
 }

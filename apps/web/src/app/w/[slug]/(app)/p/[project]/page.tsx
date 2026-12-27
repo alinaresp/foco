@@ -1,9 +1,11 @@
-// Proyecto (FLUJO, mapa de rutas): sus carpetas y tableros. Un proyecto que no está en la estructura
+// Proyecto (FLUJO, mapa de rutas): sus carpetas y tableros, y su actividad. Un proyecto que no está en la estructura
 // que `core` deja ver a quien mira es la 404 normal, exista o no.
+import { projectChannel } from "@foco/core/realtime-protocol";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ActivitySection } from "../../../../../../components/activity/activity-section";
 import { boardPath } from "../../../../../../components/shell/paths";
 import { loadShell } from "../../../../../../server/shell";
 
@@ -73,6 +75,13 @@ export default async function ProjectPage(props: Params) {
           </ul>
         </section>
       ))}
+      <ActivitySection
+        key={project.projectId}
+        of={{ projectId: project.projectId }}
+        channels={[projectChannel(project.projectId)]}
+      >
+        <h2 className="text-lg font-semibold">{t("activity")}</h2>
+      </ActivitySection>
     </>
   );
 }

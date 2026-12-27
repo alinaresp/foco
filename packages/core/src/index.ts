@@ -235,3 +235,8 @@ export type { Cleanup } from "./attachments/cleanup";
 export { removeAttachment } from "./usecases/attachments/remove";
 export { getAttachment } from "./usecases/attachments/get";
 export { INLINE_IMAGE_TYPES } from "./schemas/attachment";
+export { workspaceActivity } from "./usecases/activity/workspace";
+export { projectActivity } from "./usecases/activity/project";
+export { taskActivity } from "./usecases/activity/task";
+export type { Activity, ActivityEntry } from "./activity/views";
+export type { ActivityField, ActivityKind } from "./activity/values";

@@ -11,6 +11,7 @@ import {
   priorityName,
   withFields,
 } from "../fields";
+import { activityLines, activityRows } from "../activity";
 import { commentLines, commentRows, OLDER, THREADS } from "../comments";
 import type { Io } from "../io";
 import { taskRows, trashRows } from "../listings";
@@ -99,7 +100,7 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
     .command("show")
     .description("Muestra una tarea entera")
     .argument("<tarea>", REF)
-    .option("--activity", "con sus comentarios")
+    .option("--activity", "con sus comentarios y lo que ha pasado en ella")
     .action(async (ref: string, options: { activity?: true }) => {
       const session = await openSession(io);
       const found = await taskDetail(session, ref);
@@ -107,15 +108,23 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
         print(found, () => described(found));
         return;
       }
-      const { list, timeZone } = await commentRows(session, ref, { most: THREADS });
-      print({ ...found, activity: list }, () =>
+      const [{ list, timeZone }, happened] = await Promise.all([
+        commentRows(session, ref, { most: THREADS }),
+        activityRows(session, ref),
+      ]);
+      print({ ...found, comments: list, activity: happened.list }, () =>
         [
           described(found),
           `\nComentarios (${list.total})\n`,
           list.comments.length === 0 ? "" : commentLines(list, timeZone),
+          "\nActividad\n",
+          activityLines(happened.list, timeZone),
         ].join(""),
       );
       if (list.truncated && !asJson()) io.err(OLDER);
+      if (happened.list.truncated && !asJson()) {
+        io.err("Aviso: hay actividad anterior que no se muestra; entera, en la web.\n");
+      }
     });
 
   withFields(

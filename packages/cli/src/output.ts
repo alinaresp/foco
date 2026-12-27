@@ -48,6 +48,16 @@ export const json = (value: unknown, indent = 2): string =>
     (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
   )}\n`;
 
+/** Un «<», que podría cerrar las marcas, y lo que no se ve al leerlo y un modelo sí recibe. */
+const UNSAFE = /[<\p{Cf}\p{Default_Ignorable_Code_Point}\x7f-\x9f\u2028\u2029]/gu;
+
+/** Lo que va dentro de las marcas de una respuesta del MCP. No queda nada de eso: va escapado, y quien
+ * lea el JSON recupera el mismo texto. */
+export const enclosed = (value: unknown): string =>
+  json(value, 0).replaceAll(UNSAFE, (char) =>
+    char.replaceAll(/./gs, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`),
+  );
+
 /** Columnas alineadas por lo que ocupan en pantalla; la sangría de una celda se conserva. */
 export function table(
   headers: readonly string[] | null,

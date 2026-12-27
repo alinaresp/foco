@@ -18,6 +18,11 @@ export function searchPath(workspaceSlug: string): string {
   return `/buscar?${new URLSearchParams({ w: workspaceSlug })}`;
 }
 
+/** La bitácora del workspace. */
+export function activityPath(workspaceSlug: string): string {
+  return `/w/${encodeURIComponent(workspaceSlug)}/actividad`;
+}
+
 /** La vista de papelera del workspace. */
 export function trashPath(workspaceSlug: string): string {
   return `/w/${encodeURIComponent(workspaceSlug)}/papelera`;

@@ -33,13 +33,17 @@ function importsOf(name: string): string[] {
 }
 
 type Matcher = (key: string) => boolean;
-/** Lo que está escrito en un texto: claves enteras y plantillas. */
+/** Lo que está escrito en un texto: claves enteras y plantillas. Lo que se pone en una plantilla puede
+ * llevar un punto: el tipo de un evento (`did.${kind}`, con `comment.created`). */
 function written(code: string): Matcher {
   const literals = new Set([...code.matchAll(/"([\w.]+)"/g)].map((match) => match[1]!));
   const templates = [...code.matchAll(/`((?:[\w.]|\$\{[^`{}]+\})*)`/g)]
     .map((match) => match[1]!)
     .filter((text) => /\w/.test(text.replace(/\$\{[^}]+\}/g, "")))
-    .map((text) => new RegExp(`^${text.replaceAll(".", "\\.").replace(/\$\{[^}]+\}/g, "\\w+")}$`));
+    .map(
+      (text) =>
+        new RegExp(`^${text.replaceAll(".", "\\.").replace(/\$\{[^}]+\}/g, "\\w+(?:\\.\\w+)?")}$`),
+    );
   return (key) => literals.has(key) || templates.some((template) => template.test(key));
 }
 

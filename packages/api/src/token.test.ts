@@ -274,6 +274,7 @@ const BOTH = ["tasks.destinations"];
 const ANY = ["tokens.current"];
 const OPEN: Record<Scope, string[]> = {
   read: [
+    "activity.task",
     "comments.list",
     "people.list",
     "tasks.filters",

@@ -49,15 +49,15 @@ test("comentar y leerlo, con sus respuestas, menciones y archivos", async () => 
   );
   // En la tarea, solo si se pide.
   expect((await foco("task", "show", "FOC-1")).out).not.toContain("Hola @owner");
-  expect((await foco("task", "show", "FOC-1", "--activity")).out).toEndWith(
-    `\nComentarios (2)\n${shown}`,
+  expect((await foco("task", "show", "FOC-1", "--activity")).out).toContain(
+    `\nComentarios (2)\n${shown}\nActividad\n`,
   );
   const task = JSON.parse((await foco("--json", "task", "show", "FOC-1", "--activity")).out) as {
     key: string;
-    activity: Listed;
+    comments: Listed;
   };
   expect(task.key).toBe("FOC-1");
-  expect(task.activity).toEqual(
+  expect(task.comments).toEqual(
     JSON.parse((await foco("--json", "comment", "list", "FOC-1")).out) as Listed,
   );
 });

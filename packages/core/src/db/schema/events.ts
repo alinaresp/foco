@@ -45,6 +45,8 @@ export const events = pgTable(
     uniqueIndex("events_seq_unique").on(table.seq),
     index("events_workspace_seq_idx").on(table.workspaceId, table.seq),
     index("events_task_seq_idx").on(table.taskId, table.seq),
+    // La bitácora de un proyecto (TRD §7).
+    index("events_project_seq_idx").on(table.projectId, table.seq),
     // La puesta al día al reconectar lee los de un workspace desde un instante (TRD §8).
     index("events_workspace_created_idx").on(table.workspaceId, table.createdAt),
     // Los de foco de una cuenta, en todos sus workspaces, al reconectar por `user:<id>`.

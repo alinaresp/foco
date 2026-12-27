@@ -183,6 +183,13 @@
       "when": 1798357611821,
       "tag": "0025_search_words",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798362154527,
+      "tag": "0026_activity_project",
+      "breakpoints": true
     }
   ]
 }

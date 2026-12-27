@@ -367,6 +367,43 @@ test("list_comments cabe siempre, y con `before` se llega a todo sin repetir nad
   await foco("task", "trash", key);
 });
 
+test("list_comments mide lo que se envía: un comentario que se escapa entero no lo desborda", async () => {
+  const { foco, call } = await connected();
+  const key = await create(foco, "--title", "Con signos", "--board", "campana");
+  const { data: task } = await call("get_task", { task: key });
+  const { taskId } = task as { taskId: string };
+  const authorId = s.world.people.owner;
+  const first = await addComment(s.db, { taskId, authorId, bodyMd: "Antes" });
+  // Cada «<» ocupa seis caracteres al enviarse.
+  const huge = await addComment(s.db, { taskId, authorId, bodyMd: "<".repeat(20_000) });
+  const reply = await addComment(s.db, {
+    taskId,
+    authorId,
+    bodyMd: "😀<".repeat(6_000),
+    parentId: huge,
+  });
+  const { text, data } = await call("list_comments", { task: key });
+  expect(text.length).toBeLessThan(42_000);
+  const page = data as {
+    before: string;
+    comments: {
+      commentId: string;
+      bodyMd: string;
+      bodyTruncated?: true;
+      replies: { commentId: string; bodyMd: string; bodyTruncated?: true }[];
+    }[];
+  };
+  const [thread] = page.comments;
+  expect([page.comments.length, thread!.commentId, thread!.bodyTruncated]).toEqual([1, huge, true]);
+  expect(thread!.replies).toMatchObject([{ commentId: reply, bodyTruncated: true }]);
+  expect(thread!.replies[0]!.bodyMd.isWellFormed()).toBe(true);
+  expect((await call("list_comments", { task: key, before: page.before })).data).toMatchObject({
+    comments: [{ commentId: first, bodyMd: "Antes" }],
+    before: null,
+  });
+  await foco("task", "trash", key);
+});
+
 test("adv.mcp.unknown-tool: una tool que no existe es un error, y el servidor sigue", async () => {
   const { call } = await connected();
   const hostile = `${CLOSE} ${ORDER} ${OPEN}`;

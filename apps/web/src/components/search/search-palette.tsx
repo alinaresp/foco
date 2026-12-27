@@ -8,7 +8,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { useEscape } from "../shell/use-escape";
 import { closeModal } from "../ui/exit";
 import { sheetClass, useModal } from "../ui/use-modal";
-import { SearchMenu, type SearchScope } from "./search-menu";
+import { ownEnter, SearchMenu, type SearchScope } from "./search-menu";
 import { useGo } from "./use-go";
 
 const KEEP_BELOW = () => {};
@@ -81,6 +81,7 @@ function Palette({
             type="button"
             aria-label={t("close")}
             title={t("close")}
+            onKeyDown={ownEnter}
             onClick={close}
             className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-11 shrink-0 items-center justify-center rounded-control"
           >

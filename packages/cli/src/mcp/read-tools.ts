@@ -118,7 +118,7 @@ export function readTools(add: AddTool): void {
     name: "list_comments",
     effect: "read",
     description:
-      "Lista los comentarios de una tarea por hilos, del más antiguo al más reciente, con sus respuestas. Si `truncated`, hay anteriores que no caben: pide desde `before`; puede seguir dentro de un hilo muy largo.",
+      "Lista los comentarios de una tarea por hilos, del más antiguo al más reciente, con sus respuestas. Si `truncated`, hay anteriores que no caben: pide desde `before`; puede seguir dentro de un hilo muy largo. Un comentario enorme llega cortado, con `bodyTruncated`.",
     input: {
       task,
       limit: z

@@ -11,6 +11,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FormMessage } from "../account/account-shell";
+import { ActivitySection } from "../activity/activity-section";
 import { useHydrated } from "../account/use-hydrated";
 import { useTRPC } from "../api/trpc";
 import { CategoryIcon } from "../board/category-icon";
@@ -594,6 +595,10 @@ export function TaskView({
         )}
 
         <Comments task={task} />
+
+        <ActivitySection key={taskId} of={{ taskId }} channels={[taskChannel(taskId)]}>
+          <SectionHeading>{t("activity")}</SectionHeading>
+        </ActivitySection>
       </article>
     </TaskHeadingProvider>
   );
