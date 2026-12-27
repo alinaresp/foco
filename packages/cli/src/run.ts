@@ -2,6 +2,7 @@
 import { Command, CommanderError, Help } from "commander";
 import { authCommands } from "./commands/auth";
 import { checklistCommands } from "./commands/checklist";
+import { commentCommands } from "./commands/comment";
 import { mcpCommand } from "./commands/mcp";
 import { pomodoroCommands } from "./commands/pomodoro";
 import { structureCommands } from "./commands/structure";
@@ -69,6 +70,7 @@ export function createProgram(io: Io, version: string, argv: readonly string[] =
   structureCommands(program, io, asJson);
   taskCommands(program, io, asJson);
   checklistCommands(program, io, asJson);
+  commentCommands(program, io, asJson);
   pomodoroCommands(program, io, asJson);
   mcpCommand(program, io, version);
   localize(program, io, asJson);

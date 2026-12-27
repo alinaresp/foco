@@ -1,6 +1,7 @@
 // Las tools con el scope `write`: lo mismo que cambia el CLI. Ninguna purga, archiva ni administra
 // (DP-16).
 import { z } from "zod";
+import { addComment } from "../comments";
 import { CliError, EXIT, fromReason } from "../errors";
 import { apiFields, PRIORITIES } from "../fields";
 import {
@@ -23,7 +24,7 @@ import {
   updateTask,
 } from "../operations";
 import { quoted } from "../refs";
-import { description, ref, refs, task, text, workspace } from "./inputs";
+import { comment, description, ref, refs, task, text, workspace } from "./inputs";
 import type { AddTool } from "./server";
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?$/);
@@ -180,6 +181,14 @@ export function writeTools(add: AddTool): void {
     },
   });
 
+  add({
+    name: "add_comment",
+    effect: "change",
+    description:
+      "Comenta en una tarea. Lo ven quienes la leen; escribir @usuario menciona a esa persona, si puede comentar en ella.",
+    input: { task, text: comment.describe("El comentario, en Markdown.") },
+    run: (session, args) => addComment(session, args.task, args.text),
+  });
   add({
     name: "add_checklist",
     effect: "change",

@@ -1,5 +1,6 @@
 // Parámetros que se repiten en las tools. Los límites solo paran lo desmedido: si un texto vale lo
 // decide la API.
+import { COMMENT_MAX } from "@foco/core/comment-forms";
 import {
   CHECKLIST_ITEM_MAX,
   GRAPHEME_MAX_UNITS,
@@ -18,6 +19,7 @@ export const text = (what: string) =>
     .describe(what);
 /** Lo mismo que admite la API: lo que se lee se puede devolver para comprobar que nadie lo ha tocado. */
 export const description = z.string().max(TASK_DESCRIPTION_MAX * GRAPHEME_MAX_UNITS);
+export const comment = z.string().max(COMMENT_MAX * GRAPHEME_MAX_UNITS);
 
 export const workspace = z
   .string()

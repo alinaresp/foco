@@ -7,7 +7,7 @@ import type { Io } from "./io";
 import { createProgram } from "./run";
 
 /** Fases terminadas o en curso: lo de las demás todavía no existe. */
-const PHASES = new Set(["F2"]);
+const PHASES = new Set(["F2", "F3"]);
 
 interface Shape {
   args: number;

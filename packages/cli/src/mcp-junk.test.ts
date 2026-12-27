@@ -48,6 +48,10 @@ beforeAll(async () => {
     `UPDATE tasks SET title = '${HOSTILE}', description_md = '${HOSTILE}' WHERE id = '${work.tasks.texto.id}'`,
   );
   await s.db.execute(
+    `INSERT INTO comments (task_id, author_id, body_md)
+     VALUES ('${work.tasks.portada.id}', '${s.world.people.owner}', '${HOSTILE}')`,
+  );
+  await s.db.execute(
     `UPDATE columns SET name = '${HOSTILE}' WHERE id = '${work.boards.tablero.columns.closed}'`,
   );
   await s.db.execute(

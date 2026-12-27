@@ -11,6 +11,7 @@ import {
   priorityName,
   withFields,
 } from "../fields";
+import { commentLines, commentRows, OLDER, THREADS } from "../comments";
 import type { Io } from "../io";
 import { taskRows, trashRows } from "../listings";
 import {
@@ -98,9 +99,23 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
     .command("show")
     .description("Muestra una tarea entera")
     .argument("<tarea>", REF)
-    .action(async (ref: string) => {
-      const found = await taskDetail(await openSession(io), ref);
-      print(found, () => described(found));
+    .option("--activity", "con sus comentarios")
+    .action(async (ref: string, options: { activity?: true }) => {
+      const session = await openSession(io);
+      const found = await taskDetail(session, ref);
+      if (options.activity !== true) {
+        print(found, () => described(found));
+        return;
+      }
+      const { list, timeZone } = await commentRows(session, ref, THREADS);
+      print({ ...found, activity: list }, () =>
+        [
+          described(found),
+          `\nComentarios (${list.total})\n`,
+          list.comments.length === 0 ? "" : commentLines(list, timeZone),
+        ].join(""),
+      );
+      if (list.truncated && !asJson()) io.err(OLDER);
     });
 
   withFields(

@@ -58,6 +58,7 @@ const REASONS: Record<string, string> = {
   too_many_checklists: "La tarea ya tiene todas las checklists que caben.",
   too_many_items: "La checklist ya tiene todos los ítems que caben.",
   no_changes: "No hay nada que cambiar.",
+  comment_invalid: "El comentario no vale: está vacío o pasa de 5000 caracteres.",
   checklist_grew:
     "La checklist tiene ítems nuevos desde que la leíste. No se ha borrado: vuelve a intentarlo.",
 };

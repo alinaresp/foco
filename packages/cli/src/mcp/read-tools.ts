@@ -1,6 +1,7 @@
 // Las tools con el scope `read`: lo mismo que enseña el CLI con `--json`.
 import { z } from "zod";
 import { boardContent, fitTasks } from "../board";
+import { commentRows, THREADS } from "../comments";
 import { CliError, EXIT } from "../errors";
 import { DUE_CHOICES } from "../fields";
 import {
@@ -112,5 +113,22 @@ export function readTools(add: AddTool): void {
       "Muestra una tarea entera: descripción, fechas, personas, tags, checklists y subtareas.",
     input: { task },
     run: (session, args) => taskDetail(session, args.task),
+  });
+  add({
+    name: "list_comments",
+    effect: "read",
+    description:
+      "Lista los comentarios de una tarea por hilos, del más antiguo al más reciente, con sus respuestas. Si `truncated`, hay hilos anteriores: sube `limit`.",
+    input: {
+      task,
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(THREADS)
+        .default(20)
+        .describe("Cuántos hilos devolver como mucho; los últimos."),
+    },
+    run: async (session, args) => (await commentRows(session, args.task, args.limit)).list,
   });
 }

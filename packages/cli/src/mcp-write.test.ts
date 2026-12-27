@@ -32,19 +32,19 @@ async function connected(scopes?: Parameters<typeof s.loggedIn>[1]) {
   return { ...made, foco, ok, denied };
 }
 
-/** Las tools de F2 en la tabla del TRD, con su scope. */
+/** Las tools hasta F3 en la tabla del TRD, con su scope. */
 function documented(): Map<string, string> {
   const trd = readFileSync(new URL("../../../docs/TRD.md", import.meta.url), "utf8");
   const section = trd.slice(trd.indexOf("**Tools MCP.**"));
   const tools = new Map<string, string>();
-  for (const [, names, scope] of section.matchAll(/^\| (.*?) \| `(\w+)` \| F2 \|$/gm)) {
+  for (const [, names, scope] of section.matchAll(/^\| (.*?) \| `(\w+)` \| F[23] \|$/gm)) {
     // Entre paréntesis, los parámetros.
     for (const [, name] of names!.replaceAll(/\([^)]*\)/g, "").matchAll(/`(\w+)`/g)) {
       expect(tools.has(name!), name).toBe(false);
       tools.set(name!, scope!);
     }
   }
-  const [, total] = /Total: (\d+) tools en F2/.exec(section)!;
+  const [, total] = /Total: .*?(\d+) en F3/.exec(section)!;
   expect(tools.size).toBe(Number(total));
   return tools;
 }
@@ -61,6 +61,8 @@ const ARGS: Record<string, Record<string, unknown>> = {
   restore_task: { task: "FOC-4" },
   set_assignees: { task: "FOC-4", add: ["member"] },
   set_tags: { task: "FOC-4", add: ["prensa"] },
+  add_comment: { task: "FOC-4", text: "Hola" },
+  list_comments: { task: "FOC-4" },
   add_checklist: { task: "FOC-4", name: "Lista" },
   rename_checklist: { task: "FOC-4", checklist: "Lista", name: "Otra" },
   delete_checklist: { task: "FOC-4", checklist: "Lista" },
