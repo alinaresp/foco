@@ -4,6 +4,7 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 import { connectDb, createLogger, OUTBOX_BATCH, QueueUnavailable } from "@foco/core";
+import { tempStorage } from "../../../packages/core/test/attachments";
 import { createPgTestDb } from "../../../packages/core/test/pg";
 import { APP_URL } from "../test/support";
 import { MIN_POOL_SIZE, startWorker, type Worker, type WorkerOptions } from "./worker";
@@ -13,9 +14,11 @@ const noQueue = () => Promise.reject(new Error("sin cola en este test"));
 
 let db: Awaited<ReturnType<typeof createPgTestDb>>;
 let down: ReturnType<typeof connectDb>;
+let temp: Awaited<ReturnType<typeof tempStorage>>;
 const started: Worker[] = [];
 beforeAll(async () => {
   db = await createPgTestDb();
+  temp = await tempStorage();
   const url = new URL(db.url);
   url.pathname = `/foco_no_existe_${crypto.randomUUID().replaceAll("-", "")}`;
   down = connectDb(url.toString(), { onIdleError: () => {} });
@@ -26,6 +29,7 @@ afterEach(async () => {
 });
 afterAll(async () => {
   await down.close();
+  await temp.remove();
   await db.close();
 });
 
@@ -41,6 +45,7 @@ function start(target: WorkerOptions["db"], extra: Partial<WorkerOptions> = {}) 
     listenUrl: null,
     sweepMs: 3_600_000,
     enqueue: noQueue,
+    storage: temp.storage,
     ...extra,
   });
   started.push(worker);

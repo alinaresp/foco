@@ -1,13 +1,22 @@
 // Dónde están los archivos adjuntos (TRD §12). La clave es un UUID que pone `core`; aun así, cada
 // operación la comprueba: una manipulada nunca sale del directorio (attachments.path-outside-dir).
 import { constants } from "node:fs";
-import { type FileHandle, link, mkdir, open, opendir, statfs, unlink } from "node:fs/promises";
+import {
+  type FileHandle,
+  link,
+  lstat,
+  mkdir,
+  open,
+  opendir,
+  statfs,
+  unlink,
+} from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { uuidOrNull } from "../schemas/id";
 
 export interface StoredFile {
   size: number;
-  modifiedAt: Date;
+  modifiedAt: Temporal.Instant;
 }
 
 export interface Storage {
@@ -18,6 +27,8 @@ export interface Storage {
   stat(key: string): Promise<StoredFile | null>;
   /** Sin error si ya no estaba. */
   delete(key: string): Promise<void>;
+  /** Borra las subidas que se quedaron a medias y no se tocan desde antes de `before`; cuántas. */
+  deletePartials(before: Temporal.Instant): Promise<number>;
   /** Las claves de todo lo guardado. */
   list(): AsyncIterable<string>;
   /** Lo que queda libre donde se guardan. */
@@ -25,6 +36,8 @@ export interface Storage {
 }
 
 const CHUNK = 256 * 1024;
+const PARTIAL = ".part";
+const instant = (ms: number) => Temporal.Instant.fromEpochMilliseconds(Math.trunc(ms));
 const isMissing = (error: unknown) => (error as { code?: unknown } | null)?.code === "ENOENT";
 
 async function unlinkIfThere(path: string): Promise<void> {
@@ -63,10 +76,22 @@ export function createLocalStorage(directory: string): Storage {
     }
   };
 
+  /** Los archivos del directorio, sin entrar en otros ni seguir enlaces. */
+  async function* names() {
+    let entries;
+    try {
+      entries = await opendir(root);
+    } catch (error) {
+      if (isMissing(error)) return;
+      throw error;
+    }
+    for await (const entry of entries) if (entry.isFile()) yield entry.name;
+  }
+
   return {
     async put(key, source) {
       const path = pathOf(key);
-      const part = `${path}.part`;
+      const part = path + PARTIAL;
       await mkdir(root, { recursive: true });
       const file = await open(part, "wx", 0o600);
       try {
@@ -124,8 +149,8 @@ export function createLocalStorage(directory: string): Storage {
       const file = await openToRead(key);
       if (file === null) return null;
       try {
-        const { size, mtime } = await file.stat();
-        return { size, modifiedAt: mtime };
+        const { size, mtimeMs } = await file.stat();
+        return { size, modifiedAt: instant(mtimeMs) };
       } finally {
         await file.close();
       }
@@ -133,17 +158,26 @@ export function createLocalStorage(directory: string): Storage {
 
     delete: async (key) => unlinkIfThere(pathOf(key)),
 
+    async deletePartials(before) {
+      let total = 0;
+      for await (const name of names()) {
+        const key = name.slice(0, -PARTIAL.length);
+        if (!name.endsWith(PARTIAL) || uuidOrNull(key) !== key) continue;
+        const path = pathOf(key) + PARTIAL;
+        const { mtimeMs } = await lstat(path).catch((error: unknown) => {
+          // Terminó de subirse entretanto.
+          if (isMissing(error)) return { mtimeMs: Infinity };
+          throw error;
+        });
+        if (mtimeMs >= before.epochMilliseconds) continue;
+        await unlinkIfThere(path);
+        total += 1;
+      }
+      return total;
+    },
+
     async *list() {
-      let entries;
-      try {
-        entries = await opendir(root);
-      } catch (error) {
-        if (isMissing(error)) return;
-        throw error;
-      }
-      for await (const entry of entries) {
-        if (entry.isFile() && uuidOrNull(entry.name) === entry.name) yield entry.name;
-      }
+      for await (const name of names()) if (uuidOrNull(name) === name) yield name;
     },
 
     async freeBytes() {

@@ -3,6 +3,7 @@
 // (el token de la sesión entre ellos).
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type Auth, createLogger } from "@foco/core";
+import { tempStorage } from "../../../packages/core/test/attachments";
 import { createTestDb, type TestDb } from "../../../packages/core/test/db";
 import { APP_URL, handshake } from "../test/support";
 import { startWorker, type Worker } from "./worker";
@@ -10,9 +11,11 @@ import { startWorker, type Worker } from "./worker";
 const token = ["tok", "En", "Sesion", "Secreto", "123"].join("");
 let db: TestDb;
 let worker: Worker;
+let temp: Awaited<ReturnType<typeof tempStorage>>;
 const lines: string[] = [];
 beforeAll(async () => {
   db = await createTestDb();
+  temp = await tempStorage();
   const failing = {
     api: {
       getSession: () => {
@@ -36,12 +39,14 @@ beforeAll(async () => {
     ),
     listenUrl: null,
     sweepMs: 3_600_000,
+    storage: temp.storage,
     enqueue: () => Promise.reject(new Error("sin cola en este test")),
   });
 });
 afterAll(async () => {
   await worker.stop();
   await db.close();
+  await temp.remove();
 });
 
 test("una sesión ilegible da 503 y el log no lleva el token", async () => {

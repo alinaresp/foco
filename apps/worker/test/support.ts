@@ -3,6 +3,7 @@
 import { sql } from "drizzle-orm";
 import { type Actor, createJobs, createLogger, EVENT_PROCESS } from "@foco/core";
 import type { ServerMessage } from "@foco/core/realtime-protocol";
+import { tempStorage } from "../../../packages/core/test/attachments";
 import { APP_URL, createTestAuth } from "../../../packages/core/test/auth";
 import { addGrantableResources } from "../../../packages/core/test/work";
 import { createPgTestDb } from "../../../packages/core/test/pg";
@@ -27,6 +28,7 @@ export async function setUp(options: {
   const jobs = createJobs(db.url, { log });
   await jobs.start();
   await handleJobs(jobs, { db, log });
+  const temp = await tempStorage();
   const worker = startWorker({
     db,
     auth: t.auth,
@@ -35,6 +37,7 @@ export async function setUp(options: {
     port: 0,
     hostname: "127.0.0.1",
     log,
+    storage: temp.storage,
     listenUrl: options.listen ? db.url : null,
     // El barrido periódico no interviene: los tests lo llaman (reloj simulado) o prueban el aviso.
     sweepMs: 3_600_000,
@@ -109,10 +112,23 @@ export async function setUp(options: {
   async function tearDown() {
     await worker.stop();
     await jobs.stop();
+    await temp.remove();
     await db.close();
   }
 
-  return { db, t, worker, url, account, workspace, grantView, listening, enqueued, tearDown };
+  return {
+    db,
+    t,
+    worker,
+    url,
+    account,
+    workspace,
+    grantView,
+    listening,
+    enqueued,
+    storage: temp.storage,
+    tearDown,
+  };
 }
 
 export const session = (userId: string): Actor => ({

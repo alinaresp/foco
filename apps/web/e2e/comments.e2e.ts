@@ -163,8 +163,17 @@ test("los anteriores, por páginas; quien solo mira los lee sin formulario", asy
   await expect(section(page).getByText("Comentario n.º 23.")).toBeVisible();
   await expect(oldest).toBeVisible();
   await expect(section(page).getByLabel("Escribe una respuesta")).toHaveValue("A medio escribir");
+  // Su página se carga sola: el hilo sigue en vivo.
+  await expect(section(page).getByText("Comentario n.º 1.", { exact: true })).toBeVisible();
+  await expect(section(page).getByRole("button", { name: "Ver anteriores" })).toHaveCount(0);
+  await mutate(page, "comments.create", {
+    taskId,
+    bodyMd: "Otra respuesta",
+    replyTo: (await query<{ threads: { commentId: string }[] }>(page, "comments.list", { taskId }))
+      .threads[0]!.commentId,
+  });
+  await expect(section(page).getByText("Otra respuesta")).toBeVisible();
   await section(page).getByRole("button", { name: "Cancelar" }).click();
-  await expect(oldest).toHaveCount(0);
   // Si lo borran mientras se le responde, el comentario se va y lo escrito se queda.
   const last = section(page).getByText("Comentario n.º 23.");
   await section(page)
@@ -196,9 +205,34 @@ test("los anteriores, por páginas; quien solo mira los lee sin formulario", asy
   ).toBeVisible();
   await section(page).getByRole("button", { name: "Guardar" }).click();
   await expect(section(page).getByText("Lo mío")).toBeVisible();
-  await section(page).getByRole("button", { name: "Ver anteriores" }).click();
-  await expect(section(page).getByText("Comentario n.º 1.", { exact: true })).toBeVisible();
-  await expect(section(page).getByRole("button", { name: "Ver anteriores" })).toHaveCount(0);
+
+  // Borrado en otra sesión mientras se edita aquí: lo escrito se queda para copiarlo.
+  const mine = await mutate<{ commentId: string }>(page, "comments.create", {
+    taskId,
+    bodyMd: "Avisa a @ilu",
+  });
+  await expect(section(page).getByText("Avisa a @ilu")).toBeVisible();
+  await section(page).getByRole("button", { name: "Editar tu comentario" }).last().click();
+  const edit = section(page).getByLabel("Edita tu comentario");
+  // Escape cierra primero las sugerencias, aunque no haya nada sin guardar.
+  const suggestions = section(page).getByRole("list", { name: "Personas a las que mencionar" });
+  await edit.press("End");
+  await expect(suggestions).toBeVisible();
+  await edit.press("Escape");
+  await expect(suggestions).toHaveCount(0);
+  await expect(edit).toBeVisible();
+  // En código no se menciona a nadie: tampoco se sugiere.
+  await edit.fill("");
+  await edit.pressSequentially("`@ilu");
+  await expect(suggestions).toBeVisible();
+  await edit.pressSequentially("`");
+  await edit.press("ArrowLeft");
+  await expect(suggestions).toHaveCount(0);
+  await mutate(page, "comments.delete", { taskId, commentId: mine.commentId });
+  await expect(section(page).getByText("Comentario borrado.")).toBeVisible();
+  await expect(edit).toHaveValue("`@ilu`");
+  await section(page).getByRole("button", { name: "Cancelar" }).click();
+  await expect(section(page).getByText("Comentario borrado.")).toHaveCount(0);
   await mutate(page, "tasks.trash", { taskId });
   await expect(field(page)).toHaveCount(0);
   await expect(section(page).getByText("Lo mío")).toBeVisible();

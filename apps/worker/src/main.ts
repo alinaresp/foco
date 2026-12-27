@@ -4,6 +4,7 @@ import {
   connectDb,
   createAuth,
   createJobs,
+  createLocalStorage,
   createLogger,
   errorDiagnostics,
   loadEnvOrExit,
@@ -42,6 +43,7 @@ const worker = startWorker({
   wsPath: env.WS_PATH,
   port: env.WORKER_PORT,
   log,
+  storage: createLocalStorage(env.ATTACHMENTS_DIR),
   listenUrl: env.DATABASE_URL,
   enqueue: jobs.enqueueEvent,
 });

@@ -3,10 +3,18 @@
 // Un área de texto que sugiere a quién mencionar al escribir `@` (FLUJO §18): solo quien puede comentar
 // en la tarea, que lo dice la API. Con flechas se elige, Intro o Tab la ponen y Escape cierra la lista
 // sin cerrar el formulario; con el dedo o el ratón, se toca. La elegida se anuncia.
+import { canMentionAt } from "@foco/core/mentioned-handles";
 import { typedMention } from "@foco/core/mentions";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { type KeyboardEvent, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTRPC } from "../api/trpc";
 import { Avatar } from "../settings/avatar";
 import { plain } from "./check-picker";
@@ -69,7 +77,8 @@ export function MentionArea({
     const element = area.current;
     if (element === null) return;
     const { selectionStart: start, selectionEnd: end } = element;
-    const next = start === end ? typedMention(element.value.slice(0, start)) : null;
+    const before = start === end ? typedMention(element.value.slice(0, start)) : null;
+    const next = before !== null && canMentionAt(element.value, start, before) ? before : null;
     if (next !== typed) setActive(0);
     setTyped(next);
   }
@@ -94,13 +103,23 @@ export function MentionArea({
     } else if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey) {
       event.preventDefault();
       insert(chosen.handle);
-    } else if (event.key === "Escape") {
-      // Ni cancela el comentario ni cierra el panel.
-      event.preventDefault();
-      event.nativeEvent.stopImmediatePropagation();
-      setTyped(null);
     }
   }
+
+  // Escape, en el propio campo: el formulario y el panel escuchan más arriba, y React, después de ellos.
+  const open = shown.length > 0;
+  useEffect(() => {
+    const element = area.current;
+    if (!open || element === null) return;
+    const close = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setTyped(null);
+    };
+    element.addEventListener("keydown", close);
+    return () => element.removeEventListener("keydown", close);
+  }, [area, open]);
 
   return (
     <div className="flex flex-col gap-1">

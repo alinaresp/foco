@@ -2,6 +2,11 @@
 import { hasControlOrDirection } from "./text";
 
 export const ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;
+/** Con el nombre del archivo que se sube, codificado con `encodeURIComponent`: en la dirección quedaría
+ * en los registros del proxy. */
+export const FILE_NAME_HEADER = "x-foco-file-name";
+/** En un comentario. */
+export const MAX_ATTACHMENTS = 10;
 const NAME_MAX = 200;
 const EXTENSION_MAX = 20;
 

@@ -13,14 +13,12 @@ import {
   type Storage,
   uploadAttachment,
 } from "@foco/core";
+import { FILE_NAME_HEADER } from "@foco/core/attachment-forms";
 import { TRPCError } from "@trpc/server";
 import { PublicError, publicErrorShape, toPublicError } from "./errors";
 import { crossOriginWithCookie, NO_STORE } from "./handler";
 import type { SessionReader } from "./services";
 
-/** Con el nombre del archivo, codificado con `encodeURIComponent`: en la dirección quedaría en los
- * registros del proxy. */
-export const FILE_NAME_HEADER = "x-foco-file-name";
 /** Subidas a la vez por cuenta: lo que se está recibiendo aún no cuenta en la cuota. */
 export const MAX_PARALLEL_UPLOADS = 3;
 

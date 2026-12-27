@@ -13,18 +13,18 @@ export const checkUpload = readUseCase(
   async (
     tx,
     input: { actor: Actor; taskId: string; sizeBytes: number; quotaBytes: number },
-  ): Promise<{ taskId: string }> => {
+  ): Promise<{ taskId: string; freeBytes: number }> => {
     const { actor, quotaBytes, sizeBytes } = input;
     authorOf(actor);
     const task = await resolveTask(tx, input.taskId, undefined, actor);
     await authorize(tx, actor, "task.comment", task);
     if ((await resolveProject(tx, task.projectId)).archived) throw new Conflict("project_archived");
     if (task.trashed) throw new Conflict("task_trashed");
-    await ensureWithinQuota(tx, {
+    const { freeBytes } = await ensureWithinQuota(tx, {
       workspaceId: task.workspaceId,
       quotaBytes,
       addedBytes: sizeBytes,
     });
-    return { taskId: task.taskId };
+    return { taskId: task.taskId, freeBytes };
   },
 );

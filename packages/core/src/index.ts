@@ -158,7 +158,12 @@ export { createComment } from "./usecases/comments/create";
 export { updateComment } from "./usecases/comments/update";
 export { deleteComment } from "./usecases/comments/delete";
 export { listComments } from "./usecases/comments/list";
-export type { CommentList, CommentThread, TaskComment } from "./usecases/comments/list";
+export type {
+  CommentAttachment,
+  CommentList,
+  CommentThread,
+  TaskComment,
+} from "./usecases/comments/list";
 export { taskPeople } from "./usecases/tasks/people";
 export { setWatching } from "./usecases/tasks/watch";
 
@@ -207,5 +212,8 @@ export { createLocalStorage } from "./attachments/storage";
 export type { Storage } from "./attachments/storage";
 export { uploadAttachment } from "./attachments/upload";
 export type { Upload } from "./attachments/upload";
+export { cleanAttachments } from "./attachments/cleanup";
+export type { Cleanup } from "./attachments/cleanup";
+export { removeAttachment } from "./usecases/attachments/remove";
 export { getAttachment } from "./usecases/attachments/get";
 export { INLINE_IMAGE_TYPES } from "./schemas/attachment";

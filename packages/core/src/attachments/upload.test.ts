@@ -198,6 +198,15 @@ test("attachments.quota-exceeded: lo declarado, lo real y lo borrado que aún oc
   await expect(upload(bytes(new Uint8Array(1_001)), { quotaBytes })).rejects.toMatchObject({
     reason: "attachments_quota",
   });
+  // Sin decir cuánto mide, se corta en lo que queda.
+  let sent = 0;
+  async function* endless() {
+    for (; sent < 100; sent += 1) yield new Uint8Array(300);
+  }
+  await expect(upload(endless(), { quotaBytes })).rejects.toMatchObject({
+    reason: "attachments_quota",
+  });
+  expect(sent).toBe(3);
   await nothingLeft(before);
 
   await upload(bytes(new Uint8Array(600)), { quotaBytes });

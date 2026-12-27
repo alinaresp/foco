@@ -185,6 +185,8 @@ export const eventPayloads = {
   "comment.deleted": z.strictObject(commentRef),
   // Un archivo subido, aún sin comentario: no sale por ningún canal (TRD D104).
   "attachment.uploaded": z.strictObject({ title: z.string().min(1), attachmentId: uuid }),
+  // Quitado o caducado sin publicarse.
+  "attachment.removed": z.strictObject({ title: z.string().min(1), attachmentId: uuid }),
   "task.watching_changed": z.strictObject({
     title: z.string().min(1),
     userId: uuid,

@@ -12,13 +12,19 @@ part="$dest/.attachments-$started.tar.gz.part"
 # Primero la retención: sin espacio para una copia más, las viejas no deben impedir la nueva.
 find "$dest" -maxdepth 1 -name 'attachments-*.tar.gz' -mtime +6 -delete
 # A un nombre temporal: una copia cortada a medias nunca parece completa.
-trap 'rm -f "$part"' EXIT
-# Con subidas en curso, GNU tar sale con 1 si algo cambió mientras lo leía: se repite, y solo se
-# publica una lectura sin cambios. Con 2 (error grave) se para.
+list="$dest/.attachments-$started.list"
+trap 'rm -f "$part" "$list"' EXIT
+# Solo los archivos terminados: uno que se está subiendo (`.part`) cambia mientras se lee. Si la limpieza
+# retira alguno a la vez, tar sale con error: se repite con la lista nueva, y solo se publica una lectura
+# sin cambios.
 attempt=1
-until tar -czf "$part" -C "$src" .; do
+pack() {
+  (cd "$src" && find . -mindepth 1 ! -name '*.part' -print0) > "$list" &&
+    tar -czf "$part" -C "$src" --no-recursion --null -T "$list"
+}
+until pack; do
   status=$?
-  if [ "$status" -ne 1 ] || [ "$attempt" -ge 3 ]; then
+  if [ "$attempt" -ge 3 ]; then
     echo "la copia de adjuntos falló (tar salió con $status)" >&2
     exit 1
   fi
@@ -27,5 +33,6 @@ until tar -czf "$part" -C "$src" .; do
 done
 final="attachments-$started-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
 mv "$part" "$dest/$final"
+rm -f "$list"
 trap - EXIT
 echo "copia de adjuntos: $final"

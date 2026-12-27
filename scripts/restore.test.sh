@@ -140,7 +140,8 @@ docker run --rm -v "$att:/data/attachments" "$image" sh -c '
   cd /data/attachments && mkdir -p ws-1/task-1 ws-2
   printf "informe\n" > "ws-1/task-1/informe final.txt"
   head -c 300000 /dev/urandom > ws-1/foto.bin
-  head -c 5000 /dev/urandom > ws-2/plano.pdf && chmod 600 ws-2/plano.pdf'
+  head -c 5000 /dev/urandom > ws-2/plano.pdf && chmod 600 ws-2/plano.pdf
+  echo a-medias > subiendo.part'
 # Hacen de web y worker: montan los adjuntos; el worker lleva la imagen real (la de migrate).
 stand_in() { # nombre imagen DATABASE_URL
   docker run -d --name "$1" --network "$net" -v "$att:/data/attachments" -e DATABASE_URL="$3" \
@@ -170,6 +171,9 @@ docker run --rm -v "$att:/data/attachments" -v "$backups:/backups" "$image" \
   apps/worker/scripts/backup-attachments.sh >/dev/null
 archive="$(find "$backups" -name 'attachments-2*.tar.gz' | head -1)"
 [ -n "$archive" ] && ok "copia de adjuntos creada" || fail "no hay copia de adjuntos"
+docker run --rm -v "$backups:/backups" "$image" tar -tzf "/backups/${archive##*/}" | grep -q 'subiendo.part' &&
+  fail "la copia lleva una subida a medias" || ok "sin subidas a medias"
+docker run --rm -v "$att:/data/attachments" "$image" rm /data/attachments/subiendo.part
 [ ! -e "$backups/attachments-viejo.tar.gz" ] && ok "la copia de hace 8 días se borra" ||
   fail "la copia de hace 8 días sigue"
 [ -e "$backups/attachments-reciente.tar.gz" ] && ok "la de hace 3 días se queda" ||

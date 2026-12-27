@@ -1,12 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
+import { addAttachment } from "../../../test/attachments";
 import { addComment } from "../../../test/comments";
 import { createTestDb, type TestDb } from "../../../test/db";
 import { eventState } from "../../../test/events";
 import { createWorld, type World } from "../../../test/fixtures/world";
 import { session } from "../../../test/invitations";
-import { mentionedHandles } from "../../comments/mentions";
+import { canMentionAt, mentionedHandles } from "../../schemas/mentioned-handles";
 import { COMMENT_MAX } from "../../schemas/comment";
+import { attachments } from "../../db/schema/attachments";
 import { comments, mentions, taskWatchers } from "../../db/schema/comments";
 import { events } from "../../db/schema/events";
 import { Conflict, Forbidden, Invalid, NotFound } from "../../errors";
@@ -33,6 +35,23 @@ const mentionsOf = async (commentId: string) =>
     ({ userId }) => userId,
   );
 
+test("dónde se puede mencionar: ni en código ni en un enlace", () => {
+  const cases: [string, boolean][] = [
+    ["Hola @|", true],
+    ["Hola @ad|a, ¿lo ves?", true],
+    ["`@|`", false],
+    ["```\n@|", false],
+    ["Mira:\n\n    @a|", false],
+    ["[@a|](https://a.test)", false],
+    ["`código` y @|", true],
+  ];
+  for (const [text, can] of cases) {
+    const at = text.indexOf("|");
+    const typed = /@(\w*)$/.exec(text.slice(0, at))![1]!;
+    expect([text, canMentionAt(text.replace("|", ""), at, typed)]).toEqual([text, can]);
+  }
+});
+
 test("qué es una mención: ni un email, ni parte de una palabra, ni lo que está en código", () => {
   const cases: [string, string[]][] = [
     ["Hola @ada y @Grace_1, ¿lo veis? @ada", ["ada", "grace_1"]],
@@ -50,6 +69,7 @@ test("qué es una mención: ni un email, ni parte de una palabra, ni lo que est�
     ["1. > ```\n   > @ada\n\n@eve", ["eve"]],
     ["[@ada](https://a.test) <b title='@bob'>@eve</b>", ["eve"]],
     ["@_ana_, _hola @bob_ y __@eve__", ["_ana_", "bob", "eve"]],
+    ["foo@_bar_ y @eve", ["eve"]],
     ["@__ana__ y @a_na_ y @_no va_", ["__ana__", "a_na_"]],
     // La web lo muestra tal cual, sin formato: tampoco menciona.
     [`@ada ${"[".repeat(30)}`, []],
@@ -184,5 +204,100 @@ describe("comentar", () => {
       total: MAX_REPLIES_PER_COMMENT + 1,
       threads: [{ allowed: { edit: false, delete: false } }],
     });
+  });
+});
+
+describe("con archivos", () => {
+  const draft = (uploadedBy: string, taskId = world.work.tasks.portada.id) =>
+    addAttachment(db, { workspaceId: world.workspaces.foc, taskId, uploadedBy });
+  const commentOf = async (id: string) =>
+    (await db.select().from(attachments).where(eq(attachments.id, id)))[0]!.commentId;
+
+  test("los publica con el comentario y salen en la lista", async () => {
+    const taskId = world.work.tasks.portada.id;
+    const actor = session(world.people.member);
+    const files = [await draft(world.people.member), await draft(world.people.member)];
+    const ids = files.map(({ id }) => id);
+    const { commentId } = await createComment(db, {
+      actor,
+      taskId,
+      bodyMd: "Van dos",
+      attachmentIds: [...ids, ids[0]!],
+    });
+    for (const id of ids) expect(await commentOf(id)).toBe(commentId);
+    const { threads } = await listComments(db, {
+      actor: session(world.people.guestComment),
+      taskId,
+    });
+    const seen = threads.find((thread) => thread.commentId === commentId)!;
+    expect(seen.attachments).toEqual(
+      ids.map((attachmentId) => ({
+        attachmentId,
+        name: "plano.png",
+        contentType: "image/png",
+        sizeBytes: 10,
+      })),
+    );
+    expect(threads.filter(({ attachments: some }) => some.length > 0)).toHaveLength(1);
+  });
+
+  test("idor.attach-foreign-upload: ni ajenos, ni de otra tarea, ni ya publicados, y no se comenta", async () => {
+    const taskId = world.work.tasks.portada.id;
+    const { member, owner, guestComment } = world.people;
+    const mine = await draft(member);
+    const published = await draft(member);
+    await createComment(db, {
+      actor: session(member),
+      taskId,
+      bodyMd: "Uno",
+      attachmentIds: [published.id],
+    });
+    const before = await eventState(db);
+    for (const bad of [
+      (await draft(owner)).id,
+      (await draft(guestComment)).id,
+      (await draft(member, world.work.tasks.boceto.id)).id,
+      published.id,
+      crypto.randomUUID(),
+      "no-es-un-id",
+    ]) {
+      await expect(
+        createComment(db, {
+          actor: session(member),
+          taskId,
+          bodyMd: "No",
+          attachmentIds: [mine.id, bad],
+        }),
+      ).rejects.toMatchObject({ reason: "attachment_gone" });
+    }
+    expect(await commentOf(mine.id)).toBeNull();
+    expect(await eventState(db)).toEqual(before);
+  });
+
+  test("diez como mucho, y nunca con un token", async () => {
+    const taskId = world.work.tasks.portada.id;
+    const { member } = world.people;
+    const actor = session(member);
+    const attachmentIds = Array.from({ length: 11 }, () => crypto.randomUUID());
+    await expect(
+      createComment(db, { actor, taskId, bodyMd: "No", attachmentIds }),
+    ).rejects.toBeInstanceOf(Invalid);
+    const { id } = await draft(member);
+    await expect(
+      createComment(db, {
+        actor: {
+          via: "token",
+          userId: member,
+          activeWorkspaceId: world.workspaces.foc,
+          scopes: ["read", "write"],
+          tokenId: crypto.randomUUID(),
+          client: "cli",
+        },
+        taskId,
+        bodyMd: "No",
+        attachmentIds: [id],
+      }),
+    ).rejects.toBeInstanceOf(Forbidden);
+    expect(await commentOf(id)).toBeNull();
   });
 });

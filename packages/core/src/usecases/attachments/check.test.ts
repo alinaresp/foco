@@ -18,9 +18,9 @@ test("la cuota se llena justo hasta el último byte, y es de cada workspace", as
   const { member, outsider } = world.people;
   const check = (userId: string, taskId: string, sizeBytes: number) =>
     checkUpload(db, { actor: session(userId), taskId, sizeBytes, quotaBytes: 100 });
-  expect(await check(member, portada.id, 100)).toEqual({ taskId: portada.id });
+  expect(await check(member, portada.id, 100)).toEqual({ taskId: portada.id, freeBytes: 100 });
   await expect(check(member, portada.id, 101)).rejects.toMatchObject({
     reason: "attachments_quota",
   });
-  expect(await check(outsider, factura.id, 100)).toEqual({ taskId: factura.id });
+  expect(await check(outsider, factura.id, 100)).toEqual({ taskId: factura.id, freeBytes: 100 });
 });

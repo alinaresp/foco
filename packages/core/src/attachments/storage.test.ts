@@ -22,7 +22,10 @@ test("guarda, lee, lista y borra", async () => {
   expect(await Array.fromAsync(storage.list())).toEqual([]);
   await storage.put(key, bytes("hola ", "mundo"));
   expect(await read(key)).toEqual({ size: 10, text: "hola mundo" });
-  expect(await storage.stat(key)).toMatchObject({ size: 10, modifiedAt: expect.any(Date) });
+  expect(await storage.stat(key)).toMatchObject({
+    size: 10,
+    modifiedAt: expect.any(Temporal.Instant),
+  });
   expect(await Array.fromAsync(storage.list())).toEqual([key]);
   expect(await storage.freeBytes()).toBeGreaterThan(0);
 

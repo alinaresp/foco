@@ -12,6 +12,7 @@ import {
   type SessionLimiter,
   startFocus,
 } from "@foco/core";
+import { addAttachment } from "../../core/test/attachments";
 import { addComment } from "../../core/test/comments";
 import { createTestDb, type TestDb } from "../../core/test/db";
 import {
@@ -37,10 +38,11 @@ let theirs: Record<
   | "tokenId"
   | "sessionId"
   | "commentId"
+  | "attachmentId"
   | "replyTo"
   | "cursor",
   string
->;
+> & { attachmentIds: string[] };
 beforeAll(async () => {
   db = await createTestDb();
   world = await createWorld(db);
@@ -76,7 +78,14 @@ beforeAll(async () => {
     authorId: world.people.outsider,
     bodyMd: SECRET,
   });
+  const { id: attachmentId } = await addAttachment(db, {
+    workspaceId,
+    taskId,
+    uploadedBy: world.people.outsider,
+  });
   theirs = {
+    attachmentId,
+    attachmentIds: [attachmentId],
     commentId,
     replyTo: commentId,
     cursor: commentId,
@@ -184,7 +193,7 @@ const contents = async () =>
     await db.execute(`
       select (select count(*) from events) events, (select count(*) from tasks) tasks,
         (select count(*) from projects) projects, (select count(*) from boards) boards,
-        (select count(*) from comments) comments, (select count(*) from task_watchers) watchers,
+        (select count(*) from comments) comments, (select count(*) from attachments) attachments, (select count(*) from task_watchers) watchers,
         (select count(*) from member) members, (select count(*) from invitation) invitations,
         (select count(*) from grants) grants,
         (select count(*) from api_tokens where revoked_at is null) tokens`)

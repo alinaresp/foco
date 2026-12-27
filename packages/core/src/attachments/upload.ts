@@ -46,7 +46,7 @@ export async function uploadAttachment(
   const { db, storage, quotaBytes } = deps;
   const { actor, declaredBytes, body } = input;
   // Primero, si puede: quien no ve la tarea recibe lo mismo mande lo que mande.
-  const { taskId } = await checkUpload(db, {
+  const { taskId, freeBytes } = await checkUpload(db, {
     actor,
     taskId: input.taskId,
     sizeBytes: Math.min(declaredBytes ?? 1, ATTACHMENT_MAX_BYTES),
@@ -65,6 +65,7 @@ export async function uploadAttachment(
       if (sizeBytes < HEAD_BYTES) head.set(chunk.subarray(0, HEAD_BYTES - sizeBytes), sizeBytes);
       sizeBytes += chunk.byteLength;
       if (sizeBytes > ATTACHMENT_MAX_BYTES) throw tooLarge();
+      if (sizeBytes > freeBytes) throw new Conflict("attachments_quota");
       yield chunk;
     }
     if (sizeBytes === 0) throw new Invalid("attachment_empty", ["file"]);

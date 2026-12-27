@@ -1,7 +1,8 @@
 // ops.expired-credentials-purged en el worker: al arrancar y cada cierto tiempo borra las sesiones
-// caducadas y las verificaciones vencidas, sin tocar las vigentes.
+// caducadas y las verificaciones vencidas, sin tocar las vigentes. Y limpia los adjuntos (TRD D104).
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
+import { bytes } from "../../../packages/core/test/attachments";
 import { setUp, until } from "../test/support";
 
 let s: Awaited<ReturnType<typeof setUp>>;
@@ -29,4 +30,13 @@ test("ops.expired-credentials-purged: las borra solo, una pasada tras otra", asy
     await until(async () => (await count("session")) === live);
     await until(async () => (await count("verification")) === 0);
   }
+});
+
+test("limpia los adjuntos en cada pasada", async () => {
+  const key = crypto.randomUUID();
+  await s.storage.put(key, bytes("contenido"));
+  await s.db
+    .execute(sql`INSERT INTO attachment_removals (storage_key, workspace_id, size_bytes, removed_at)
+                         VALUES (${key}, ${crypto.randomUUID()}, 9, now() - interval '25 hours')`);
+  await until(async () => (await s.storage.stat(key)) === null);
 });

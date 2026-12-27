@@ -19,6 +19,12 @@ const KNOWN = [
   "tag_exists",
   "parent_trashed",
   "too_many_replies",
+  "too_many_attachments",
+  "attachment_gone",
+  "attachment_too_large",
+  "attachment_empty",
+  "attachment_name_invalid",
+  "attachments_quota",
 ] as const;
 
 /** `invalid`: el texto del formulario para un dato que no vale (`*_invalid`). */

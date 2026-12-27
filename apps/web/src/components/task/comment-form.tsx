@@ -2,15 +2,18 @@
 
 // Escribir un comentario, una respuesta o editar uno propio: Markdown con menciones y vista previa. Si
 // no se guarda, lo escrito se queda y se dice por qué.
+import { Paperclip } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { Button } from "../ui/button";
+import { UploadList } from "./attachments";
 import { Markdown } from "./markdown";
 import { useMarkdownLabels } from "./markdown-labels";
 import { MentionArea } from "./mention-area";
 import { useProblemText } from "./problems";
 import { useFormEscape, useUnsaved } from "./unsaved";
+import { useUploads } from "./use-uploads";
 
 /** Retiene algo a nombre de un formulario; devuelve cómo soltarlo. */
 export type Keep = (formId: string) => () => void;
@@ -20,6 +23,7 @@ export function CommentForm({
   label,
   submitLabel,
   initial = "",
+  canAttach = false,
   onSave,
   onClose,
   keep,
@@ -28,8 +32,14 @@ export function CommentForm({
   label: string;
   submitLabel: string;
   initial?: string;
-  /** Con el texto del que se parte. `null` si se guardó; si no, la razón. */
-  onSave: (bodyMd: string, from: string) => Promise<string | null>;
+  /** Con lo que lleva: el texto del que se parte y los archivos ya subidos. `null` si se guardó; si no, la
+   * razón. */
+  onSave: (
+    bodyMd: string,
+    more: { from: string; attachmentIds: string[] },
+  ) => Promise<string | null>;
+  /** Con él se pueden adjuntar archivos. */
+  canAttach?: boolean;
   /** Con él, el formulario se abre con el foco y se cierra; sin él, está siempre y se vacía al guardar. */
   onClose?: () => void;
   /** Mientras está abierto, su hilo sigue a la vista: con él se iría lo escrito. */
@@ -43,14 +53,24 @@ export function CommentForm({
   const area = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(initial);
   // Lo guardado cuando se abrió: `initial` cambia si se edita también en otra pestaña. Avisado de eso,
-  // guardar otra vez sustituye lo que haya ahora.
-  const [base] = useState(initial);
+  // guardar otra vez sustituye lo que se enseñó con el aviso, y no otro cambio posterior.
+  const [base, setBase] = useState(initial);
   const [warned, setWarned] = useState(false);
+  if (warned && initial !== base) {
+    setWarned(false);
+    setBase(initial);
+  }
+  const uploads = useUploads(taskId);
+  const picker = useRef<HTMLInputElement>(null);
+  const attach = useRef<HTMLButtonElement>(null);
+  const attached = uploads.list.length > 0;
   const [preview, setPreview] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const closes = onClose !== undefined;
-  const dirty = text !== base && text.trim() !== "";
+  // Con lo que había al abrirlo: tras un aviso, lo escrito sigue sin guardar.
+  const [opened] = useState(initial);
+  const dirty = (text !== opened && text.trim() !== "") || attached;
   useUnsaved(dirty);
   useEffect(() => keep?.(id), [id, keep]);
   // Escape cierra lo que no perdería nada; con algo escrito, para eso está «Cancelar».
@@ -67,20 +87,29 @@ export function CommentForm({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    if (closes && text === base) {
+    if (closes && text === opened && base === opened && !attached) {
       onClose();
+      return;
+    }
+    if (uploads.list.some(({ state }) => state !== "done")) {
+      const failed = uploads.list.some(({ state }) => state === "failed");
+      setError(t(failed ? "attachments.someFailed" : "attachments.stillUploading"));
       return;
     }
     setBusy(true);
     setError(null);
-    const reason = await onSave(text, warned ? initial : base);
+    const attachmentIds = uploads.list.flatMap(({ attachmentId }) => attachmentId ?? []);
+    const reason = await onSave(text, { from: base, attachmentIds });
     setBusy(false);
     if (reason !== null) {
       if (reason === "comment_changed") setWarned(true);
       setPreview(false);
       setError(problemText(reason, t("comments.invalid")));
       area.current?.focus();
-    } else if (closes) onClose();
+      return;
+    }
+    uploads.published();
+    if (closes) onClose();
     else {
       setText("");
       setPreview(false);
@@ -116,6 +145,15 @@ export function CommentForm({
           )}
         </div>
       ) : null}
+      <UploadList
+        uploads={uploads}
+        locked={busy}
+        onRemoved={() => {
+          setError(null);
+          // Su botón ya no está.
+          attach.current?.focus();
+        }}
+      />
       {error === null ? null : (
         <div id={`${id}-error`}>
           <FormMessage kind="error">{error}</FormMessage>
@@ -132,11 +170,40 @@ export function CommentForm({
         >
           {t("preview")}
         </Button>
+        {canAttach ? (
+          <>
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              hidden
+              onChange={(event) => {
+                const fits = uploads.add([...(event.target.files ?? [])]);
+                setError(fits ? null : t("attachments.tooMany"));
+                // Para poder volver a elegir el mismo.
+                event.target.value = "";
+              }}
+            />
+            <Button
+              ref={attach}
+              variant="secondary"
+              aria-disabled={busy}
+              onClick={() => {
+                if (!busy) picker.current?.click();
+              }}
+            >
+              <Paperclip aria-hidden className="size-5" />
+              {t("attachments.add")}
+            </Button>
+          </>
+        ) : null}
         {closes ? (
           <Button
             variant="ghost"
             onClick={() => {
-              if (!busy) onClose();
+              if (busy) return;
+              uploads.discard();
+              onClose();
             }}
           >
             {t("cancel")}

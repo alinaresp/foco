@@ -4,6 +4,7 @@
 // pinta (xss.markdown-fixtures).
 import { and, asc, count, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { type Actor, authorize, can } from "../../auth/can";
+import { attachments } from "../../db/schema/attachments";
 import { comments, mentions } from "../../db/schema/comments";
 import { Invalid } from "../../errors";
 import { uuidOrNull } from "../../schemas/id";
@@ -13,6 +14,14 @@ import { resolveProject } from "../../work/resolve";
 import { COMMENTS_PER_PAGE } from "../../work/task-limits";
 import { resolveTask } from "../../work/tasks";
 import { readUseCase } from "../define";
+
+export interface CommentAttachment {
+  attachmentId: string;
+  name: string;
+  /** El de su contenido. */
+  contentType: string;
+  sizeBytes: number;
+}
 
 export interface TaskComment {
   commentId: string;
@@ -25,6 +34,7 @@ export interface TaskComment {
   deleted: boolean;
   /** Handles de `bodyMd` que son una mención; los demás son texto. */
   mentions: string[];
+  attachments: CommentAttachment[];
   allowed: { edit: boolean; delete: boolean };
 }
 
@@ -104,6 +114,26 @@ export const listComments = readUseCase(
               ),
             )
             .orderBy(asc(mentions.handle));
+    const files =
+      all.length === 0
+        ? []
+        : await tx
+            .select({
+              commentId: attachments.commentId,
+              attachmentId: attachments.id,
+              name: attachments.name,
+              contentType: attachments.contentType,
+              sizeBytes: attachments.sizeBytes,
+            })
+            .from(attachments)
+            .where(
+              inArray(
+                attachments.commentId,
+                all.map(({ commentId }) => commentId),
+              ),
+            )
+            .orderBy(asc(attachments.id));
+    const attached = Map.groupBy(files, ({ commentId }) => commentId);
     const handles = Map.groupBy(mentioned, ({ commentId }) => commentId);
     const people = await peopleOf(
       tx,
@@ -128,6 +158,9 @@ export const listComments = readUseCase(
         ...row,
         author: byId.get(authorId ?? "") ?? null,
         mentions: (handles.get(row.commentId) ?? []).map(({ handle }) => handle),
+        attachments: (attached.get(row.commentId) ?? []).map(
+          ({ commentId: _comment, ...file }) => file,
+        ),
         allowed: { edit: own, delete: own || (moderates && !row.deleted) },
       };
     };

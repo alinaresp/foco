@@ -2,10 +2,11 @@
 // `task.comment`. Las respuestas son de un nivel: responder a una respuesta sigue el mismo hilo.
 import { count, eq } from "drizzle-orm";
 import type { Actor } from "../../auth/can";
+import { publishAttachments } from "../../attachments/publish";
 import { resolveMentions } from "../../comments/mentions";
 import { authorOf, commentOf, parseBody } from "../../comments/resolve";
 import { comments, mentions } from "../../db/schema/comments";
-import { Conflict } from "../../errors";
+import { Conflict, Forbidden } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { MAX_REPLIES_PER_COMMENT } from "../../work/task-limits";
 import { writableTask } from "../../work/tasks";
@@ -16,11 +17,23 @@ export const createComment = writeUseCase(
   "comments.create",
   async (
     { tx, emit },
-    input: { actor: Actor; taskId: string; bodyMd: string; replyTo?: string | null },
+    input: {
+      actor: Actor;
+      taskId: string;
+      bodyMd: string;
+      replyTo?: string | null;
+      /** Archivos que la misma persona subió a esta tarea y aún no ha publicado. */
+      attachmentIds?: readonly string[];
+    },
   ): Promise<{ commentId: string }> => {
     const authorId = authorOf(input.actor);
     const bodyMd = parseBody(input.bodyMd);
     const task = await writableTask(tx, input.actor, input.taskId, { action: "task.comment" });
+    const attachmentIds = input.attachmentIds ?? [];
+    // Los tokens no suben archivos: tampoco publican los que se subieron en la web.
+    if (attachmentIds.length > 0 && input.actor.via !== "session") {
+      throw new Forbidden("attachment", "attachment.publish");
+    }
 
     let parentId: string | null = null;
     if (input.replyTo !== undefined && input.replyTo !== null) {
@@ -37,6 +50,12 @@ export const createComment = writeUseCase(
       .values({ taskId: task.taskId, parentId, authorId, bodyMd })
       .returning({ id: comments.id });
     const commentId = row!.id;
+    await publishAttachments(tx, {
+      ids: attachmentIds,
+      taskId: task.taskId,
+      commentId,
+      authorId,
+    });
     const { added: mentioned } = await resolveMentions(tx, task, bodyMd);
     if (mentioned.length > 0) {
       await tx.insert(mentions).values(mentioned.map((one) => ({ commentId, ...one })));

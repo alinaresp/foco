@@ -2,9 +2,12 @@
 // (el cuerpo por partes, las cabeceras que añade Next y lo que hace el navegador al abrirlos).
 import { readdir } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
+import { violations } from "./support/axe";
 import { setUpBoard } from "./support/board";
 import { E2E_ATTACHMENTS, WEB_URL } from "./support/env";
 import { expect, test } from "./support/test";
+import { overflow, smallTargets } from "./support/touch";
+import { textOutsideCatalog } from "./support/visible-text";
 
 const MB = 1024 * 1024;
 const SVG = `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`;
@@ -81,4 +84,95 @@ test("sube por partes, corta a 25 MB y nunca enseña un SVG en línea", async ({
   const image = await page.goto(`/api/attachments/${pngId}`);
   expect(image!.headers()["content-disposition"]).toContain("inline");
   expect(image!.headers()["content-security-policy"]).toContain("sandbox");
+});
+
+// F3-T06, adjuntar desde un comentario (FLUJO §18).
+test("adjunta a un comentario con progreso, también en el móvil", async ({ page }) => {
+  test.setTimeout(120_000);
+  const { task } = await setUpBoard(page, "restituta@foco.test", "RES");
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto(`/t/${task.key}`);
+  const section = page.getByRole("region", { name: "Comentarios", exact: true });
+  const button = (name: string | RegExp) => section.getByRole("button", { name, exact: true });
+  const choose = (...files: { name: string; mimeType: string; buffer: Buffer }[]) =>
+    section.locator('input[type="file"]').last().setInputFiles(files);
+  const pending = section.getByRole("list", { name: "Archivos de este comentario" });
+  const png = { name: "plano.png", mimeType: "image/png", buffer: PNG };
+  const svg = { name: "dibujo.svg", mimeType: "image/svg+xml", buffer: Buffer.from(SVG) };
+  await expect(button("Adjuntar")).toBeVisible();
+
+  // Mientras se sube, se ve el progreso y no se puede publicar.
+  const { promise: held, resolve: release } = Promise.withResolvers<void>();
+  await page.route("**/api/attachments?*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await choose(png, svg);
+  await expect(pending.getByRole("progressbar", { name: "Subiendo plano.png" })).toBeVisible();
+  await section.getByLabel("Escribe un comentario").fill("Van los planos");
+  await button("Comentar").click();
+  await expect(
+    section.getByText("Aún se están subiendo archivos.", { exact: false }),
+  ).toBeVisible();
+  release();
+  await expect(pending.getByText("Subido", { exact: true })).toHaveCount(2);
+
+  // Uno demasiado grande no llega a salir; se quita y se puede seguir.
+  const huge = Buffer.alloc(25 * MB + 1);
+  await choose({ name: "enorme.zip", mimeType: "application/zip", buffer: huge });
+  await expect(pending.getByText("Pesa más de 25 MB.")).toBeVisible();
+  await button("Comentar").click();
+  await expect(
+    section.getByText("Hay archivos que no se han subido.", { exact: false }),
+  ).toBeVisible();
+
+  // mobile.touch-targets-min-size
+  expect(await smallTargets(page)).toEqual([]);
+  expect(await overflow(page)).toBe(0);
+  // A la vista entero: axe cuenta como pequeño lo que la barra de abajo tapa a medias.
+  await button("Adjuntar").evaluate((element) => element.scrollIntoView({ block: "center" }));
+  for (const colorScheme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme });
+    expect(await violations(page), colorScheme).toEqual([]);
+  }
+  expect(await textOutsideCatalog(page)).toEqual([]);
+
+  await button("Quitar enorme.zip").click();
+  await expect(button("Adjuntar")).toBeFocused();
+  await button("Comentar").click();
+  await expect(pending).toHaveCount(0);
+  const attached = section.getByRole("list", { name: "Archivos adjuntos" });
+  await expect(attached.getByRole("link")).toHaveCount(2);
+  const image = attached.getByRole("link", { name: /plano\.png/ });
+  await image.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() => image.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBe(1);
+  // El SVG no se enseña: se descarga.
+  const file = attached.getByRole("link", { name: /dibujo\.svg/ });
+  await expect(file.locator("img")).toHaveCount(0);
+  const download = page.waitForEvent("download");
+  await file.click();
+  expect((await download).suggestedFilename()).toBe("dibujo.svg");
+  expect(await smallTargets(page)).toEqual([]);
+  expect(await overflow(page)).toBe(0);
+  expect(await textOutsideCatalog(page)).toEqual([]);
+
+  // Cancelar una respuesta quita lo que se había subido con ella.
+  await section.getByRole("button", { name: /^Responder a/ }).click();
+  await section
+    .locator('form:has-text("Escribe una respuesta") input[type="file"]')
+    .setInputFiles([png]);
+  await expect(pending.getByText("Subido", { exact: true })).toBeVisible();
+  const removed = page.waitForResponse((response) => response.url().includes("attachments.remove"));
+  await button("Cancelar").click();
+  expect((await removed).status()).toBe(200);
+
+  // Si falla la red, se reintenta.
+  await page.unroute("**/api/attachments?*");
+  await page.route("**/api/attachments?*", (route) => route.abort(), { times: 1 });
+  await choose(png);
+  await expect(pending.getByText("No se ha podido subir.", { exact: false })).toBeVisible();
+  await button("Reintentar plano.png").click();
+  await expect(pending.getByText("Subido", { exact: true })).toBeVisible();
 });

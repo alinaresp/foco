@@ -12,6 +12,8 @@ import { appRouter } from "./router";
 
 /** Routers revisados. */
 const CHECKED = [
+  // Solo quita lo que uno subió y no ha publicado: no devuelve nada.
+  "attachments",
   "boards",
   "checklists",
   "columns",

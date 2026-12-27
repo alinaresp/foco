@@ -7,6 +7,8 @@
 import {
   createAttemptLimiter,
   type Auth,
+  cleanAttachments,
+  type Storage,
   completeFocus,
   type createLogger,
   type Db,
@@ -51,7 +53,9 @@ export interface WorkerOptions {
   listenUrl: string | null;
   /** Barrido de outbox y credenciales; 30 s (TRD §7–§8). */
   sweepMs?: number;
-  /** Cada cuánto borra las sesiones y verificaciones caducadas; 1 h (TRD §9). */
+  /** Donde están los adjuntos, para limpiarlos (TRD D104). */
+  storage: Storage;
+  /** Cada cuánto borra las sesiones y verificaciones caducadas y limpia los adjuntos; 1 h (TRD §9). */
   purgeMs?: number;
   /** Sin terminar una pasada del outbox durante más de esto, `/health` da 503; 2 min (TRD §13). */
   stallMs?: number;
@@ -489,11 +493,12 @@ export function startWorker(options: WorkerOptions): Worker {
   }, options.sweepMs ?? 30_000);
   let purging: Promise<unknown> | null = null;
   const purge = () => {
-    purging ??= purgeExpiredCredentials(db)
-      .catch(report("borrado de credenciales caducadas"))
-      .finally(() => {
-        purging = null;
-      });
+    purging ??= Promise.all([
+      purgeExpiredCredentials(db).catch(report("borrado de credenciales caducadas")),
+      cleanAttachments(db, options.storage).catch(report("limpieza de adjuntos")),
+    ]).finally(() => {
+      purging = null;
+    });
   };
   purge();
   const purgeTimer = setInterval(purge, options.purgeMs ?? 3_600_000);

@@ -5,6 +5,7 @@ import type { MarkdownNode } from "./markdown-limits";
 
 /** Lo que no puede ir pegado delante: ni un email (`ana@foco`) ni parte de una palabra o de una ruta. */
 const BEFORE = String.raw`(?<![\p{L}\p{N}\p{M}_@./-])`;
+const OPENS = new RegExp(`${BEFORE}@$`, "u");
 const AFTER = String.raw`(?![\p{L}\p{N}\p{M}_@])`;
 
 /** Un `@handle` en un texto que no es código; en el primer grupo, el handle. */
@@ -45,7 +46,8 @@ function joinHandles(children: MarkdownNode[], source: string): MarkdownNode[] {
     const isHandle =
       (child.type === "emphasis" || child.type === "strong") &&
       last?.type === "text" &&
-      last.value?.endsWith("@") === true &&
+      // La de un email (`foo@_bar_`) no abre ninguno: el énfasis se queda como está.
+      OPENS.test(last.value ?? "") &&
       /^_[a-z0-9_]*_$/i.test(written);
     if (last?.type === "text" && (isHandle || (glued && child.type === "text"))) {
       const more = isHandle ? written : (child.value ?? "");

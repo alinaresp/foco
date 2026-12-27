@@ -4,6 +4,7 @@
 import { createLogger } from "@foco/core";
 import type { ClientMessage, ServerMessage } from "@foco/core/realtime-protocol";
 import { startWorker } from "../../../apps/worker/src/worker";
+import { tempStorage } from "../../core/test/attachments";
 import { createTestAuth } from "../../core/test/auth";
 import type { TestDb } from "../../core/test/db";
 import { createPgTestDb } from "../../core/test/pg";
@@ -31,6 +32,7 @@ export async function setUpLive() {
   const db = await createPgTestDb({ max: 10 });
   // El tipo de `setUp` es el de PGlite; por dentro usa la misma interfaz.
   const s = await setUp({ db: db as unknown as TestDb });
+  const temp = await tempStorage();
   const worker = startWorker({
     db,
     auth: createTestAuth(db).auth,
@@ -42,6 +44,8 @@ export async function setUpLive() {
     listenUrl: db.url,
     sweepMs: 3_600_000,
     enqueue: async () => {},
+    // No interviene: la limpieza solo mira aquí.
+    storage: temp.storage,
   });
 
   const connections: Connection[] = [];

@@ -12,6 +12,7 @@ import { useTRPC } from "../api/trpc";
 import { holdRefresh } from "../realtime/refresh";
 import { Avatar } from "../settings/avatar";
 import { Button } from "../ui/button";
+import { AttachmentList } from "./attachments";
 import { CommentForm, type Keep } from "./comment-form";
 import { Markdown } from "./markdown";
 import { useMarkdownLabels } from "./markdown-labels";
@@ -42,6 +43,24 @@ function When({ at, timeZone }: { at: string; timeZone: string }) {
     </time>
   );
 }
+
+/** Lo que queda de uno que han borrado. */
+const gone = <T extends TaskComment>(comment: T): T =>
+  comment.deleted
+    ? comment
+    : {
+        ...comment,
+        author: null,
+        bodyMd: "",
+        deleted: true,
+        mentions: [],
+        attachments: [],
+        allowed: { edit: false, delete: false },
+      };
+
+/** El mismo objeto si ya estaba así: el que se retiene cambia con el que se enseña. */
+const goneThread = (thread: CommentThread): CommentThread =>
+  thread.deleted && thread.replies.length === 0 ? thread : { ...gone(thread), replies: [] };
 
 /** Lo que hace falta de la sección en cada comentario. */
 interface Shared {
@@ -86,10 +105,12 @@ function Comment({
     was.current = mode;
   }, [mode]);
 
-  if (comment.deleted) return <p className="text-muted-foreground text-sm">{t("deleted")}</p>;
+  const editing = mode === "edit";
+  if (comment.deleted && !editing) {
+    return <p className="text-muted-foreground text-sm">{t("deleted")}</p>;
+  }
   const { commentId, author, allowed } = comment;
   const name = author?.name ?? t("someone");
-  const editing = mode === "edit" && allowed.edit;
 
   async function confirmed() {
     if (remove.isPending) return;
@@ -116,13 +137,17 @@ function Comment({
             <span className="text-muted-foreground text-sm">{t("edited")}</span>
           ) : null}
         </p>
+        {comment.deleted ? (
+          // Lo borraron mientras se editaba: lo escrito sigue ahí para copiarlo.
+          <p className="text-muted-foreground text-sm">{t("deleted")}</p>
+        ) : null}
         {editing ? (
           <CommentForm
             taskId={taskId}
             label={t("edit")}
             submitLabel={tTask("save")}
             initial={comment.bodyMd}
-            onSave={(bodyMd, from) =>
+            onSave={(bodyMd, { from }) =>
               save(() =>
                 update.mutateAsync({ taskId, commentId, bodyMd, expected: { bodyMd: from } }),
               )
@@ -133,6 +158,7 @@ function Comment({
         ) : (
           <Markdown source={comment.bodyMd} labels={labels} mentions={comment.mentions} />
         )}
+        <AttachmentList attachments={comment.attachments} />
         {mode === "delete" ? (
           <div className="border-border flex flex-col gap-2 rounded-surface border p-3">
             <p className="text-sm">{t(replies > 0 ? "deleteWithReplies" : "deleteIntro")}</p>
@@ -186,6 +212,32 @@ function Comment({
   );
 }
 
+/** Una respuesta. Mientras se edita, sigue ahí aunque la borren. */
+function Reply({
+  reply,
+  keep,
+  holdReply,
+  shared,
+}: {
+  reply: TaskComment;
+  keep: Keep;
+  holdReply: (reply: TaskComment, held: boolean) => void;
+  shared: Shared;
+}) {
+  const keepReply = useCallback<Keep>(
+    (formId) => {
+      const release = keep(formId);
+      holdReply(reply, true);
+      return () => {
+        holdReply(reply, false);
+        release();
+      };
+    },
+    [holdReply, keep, reply],
+  );
+  return <Comment comment={reply} keep={keepReply} shared={shared} />;
+}
+
 function Thread({
   thread,
   canComment,
@@ -214,16 +266,31 @@ function Thread({
     [hold, thread],
   );
   const { commentId, replies } = thread;
+  const [editing, setEditing] = useState<ReadonlyMap<string, TaskComment>>(new Map());
+  const holdReply = useCallback((reply: TaskComment, isHeld: boolean) => {
+    setEditing((current) => {
+      const next = new Map(current);
+      if (isHeld) next.set(reply.commentId, reply);
+      else next.delete(reply.commentId);
+      return next;
+    });
+  }, []);
+  const there = new Set(replies.map((reply) => reply.commentId));
+  const shownReplies = [
+    ...replies,
+    ...[...editing.values()].filter((reply) => !there.has(reply.commentId)).map(gone),
+    // Los ids van en orden de creación.
+  ].toSorted((a, b) => (a.commentId < b.commentId ? -1 : 1));
   const name = thread.author?.name ?? t("someone");
   return (
     <li className="flex flex-col gap-2">
       <Comment comment={thread} replies={replies.length} keep={keep} shared={shared} />
       <div className="border-border ml-3 flex flex-col gap-2 border-l pl-4 empty:hidden">
-        {replies.length === 0 ? null : (
+        {shownReplies.length === 0 ? null : (
           <ul className="flex flex-col gap-3" aria-label={t("replies", { name })}>
-            {replies.map((reply) => (
+            {shownReplies.map((reply) => (
               <li key={reply.commentId}>
-                <Comment comment={reply} keep={keep} shared={shared} />
+                <Reply reply={reply} keep={keep} holdReply={holdReply} shared={shared} />
               </li>
             ))}
           </ul>
@@ -233,8 +300,9 @@ function Thread({
             taskId={taskId}
             label={t("reply")}
             submitLabel={t("replySubmit")}
-            onSave={(bodyMd) =>
-              save(() => create.mutateAsync({ taskId, bodyMd, replyTo: commentId }))
+            canAttach
+            onSave={(bodyMd, { attachmentIds }) =>
+              save(() => create.mutateAsync({ taskId, bodyMd, attachmentIds, replyTo: commentId }))
             }
             onClose={() => setReplying(false)}
             keep={keep}
@@ -292,7 +360,7 @@ export function Comments({ task }: { task: TaskDetail }) {
   };
 
   // Un comentario nuevo empuja el hilo más antiguo a una página sin cargar: si se está escribiendo en
-  // él, se queda.
+  // él, se queda, y se carga esa página.
   const [held, setHeld] = useState<ReadonlyMap<string, CommentThread>>(new Map());
   const hold = useCallback<Shared["hold"]>((formId, thread) => {
     setHeld((current) => {
@@ -330,16 +398,21 @@ export function Comments({ task }: { task: TaskDetail }) {
     [...held.values()]
       .filter(({ commentId }) => !loaded.has(commentId))
       .map((thread) => {
-        // Los ids van en orden de creación. Si no es más antiguo que lo cargado, no está en otra página: se ha borrado. Queda solo lo que
-        // se estaba escribiendo.
+        // Los ids van en orden de creación. Si no es más antiguo que lo cargado, no está en otra
+        // página: se ha borrado. Queda solo lo que se estaba escribiendo.
         const paged =
           query.hasNextPage && oldest !== undefined && thread.commentId < oldest.commentId;
-        return [
-          thread.commentId,
-          paged ? thread : { ...thread, author: null, bodyMd: "", deleted: true, replies: [] },
-        ];
+        return [thread.commentId, paged ? thread : goneThread(thread)];
       }),
   );
+  // El hilo en el que se escribe quedó en una página sin cargar: se carga, para que siga en vivo.
+  const behind =
+    query.hasNextPage &&
+    oldest !== undefined &&
+    [...kept.keys()].some((commentId) => commentId < oldest.commentId);
+  useEffect(() => {
+    if (behind && !paging && !query.isFetchNextPageError) void showPrevious();
+  });
   const threads = [...kept.values(), ...loaded.values()];
   const [latest] = data?.pages ?? [];
   const total = latest?.total ?? 0;
@@ -409,7 +482,10 @@ export function Comments({ task }: { task: TaskDetail }) {
           taskId={taskId}
           label={t("write")}
           submitLabel={t("submit")}
-          onSave={(bodyMd) => save(() => create.mutateAsync({ taskId, bodyMd }))}
+          canAttach
+          onSave={(bodyMd, { attachmentIds }) =>
+            save(() => create.mutateAsync({ taskId, bodyMd, attachmentIds }))
+          }
         />
       ) : task.trashed || task.archived ? null : (
         <p className="text-muted-foreground text-sm">{tTask("comments.readOnly")}</p>
