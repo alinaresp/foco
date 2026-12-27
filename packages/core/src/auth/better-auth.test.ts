@@ -102,7 +102,7 @@ async function invite(email: string, organizationId: string, inviterId: string, 
 }
 
 describe("auth.organization-new-route-closed", () => {
-  // Las rutas del plugin en better-auth 1.7.31, clasificadas. Si una actualización añade o quita
+  // Las rutas del plugin en better-auth 1.7.32, clasificadas. Si una actualización añade o quita
   // una, este test falla: la nueva ya nace cerrada, pero alguien tiene que decidir si se abre.
   const KNOWN = [
     "/organization/accept-invitation",

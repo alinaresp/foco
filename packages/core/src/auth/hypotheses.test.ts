@@ -1,4 +1,4 @@
-// Hipótesis H1–H5 y H7 del TRD §16 sobre el plugin `organization` de Better Auth 1.7.31. Se prueban
+// Hipótesis H1–H5 y H7 del TRD §16 sobre el plugin `organization` de Better Auth 1.7.32. Se prueban
 // contra una instancia "de serie" (el plugin con sus rutas abiertas y sus hooks), que es lo que la
 // configuración de Foco cierra; H4 se prueba además contra la instancia real.
 import { activeWorkspaceOf } from "./active-workspace";
