@@ -9,6 +9,8 @@ services:
       dockerfile: dev.Dockerfile
     # Mismo uid que el usuario del host (node = 1000): los archivos creados en /workspace quedan editables.
     user: node
+    # Un proceso inicial que recoge los terminados: sin él, cada orden deja los suyos hasta reiniciar.
+    init: true
     volumes:
       - .:/workspace
       - bun-cache:/home/node/.bun/install/cache
