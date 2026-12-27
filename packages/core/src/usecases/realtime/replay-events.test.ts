@@ -500,6 +500,27 @@ test("realtime.guest-hears-own-grants: también al reconectar, con los tags de d
   );
 });
 
+test("los avisos de una cuenta, también al reconectar, y ninguno de otra", async () => {
+  const { member: me, admin } = world.people;
+  const notice = (ago: number, userId: string) =>
+    put(ago, {
+      type: "notification.created",
+      actorId: null,
+      actorClient: "system",
+      payload: { notificationId: crypto.randomUUID(), userId },
+    });
+  const since = await notice(60, me);
+  await notice(20, admin);
+  const own = await notice(10, me);
+  const found = await replay("member", `user:${me}`, since);
+  expect(ids(found)).toEqual([own]);
+  expect(JSON.stringify(found)).not.toMatch(/notificationId|workspaceId/);
+  // Por el del workspace no pasa ninguno, ni cuenta para ponerse al día.
+  expect(await replay("member", `ws:${world.workspaces.foc}`, own)).toEqual(RESYNC);
+  const input = { userId: me, scopes: ["pomodoro" as const], channel: `user:${me}`, since: own };
+  expect(await replayEvents(db, input)).toEqual(RESYNC);
+});
+
 test("ws.guest-hears-tags-and-columns: las columnas del tablero de la tarea, desde que llegó a él", async () => {
   const { portada } = tasks();
   const column = (ago: number, board: "tablero" | "interno") =>

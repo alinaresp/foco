@@ -1,25 +1,52 @@
 // events.process: el manejador del job `event.process` (TRD §7, punto 4), que el consumidor del
-// outbox encola una vez por evento. Relee el evento confirmado y valida su payload. En F0 no tiene
-// efectos: los avisos llegan en F3 (notificaciones) y las automatizaciones en F4-T06, ambos aquí.
-// Un evento que ya no existe (o no valida) se devuelve como `skipped` para que el job termine sin
-// reintentos inútiles.
+// outbox encola una vez por evento. Relee el evento confirmado, valida su payload y crea los avisos que
+// le tocan (PRD §11), cada uno con su evento, que lleva el contador en vivo a su cuenta. Las
+// automatizaciones llegan en F4-T06, también aquí. Un evento que ya no existe (o no valida) se devuelve
+// como `skipped` para que el job termine sin reintentos inútiles.
 import { eq } from "drizzle-orm";
+import { lockWorkspaceForWrite } from "../../auth/resolve";
 import { events } from "../../db/schema/events";
-import { eventPayloads, type EventType } from "../../events/catalog";
-import { readUseCase } from "../define";
+import { notifications } from "../../db/schema/notifications";
+import { NotFound } from "../../errors";
+import { parseStored, storedColumns } from "../../events/outbox";
+import { noticesOf, notifies } from "../../notifications/recipients";
+import { NothingChanged, writeUseCase } from "../define";
 
 export type ProcessOutcome = "processed" | "skipped";
 
-const isEventType = (type: string): type is EventType => Object.hasOwn(eventPayloads, type);
-
-export const processEvent = readUseCase(
+export const processEvent = writeUseCase(
   "events.process",
-  async (tx, input: { eventId: string }): Promise<ProcessOutcome> => {
-    const [row] = await tx
-      .select({ type: events.type, payload: events.payload })
-      .from(events)
-      .where(eq(events.id, input.eventId));
-    if (row === undefined || !isEventType(row.type)) return "skipped";
-    return eventPayloads[row.type].safeParse(row.payload).success ? "processed" : "skipped";
+  async ({ tx, emitAll }, input: { eventId: string }): Promise<ProcessOutcome> => {
+    const [row] = await tx.select(storedColumns).from(events).where(eq(events.id, input.eventId));
+    const event = row === undefined ? "ya no existe" : parseStored(row);
+    if (typeof event === "string") throw new NothingChanged("skipped" as const);
+    const { workspaceId } = event;
+    if (workspaceId === null || !notifies(event)) throw new NothingChanged("processed" as const);
+
+    // Antes que la tarea, como quien borra el workspace: al revés se esperarían en círculo.
+    await lockWorkspaceForWrite(tx, workspaceId, "accept").catch((error: unknown) => {
+      throw error instanceof NotFound ? new NothingChanged("skipped" as const) : error;
+    });
+    const notices = await noticesOf(tx, event);
+    if (notices === null || notices.to.length === 0) {
+      throw new NothingChanged("processed" as const);
+    }
+    const { to, ...resource } = notices;
+    const created = await tx
+      .insert(notifications)
+      .values(to.map((one) => ({ workspaceId, eventId: event.id, ...resource, ...one })))
+      // El job se repitió: ya se avisó.
+      .onConflictDoNothing()
+      .returning({ notificationId: notifications.id, userId: notifications.userId });
+    if (created.length === 0) throw new NothingChanged("processed" as const);
+    await emitAll(
+      created.map((payload) => ({
+        type: "notification.created" as const,
+        workspaceId,
+        actor: { userId: null, client: "system" as const },
+        payload,
+      })),
+    );
+    return "processed";
   },
 );

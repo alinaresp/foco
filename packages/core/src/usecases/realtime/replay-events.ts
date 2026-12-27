@@ -55,6 +55,11 @@ async function within(
       sql`${events.type} IN (${sql.raw(ACCESS_EVENTS.map((type) => `'${type}'`).join(", "))})`,
       sql`${events.payload}->>'userId' = ${channel.id}`,
     );
+    // Sus avisos (índice `events_notification_user_created_idx`).
+    const notices = and(
+      sql`${events.type} LIKE 'notification.%'`,
+      sql`${events.payload}->>'userId' = ${channel.id}`,
+    );
     const guestIn = tx
       .select({ id: member.organizationId })
       .from(member)
@@ -62,6 +67,7 @@ async function within(
     const tags = and(inArray(events.workspaceId, guestIn), sql`${events.type} LIKE 'tag.%'`);
     return or(
       access,
+      notices,
       tags,
       and(
         isNull(events.workspaceId),
@@ -73,12 +79,13 @@ async function within(
   }
   const resource = (await resolveChannels(tx, [name])).get(name);
   if (resource === undefined) return undefined;
-  // Los de foco solo pasan por `user:`, y los de un adjunto sin publicar, por ninguno: aquí ni salen ni
+  // Los de foco y los avisos solo pasan por `user:`, y los de un adjunto sin publicar, por ninguno: aquí ni salen ni
   // cuentan para el tope.
   const inWorkspace = and(
     eq(events.workspaceId, resource.workspaceId),
     sql`${events.type} NOT LIKE 'pomodoro.%'`,
     sql`${events.type} NOT LIKE 'attachment.%'`,
+    sql`${events.type} NOT LIKE 'notification.%'`,
   );
   if (resource.kind === "workspace") return inWorkspace;
   if (resource.kind === "task") {

@@ -13,6 +13,7 @@ export default defineConfig({
     "./src/db/schema/comments.ts",
     "./src/db/schema/attachments.ts",
     "./src/db/schema/focus.ts",
+    "./src/db/schema/notifications.ts",
     "./src/db/schema/tokens.ts",
   ],
   out: "./drizzle",

@@ -556,6 +556,18 @@ describe("lo que un guest no puede oír por el workspace", () => {
     }
   });
 
+  test("un aviso solo llega a su cuenta, y solo que lo hay", async () => {
+    const { guestView, member, owner } = world.people;
+    const payload = { notificationId: crypto.randomUUID(), userId: guestView };
+    const event = inFoc({ type: "notification.created", payload });
+    const channel = `user:${guestView}`;
+    expect(eventChannels(event)).toEqual([channel]);
+    expect(await decide(event, channel, guestView)).toEqual(notice(event, "notification.created"));
+    expect(await decide(event, channel, owner)).toEqual({ kind: "lost" });
+    expect(await decide(event, `user:${member}`, member)).toEqual({ kind: "skip" });
+    expect(await decide(event, `ws:${world.workspaces.foc}`, owner)).toEqual({ kind: "skip" });
+  });
+
   test("ws.guest-hears-tags-and-columns: sin el nombre del tag ni el de la columna", async () => {
     const { guestComment, member } = world.people;
     const id = "0190a000-0000-7000-8000-0000000000f1";

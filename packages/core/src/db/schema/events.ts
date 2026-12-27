@@ -57,6 +57,10 @@ export const events = pgTable(
       .where(
         sql`${table.type} IN ('grant.created', 'grant.revoked', 'member.removed', 'member.role_changed')`,
       ),
+    // Los avisos de una cuenta, al reconectar por `user:<id>`.
+    index("events_notification_user_created_idx")
+      .on(sql`(${table.payload}->>'userId')`, table.createdAt)
+      .where(sql`${table.type} LIKE 'notification.%'`),
     check("events_actor_client_valid", sql`${table.actorClient} IN (${inList(ACTOR_CLIENTS)})`),
     check(
       "events_actor_present",

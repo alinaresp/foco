@@ -19,6 +19,7 @@
 //   de foco de la cuenta, sin su tarea si hoy no puede leerla (adv.pomodoro.stats-hide-lost-access).
 //   Que cambió a qué llega la cuenta va como `grant.own_changed`, y a un guest, que cambiaron los tags,
 //   como `tag.list_changed`: sin nada más, porque el workspace no puede oírlo.
+// - Un aviso, solo a su cuenta y solo que lo hay: qué dice se lee con sus permisos de hoy.
 import { roleAllows } from "../auth/can";
 import { loadReadAccess } from "../auth/read-access";
 import type { Tx } from "../db/client";
@@ -32,6 +33,7 @@ import {
   changesTaskTime,
   eventChannels,
   isFocusEvent,
+  isNotificationEvent,
 } from "./channels";
 import {
   boardChannel,
@@ -115,6 +117,8 @@ function forAccount(
       });
     } else if (own && isFocusEvent(event) && event.actorId === userId) {
       outcomes.set(userId, { kind: "event", event: focusEvent(event, readable) });
+    } else if (own && isNotificationEvent(event) && event.payload.userId === userId) {
+      outcomes.set(userId, { kind: "event", event: { id, seq, createdAt, type: event.type } });
     } else if (own && accessAccount(event) === userId) {
       outcomes.set(userId, {
         kind: "event",

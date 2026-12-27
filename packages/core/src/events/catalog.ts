@@ -225,6 +225,8 @@ export const eventPayloads = {
     toColumnId: uuid,
     position: z.string().min(1),
   }),
+  // Un aviso nuevo para una cuenta (F3, D107): solo pasa por su `user:`, y sin decir de qué es.
+  "notification.created": z.strictObject({ notificationId: uuid, userId: uuid }),
   // Foco (F2). `completed` llega a cero o la detiene la cuenta; `abandoned`, descartada: no cuenta.
   "pomodoro.started": focusSession,
   "pomodoro.paused": focusSession,

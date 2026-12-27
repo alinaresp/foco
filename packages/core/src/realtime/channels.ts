@@ -23,6 +23,12 @@ export const changesTaskTime = (event: Pick<StoredEvent, "type" | "taskId">): bo
 export const isDraftEvent = (event: Pick<StoredEvent, "type">): boolean =>
   event.type.startsWith("attachment.");
 
+/** Los de los avisos: solo son de su cuenta, que está en su payload (TRD D107). */
+export const isNotificationEvent = (
+  event: StoredEvent,
+): event is Extract<StoredEvent, { type: `notification.${string}` }> =>
+  event.type.startsWith("notification.");
+
 /** Los que cambian a qué llega una cuenta, que está en su payload: ella los oye por su `user:`, aunque
  * no pueda oír el workspace. Los mismos que el índice `events_access_user_created_idx`. */
 export const ACCESS_EVENTS = [
@@ -45,12 +51,14 @@ export const changesColumns = (event: Pick<StoredEvent, "type">): boolean =>
 
 /** Canales que contienen el evento: los de su workspace, proyecto, tablero y tarea; en una
  * transferencia, también los de origen; si cambia el acceso de alguien, el `user:` de esa cuenta; para `workspace.deleted`, el `user:` de cada cuenta que era
- * miembro (el evento ya no tiene workspace); y, para los de foco, solo el `user:` de su cuenta: nadie
+ * miembro (el evento ya no tiene workspace); para un aviso, solo el `user:` de su cuenta; y, para los
+ * de foco, solo el `user:` de su cuenta: nadie
  * más ve quién está en foco ni en qué (PRD DP-20). */
 export function eventChannels(event: StoredEvent): ChannelName[] {
   if (event.type === "workspace.deleted") return event.payload.memberIds.map(userChannel);
   if (isFocusEvent(event)) return event.actorId === null ? [] : [userChannel(event.actorId)];
   if (isDraftEvent(event)) return [];
+  if (isNotificationEvent(event)) return [userChannel(event.payload.userId)];
   const channels: ChannelName[] = [];
   if (event.workspaceId !== null) channels.push(wsChannel(event.workspaceId));
   if (event.projectId !== null) channels.push(projectChannel(event.projectId));

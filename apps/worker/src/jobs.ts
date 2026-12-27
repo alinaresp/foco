@@ -7,7 +7,7 @@ export async function handleJobs(
   options: { db: Db; log: ReturnType<typeof createLogger> },
 ): Promise<void> {
   const { db, log } = options;
-  // Aún sin efectos (TRD §7, punto 4): relee el evento y termina.
+  // Crea los avisos que le tocan (TRD §7, punto 4).
   await jobs.onEventProcess(async ({ eventId }) => {
     if ((await processEvent(db, { eventId })) === "skipped") {
       log.warn({ eventId }, "event.process de un evento que ya no existe o no valida");
