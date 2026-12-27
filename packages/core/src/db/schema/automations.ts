@@ -10,11 +10,13 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uuid,
 } from "drizzle-orm/pg-core";
 import type { AutomationRule } from "../../schemas/automation";
 import { user } from "./auth";
-import { projects } from "./work";
+import { events } from "./events";
+import { projects, tasks } from "./work";
 
 export const automations = pgTable(
   "automations",
@@ -45,5 +47,49 @@ export const automations = pgTable(
     index("automations_created_by_idx").on(table.createdBy),
     check("automations_paused_is_off", sql`NOT (${table.paused} AND ${table.enabled})`),
     check("automations_rule_object", sql`jsonb_typeof(${table.rule}) = 'object'`),
+  ],
+);
+
+export const RUN_OUTCOMES = ["done", "failed", "paused", "cut"] as const;
+
+/** Cada vez que una regla se ejecutó por un evento, y cómo acabó. Que no tocara no se guarda. */
+export const automationRuns = pgTable(
+  "automation_runs",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    automationId: uuid("automation_id")
+      .notNull()
+      .references(() => automations.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    /** Nula si la tarea ya no existe. */
+    taskId: uuid("task_id").references(() => tasks.id, { onDelete: "set null" }),
+    /** El evento que empezó la cadena: el mismo, si lo hizo una persona. */
+    chainId: uuid("chain_id").notNull(),
+    outcome: text("outcome").$type<(typeof RUN_OUTCOMES)[number]>().notNull(),
+    /** Por qué no hizo nada. */
+    reason: text("reason"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    // Un job repetido no la ejecuta dos veces.
+    unique("automation_runs_once").on(table.automationId, table.eventId),
+    index("automation_runs_latest_idx").on(table.automationId, table.id),
+    index("automation_runs_chain_idx").on(table.chainId),
+    index("automation_runs_event_idx").on(table.eventId),
+    index("automation_runs_task_idx").on(table.taskId),
+    check(
+      "automation_runs_outcome_valid",
+      sql`${table.outcome} IN (${sql.raw(RUN_OUTCOMES.map((one) => `'${one}'`).join(", "))})`,
+    ),
+    check(
+      "automation_runs_reason_unless_done",
+      sql`(${table.reason} IS NULL) = (${table.outcome} = 'done')`,
+    ),
   ],
 );

@@ -1,7 +1,7 @@
 // Las acciones de una regla sobre su tarea, con los permisos de quien la creó (TRD D118). Cada una pasa
 // por el caso de uso que usaría una persona, dentro de la transacción de la regla: los permisos, los
 // bloqueos y los eventos son los mismos. Lo que nombra se comprueba otra vez: la regla es de antes.
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { type Actor, authorize } from "../auth/can";
 import { taskReaders } from "../comments/mentions";
 import type { Tx } from "../db/client";
@@ -108,6 +108,26 @@ async function perform(
   }
 }
 
+/** Las columnas de destino, todas de una vez y siempre en el mismo orden: dos reglas que pasan por las
+ * mismas en orden contrario no se esperan en círculo. */
+async function lockTargets(
+  tx: Tx,
+  task: ResolvedTask,
+  actions: readonly AutomationAction[],
+): Promise<void> {
+  const ids = new Set<string>();
+  for (const action of actions) {
+    if (action.type === "move") ids.add(await columnFor(tx, task, action.to));
+  }
+  if (ids.size < 2) return;
+  await tx
+    .select({ id: columns.id })
+    .from(columns)
+    .where(and(eq(columns.boardId, task.boardId), inArray(columns.id, [...ids])))
+    .orderBy(asc(columns.id))
+    .for("no key update");
+}
+
 /** Todas o ninguna: quien llama las hace en un punto de guardado. */
 export async function performAll(
   ctx: Pick<WriteContext, "tx" | "emit">,
@@ -115,5 +135,6 @@ export async function performAll(
   task: ResolvedTask,
   actions: readonly AutomationAction[],
 ): Promise<void> {
+  await lockTargets(ctx.tx, task, actions);
   for (const action of actions) await perform(ctx, actor, task, action);
 }

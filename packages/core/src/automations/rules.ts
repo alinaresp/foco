@@ -69,7 +69,14 @@ export const automationActor = (
   automationId: string,
   userId: string,
   workspaceId: string,
-): Actor => ({ via: "automation", userId, workspaceId, automationId });
+  chain?: { id: string; depth: number },
+): Actor => ({
+  via: "automation",
+  userId,
+  workspaceId,
+  automationId,
+  ...(chain === undefined ? {} : { chain }),
+});
 
 /** ¿Podría quien la creó hacer algo en el proyecto? Si no, no se puede activar. */
 export async function creatorCanAct(

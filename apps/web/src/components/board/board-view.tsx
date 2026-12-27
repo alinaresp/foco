@@ -60,6 +60,7 @@ const inColumn =
     const after = again?.columnId === columnId ? again.afterTaskId : undefined;
     const there =
       typeof after !== "string" ||
+      after === "next" ||
       now.tasks.some((task) => task.id === after && task.columnId === columnId);
     return { columnId, afterTaskId: there ? after : undefined };
   };
@@ -230,10 +231,15 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
         queue.current = job.then(() => undefined);
         return job;
       };
-      const blocked = await inTurn(taskId, plan, focusId, { ifBlocked: "reject" });
-      // Fuera de la cola: mientras se contesta, el tablero sigue vivo.
-      if (blocked === null || !(await confirm({ id: taskId, key: blocked.key }, focusId))) return;
-      await inTurn(taskId, inColumn(blocked.columnId, plan), focusId);
+      let check: BlockedCheck | null = { ifBlocked: "reject" };
+      let next = plan;
+      while (check !== null) {
+        const blocked = await inTurn(taskId, next, focusId, check);
+        if (blocked === null) return;
+        // Fuera de la cola: mientras se contesta, el tablero sigue vivo.
+        check = await confirm({ id: taskId, key: blocked.key }, focusId);
+        next = inColumn(blocked.columnId, plan);
+      }
     },
     [confirm, runMove],
   );

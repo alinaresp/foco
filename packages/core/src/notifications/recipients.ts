@@ -2,8 +2,9 @@
 // toca, y nunca a quien actuó. Se decide con lo que hay al procesarlo, no con lo que había al ocurrir:
 // solo cuenta quien puede leer el recurso ahora (notifications.no-leak-to-guest), y un comentario que ya
 // se borró, una mención que se quitó o una asignación que se deshizo ya no avisan.
-import { and, eq, or } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import type { Tx } from "../db/client";
+import { member } from "../db/schema/auth";
 import { comments, mentions, taskWatchers } from "../db/schema/comments";
 import { taskAssignees } from "../db/schema/work";
 import { taskReaders } from "../comments/mentions";
@@ -107,6 +108,8 @@ async function ofTask(
       if (event.actorClient === "system" || fromColumnId === toColumnId) return null;
       return { commentId: null, candidates: [["task_moved", await watchersOf(tx, task.taskId)]] };
     }
+    case "automation.notified":
+      return { commentId: null, candidates: [["automation", event.payload.userIds]] };
     case "grant.created":
       return { commentId: null, candidates: [["shared", [event.payload.userId]]] };
     default:
@@ -120,6 +123,8 @@ const NOTIFIES = new Set<string>([
   "task.assignees_changed",
   "task.moved",
   "grant.created",
+  "automation.notified",
+  "automation.paused",
 ] satisfies StoredEvent["type"][]);
 export const notifies = (event: StoredEvent): boolean => NOTIFIES.has(event.type);
 
@@ -134,7 +139,8 @@ const orNull = <T>(found: Promise<T>): Promise<T | null> =>
 export async function noticesOf(tx: Tx, event: StoredEvent): Promise<Notices | null> {
   const chosen = (candidates: Candidates, readers: readonly { userId: string }[]) => {
     const allowed = new Set(readers.map(({ userId }) => userId));
-    if (event.actorId !== null) allowed.delete(event.actorId);
+    // Lo que hace una regla no lo hizo quien la creó: también se le avisa (DP-26).
+    if (event.actorId !== null && event.actorClient !== "automation") allowed.delete(event.actorId);
     const to = new Map<string, NotificationKind>();
     for (const [kind, userIds] of candidates) {
       for (const userId of userIds) {
@@ -149,6 +155,18 @@ export async function noticesOf(tx: Tx, event: StoredEvent): Promise<Notices | n
     if (project === null || project.workspaceId !== event.workspaceId) return null;
     const { projectId } = project;
     const to = chosen([["shared", [event.payload.userId]]], await readersOf(tx, project));
+    return { projectId, taskId: null, commentId: null, to };
+  }
+
+  if (event.type === "automation.paused") {
+    const { projectId, workspaceId } = event;
+    if (projectId === null || workspaceId === null) return null;
+    if ((await orNull(resolveProject(tx, projectId))) === null) return null;
+    const managers = await tx
+      .select({ userId: member.userId })
+      .from(member)
+      .where(and(eq(member.organizationId, workspaceId), inArray(member.role, ["owner", "admin"])));
+    const to = managers.map(({ userId }) => ({ userId, kind: "automation_paused" as const }));
     return { projectId, taskId: null, commentId: null, to };
   }
 

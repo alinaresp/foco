@@ -46,7 +46,14 @@ export type Actor =
       clientLabel?: string;
     }
   | { via: "system" }
-  | { via: "automation"; userId: string; workspaceId: string; automationId: string };
+  | {
+      via: "automation";
+      userId: string;
+      workspaceId: string;
+      automationId: string;
+      /** De qué evento viene todo, y cuántas reglas seguidas van con esta. */
+      chain?: { id: string; depth: number };
+    };
 
 /** Recurso resuelto por `core` desde la base, con su workspace, proyecto y tarea padre. */
 export type ResolvedResource =

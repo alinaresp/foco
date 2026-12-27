@@ -14,9 +14,9 @@ export interface TaskFacts {
   columnId: string | null;
   priority: string;
   tagIds: ReadonlySet<string>;
-  /** Solo los campos del proyecto de la tarea que tienen valor. */
-  fields: ReadonlyMap<string, FieldValue>;
-  /** La categoría de cada columna de su tablero. */
+  /** Todos los campos del proyecto de la tarea; `null`, sin valor. */
+  fields: ReadonlyMap<string, FieldValue | null>;
+  /** La categoría de cada columna de su tablero, y la de aquella a la que llegó con el evento. */
   categories: ReadonlyMap<string, string>;
 }
 
@@ -37,7 +37,7 @@ const isAt = (place: AutomationPlace, columnId: string | null, facts: TaskFacts)
     : columnId !== null && facts.categories.get(columnId) === place.category;
 
 /** La columna a la que llegó la tarea con el evento; `null` si no cambió de columna. */
-function arrivedAt(event: StoredEvent): string | null {
+export function arrivedAt(event: StoredEvent): string | null {
   if (event.type === "task.transferred") return event.payload.columnId;
   if (event.type !== "task.moved") return null;
   const { fromColumnId, toColumnId } = event.payload;
@@ -68,13 +68,12 @@ function holds(condition: AutomationCondition, facts: TaskFacts): boolean {
     case "tag":
       return facts.tagIds.has(condition.tagId);
     case "field":
-      // Una casilla sin tocar se ve igual que una sin marcar.
-      return (
-        (facts.fields.get(condition.fieldId) ?? emptyLike(condition.value)) === condition.value
-      );
+      return fieldIs(facts.fields.get(condition.fieldId), condition.value);
   }
 }
-const emptyLike = (value: FieldValue): false | null => (typeof value === "boolean" ? false : null);
+/** Una casilla sin tocar se ve igual que una sin marcar; la de un campo borrado, no es nada. */
+const fieldIs = (now: FieldValue | null | undefined, wanted: FieldValue): boolean =>
+  now === null ? wanted === false : now === wanted;
 
 export const applies = (rule: AutomationRule, event: StoredEvent, facts: TaskFacts): boolean =>
   triggers(event) &&

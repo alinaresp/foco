@@ -1,7 +1,7 @@
 // events.process: el manejador del job `event.process` (TRD §7, punto 4), que el consumidor del
 // outbox encola una vez por evento. Relee el evento confirmado, valida su payload y crea los avisos que
 // le tocan (PRD §11), cada uno con su evento, que lleva el contador en vivo a su cuenta. Las
-// automatizaciones llegan en F4-T06, también aquí. Un evento que ya no existe (o no valida) se devuelve
+// automatizaciones las ejecuta después el worker, cada una en su transacción (`automations.run`). Un evento que ya no existe (o no valida) se devuelve
 // como `skipped` para que el job termine sin reintentos inútiles.
 import { eq } from "drizzle-orm";
 import { lockWorkspaceForWrite } from "../../auth/resolve";

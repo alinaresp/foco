@@ -36,6 +36,10 @@ export const events = pgTable(
     actorClient: text("actor_client").notNull(),
     tokenId: uuid("token_id"),
     clientLabel: text("client_label"),
+    /** Lo que hace una regla dice de qué evento viene la cadena y cuántas van (TRD D119); nulos, lo hizo
+     * una persona o el sistema. */
+    chainId: uuid("chain_id"),
+    chainDepth: integer("chain_depth"),
     payload: jsonb("payload").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
       .defaultNow()
@@ -63,6 +67,10 @@ export const events = pgTable(
     index("events_notification_user_created_idx")
       .on(sql`(${table.payload}->>'userId')`, table.createdAt)
       .where(sql`${table.type} LIKE 'notification.%'`),
+    check(
+      "events_chain_complete",
+      sql`num_nonnulls(${table.chainId}, ${table.chainDepth}) <> 1 AND ${table.chainDepth} > 0`,
+    ),
     check("events_actor_client_valid", sql`${table.actorClient} IN (${inList(ACTOR_CLIENTS)})`),
     check(
       "events_actor_present",

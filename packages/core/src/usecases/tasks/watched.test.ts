@@ -61,8 +61,8 @@ test("lo último que hizo otra persona, lo más reciente primero", async () => {
   // Ni el foco de nadie.
   await startFocus(db, { actor: session(world.people.owner), kind: "focus", taskId: fresh });
   expect((await read("member")).tasks).toMatchObject([
-    { title: "Primera", last: { kind: "task.moved", actorName: "admin", automatic: false } },
-    { title: "Segunda", last: { kind: "comment.created", actorName: "owner", automatic: false } },
+    { title: "Primera", last: { kind: "task.moved", actorName: "admin", client: "web" } },
+    { title: "Segunda", last: { kind: "comment.created", actorName: "owner", client: "web" } },
   ]);
   await expect(read("outsider")).rejects.toBeInstanceOf(NotFound);
   await forget();

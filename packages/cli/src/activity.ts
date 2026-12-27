@@ -52,6 +52,15 @@ const CLIENT: Record<Entry["client"], string> = {
   automation: "automático",
 };
 
+/** Quién, si no lo firma una cuenta. */
+const UNSIGNED: Record<Entry["client"], string> = {
+  web: "Alguien",
+  cli: "Alguien",
+  mcp: "Alguien",
+  system: "Foco",
+  automation: "Automatización",
+};
+
 /** Lo último que pasó en ella, de lo más antiguo a lo más reciente. */
 export async function activityRows(opened: Session, ref: string) {
   const { entries, before, timeZone } = await forTask(opened, ref).read(
@@ -88,8 +97,7 @@ export function activityLines({ entries }: Listed, timeZone: string): string {
         .toPlainDateTime()
         .toString({ smallestUnit: "minute" })
         .replace("T", " ");
-      const automatic = one.client === "system" || one.client === "automation";
-      const who = one.actorName === null ? (automatic ? "Foco" : "Alguien") : plain(one.actorName);
+      const who = one.actorName === null ? UNSIGNED[one.client] : plain(one.actorName);
       const label = plain(one.clientLabel ?? "");
       const via = one.client === "mcp" && label !== "" ? `, vía ${label},` : "";
       const details = [...one.fields.map((field) => FIELD[field]), ...one.details.map(plain)];

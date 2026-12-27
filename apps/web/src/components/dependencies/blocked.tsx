@@ -41,12 +41,17 @@ export type BlockedCheck = { ifBlocked?: "reject" };
 /** La razón con la que lo rechaza. */
 export const TASK_BLOCKED = "task_blocked";
 
+interface Question extends Blocked {
+  id: number;
+  answer: (yes: boolean) => void;
+}
+
 /** Pregunta antes de pasar una tarea bloqueada a una columna de hechas. Si hace falta lo dice el
  * servidor al recibir el cambio: lo que se ve aquí puede estar atrasado. */
 export function useBlockedConfirm(): {
-  /** Tras rechazarse: `true` si se manda otra vez, sin `ifBlocked`. Nada espera en ninguna cola mientras
+  /** Tras rechazarse, con qué se manda otra vez; `null` si se deja. Nada espera en ninguna cola mientras
    * se contesta. `returnTo`: el control que recupera el foco. */
-  confirm: (task: { id: string; key: string }, returnTo?: string) => Promise<boolean>;
+  confirm: (task: { id: string; key: string }, returnTo?: string) => Promise<BlockedCheck | null>;
   /** Envía el cambio, preguntando si hace falta. La razón, como en `Save`; `DECLINED` si se deja. */
   sendAsking: (
     task: { id: string; key: string },
@@ -57,17 +62,22 @@ export function useBlockedConfirm(): {
 } {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const [asking, setAsking] = useState<(Blocked & { answer: (yes: boolean) => void }) | null>(null);
-  // Sin pantalla no hay quien conteste: se deja donde está.
+  /** Se contestan de una en una, en el orden en que llegaron. */
+  const [questions, setQuestions] = useState<readonly Question[]>([]);
+  const waiting = useRef(new Set<Question>());
+  const count = useRef(0);
+  // Sin pantalla no hay quien conteste: se dejan donde están.
   const alive = useRef(false);
   useEffect(() => {
+    const open = waiting.current;
     alive.current = true;
     return () => {
       alive.current = false;
+      for (const question of open) question.answer(false);
     };
   }, []);
   const confirm = useCallback(
-    async (task: { id: string; key: string }, returnTo?: string) => {
+    async (task: { id: string; key: string }, returnTo?: string): Promise<BlockedCheck | null> => {
       let blockedBy: string[] = [];
       try {
         const { dependencies } = await queryClient.fetchQuery({
@@ -78,18 +88,26 @@ export function useBlockedConfirm(): {
           .filter((other) => other.relation === "blocked_by" && !other.done)
           .map((other) => other.key);
       } catch (error) {
-        // Ya no existe para quien mira: no hay nada que preguntar, y el envío lo dirá.
-        if (apiError(error).code === "NOT_FOUND") return true;
+        // Ya no existe para quien mira: no hay nada que preguntar. Se manda igual, y el servidor lo dirá.
+        if (apiError(error).code === "NOT_FOUND") return { ifBlocked: "reject" };
       }
-      if (!alive.current) return false;
-      return new Promise<boolean>((resolve) => {
-        const answer = (yes: boolean) => {
-          setAsking(null);
-          if (returnTo !== undefined) focusAfterClose(returnTo);
-          resolve(yes);
+      if (!alive.current) return null;
+      const yes = await new Promise<boolean>((resolve) => {
+        const question: Question = {
+          id: (count.current += 1),
+          key: task.key,
+          blockedBy,
+          answer: (answered) => {
+            waiting.current.delete(question);
+            setQuestions((all) => all.filter((one) => one !== question));
+            if (alive.current && returnTo !== undefined) focusAfterClose(returnTo);
+            resolve(answered);
+          },
         };
-        setAsking({ key: task.key, blockedBy, answer });
+        waiting.current.add(question);
+        setQuestions((all) => [...all, question]);
       });
+      return yes ? {} : null;
     },
     [queryClient, trpc],
   );
@@ -99,15 +117,23 @@ export function useBlockedConfirm(): {
       send: (check: BlockedCheck) => Promise<string | null>,
       returnTo?: string,
     ) => {
-      const reason = await send({ ifBlocked: "reject" });
-      if (reason !== TASK_BLOCKED) return reason;
-      return (await confirm(task, returnTo)) ? send({}) : DECLINED;
+      let check: BlockedCheck | null = { ifBlocked: "reject" };
+      while (check !== null) {
+        const reason = await send(check);
+        if (reason !== TASK_BLOCKED) return reason;
+        check = await confirm(task, returnTo);
+      }
+      return DECLINED;
     },
     [confirm],
   );
+  const question = questions[0];
   const dialog = useMemo(
-    () => (asking === null ? null : <BlockedDialog task={asking} onAnswer={asking.answer} />),
-    [asking],
+    () =>
+      question === undefined ? null : (
+        <BlockedDialog key={question.id} task={question} onAnswer={question.answer} />
+      ),
+    [question],
   );
   return { confirm, sendAsking, dialog };
 }

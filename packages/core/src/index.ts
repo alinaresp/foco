@@ -100,6 +100,8 @@ export {
 export type { EventProcessData, FocusCompleteData, Jobs, JobsOptions } from "./jobs/queue";
 export { checkHealth, HEALTH_TIMEOUT_MS, pingDb } from "./health";
 export type { HealthReport, HealthScope } from "./health";
+export { dueAutomations } from "./usecases/automations/due";
+export { runAutomation } from "./usecases/automations/run";
 export { processEvent } from "./usecases/events/process";
 export {
   confirmNotificationEmail,

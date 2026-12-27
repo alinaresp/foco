@@ -1,7 +1,9 @@
 // Lo que dice un aviso, leído ahora y con los permisos de ahora (TRD D107): los de un recurso que ya no
 // se puede leer, que está en la papelera o cuyo comentario se borró no salen, ni cuentan. La regla de
 // acceso es la de lectura de `can()` en una consulta, como en las listas de tareas (TRD D49).
-import { and, desc, eq, isNull, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, or, type SQL, sql } from "drizzle-orm";
+import { signedBy } from "../activity/signed-by";
+import type { ActorClient } from "../events/catalog";
 import type { Tx } from "../db/client";
 import { member, organization, user } from "../db/schema/auth";
 import { comments } from "../db/schema/comments";
@@ -15,8 +17,10 @@ import type { NotificationKind } from "./values";
 export interface NotificationView {
   notificationId: string;
   kind: NotificationKind;
-  /** Quién lo hizo; `null` si la cuenta ya no existe o lo hizo el sistema. */
+  /** Quién lo hizo; `null` si la cuenta ya no existe o si lo hizo el sistema o una regla: lo dice
+   * `client`. */
   actorName: string | null;
+  client: ActorClient;
   resource:
     | { type: "task"; key: string; title: string }
     | { type: "project"; name: string; slug: string; workspaceSlug: string };
@@ -44,6 +48,7 @@ export async function notificationViews(
       notificationId: notifications.id,
       kind: notifications.kind,
       actorName: user.name,
+      client: sql<ActorClient>`${events.actorClient}`,
       key: sql<string>`${organization.key} || '-' || ${tasks.number}`,
       title: tasks.title,
       projectName: projects.name,
@@ -63,7 +68,7 @@ export async function notificationViews(
         eq(member.userId, notifications.userId),
       ),
     )
-    .leftJoin(user, eq(user.id, events.actorId))
+    .leftJoin(user, signedBy)
     .leftJoin(tasks, eq(tasks.id, notifications.taskId))
     .leftJoin(boards, eq(boards.id, tasks.boardId))
     .leftJoin(projects, eq(projects.id, notifications.projectId))
@@ -83,6 +88,8 @@ export async function notificationViews(
         isNull(tasks.deletedAt),
         isNull(comments.deletedAt),
         or(ne(member.role, "guest"), guestGrantReaches(userId), projectGrant),
+        // Las reglas solo las ve quien las gestiona, también si dejó de hacerlo después.
+        or(ne(notifications.kind, "automation_paused"), inArray(member.role, ["owner", "admin"])),
         options.where,
       ),
     )
@@ -92,6 +99,7 @@ export async function notificationViews(
     notificationId: row.notificationId,
     kind: row.kind,
     actorName: row.actorName,
+    client: row.client,
     resource:
       row.title === null
         ? {

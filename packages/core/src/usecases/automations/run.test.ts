@@ -8,17 +8,18 @@ import { createWorld, type World, type WorldPerson } from "../../../test/fixture
 import { session } from "../../../test/invitations";
 import { type Action, can } from "../../auth/can";
 import { member, user } from "../../db/schema/auth";
-import { automations } from "../../db/schema/automations";
+import { automationRuns, automations } from "../../db/schema/automations";
 import { comments, mentions } from "../../db/schema/comments";
 import { events } from "../../db/schema/events";
 import { projects, tags, taskAssignees, tasks, taskTags } from "../../db/schema/work";
-import type { AutomationAction } from "../../schemas/automation";
+import { type AutomationAction, CHAIN_RUNS_MAX } from "../../schemas/automation";
 import { listComments } from "../comments/list";
 import { addDependency } from "../dependencies/add";
 import { moveTask } from "../tasks/move";
 import { transferTask } from "../tasks/transfer";
 import { trashTask } from "../tasks/trash";
 import { updateTask } from "../tasks/update";
+import { dueAutomations } from "./due";
 import { runAutomation } from "./run";
 
 let db: TestDb;
@@ -300,6 +301,112 @@ describe("can.automation-uses-creator-permissions", () => {
     await db.delete(user).where(eq(user.id, admin));
     expect(await runAutomation(db, { automationId, eventId })).toEqual({ outcome: "paused" });
   });
+});
+
+test("un job repetido no la ejecuta dos veces", async () => {
+  const automationId = await add([comment("Hola")]);
+  const eventId = await move();
+  expect(await runAutomation(db, { automationId, eventId })).toEqual({ outcome: "done" });
+  expect(await runAutomation(db, { automationId, eventId })).toEqual({ outcome: "skipped" });
+  expect(await db.select().from(comments)).toHaveLength(1);
+});
+
+test("llegar a una categoría cuenta aunque después cambie de tablero", async () => {
+  const actor = session(world.people.owner);
+  const { tablero, campana } = world.work.boards;
+  const automationId = await addAutomation(db, {
+    projectId: world.resources.project,
+    createdBy: world.people.owner,
+    rule: {
+      trigger: { type: "column_changed", to: { category: "active" } },
+      conditions: [],
+      actions: [comment("Hola")],
+    },
+  });
+  const eventId = await move();
+  await transferTask(db, {
+    actor,
+    taskId: world.work.tasks.portada.id,
+    boardId: campana.boardId,
+    columnId: campana.columns.done,
+  });
+  expect(tablero.boardId).not.toBe(campana.boardId);
+  expect(await runAutomation(db, { automationId, eventId })).toEqual({ outcome: "done" });
+});
+
+describe("automations.loop-bomb", () => {
+  /** Como el worker, hasta que no quede ninguno: cada evento, con todas sus reglas. */
+  async function settle(from: number): Promise<void> {
+    let seq = from;
+    for (;;) {
+      const [next] = await db
+        .select({ id: events.id, seq: events.seq })
+        .from(events)
+        .where(gt(events.seq, seq))
+        .orderBy(asc(events.seq))
+        .limit(1);
+      if (next === undefined) return;
+      for (const automationId of await dueAutomations(db, { eventId: next.id })) {
+        await runAutomation(db, { automationId, eventId: next.id });
+      }
+      seq = next.seq;
+    }
+  }
+  const whenIn = (from: string, to: string) =>
+    addAutomation(db, {
+      projectId: world.resources.project,
+      createdBy: world.people.owner,
+      rule: {
+        trigger: { type: "column_changed", to: { columnId: from } },
+        conditions: [],
+        actions: [{ type: "move", to: { columnId: to } }],
+      },
+    });
+  const outcomes = async () =>
+    (await db.select().from(automationRuns).orderBy(asc(automationRuns.id))).map(
+      ({ outcome, reason }) => [outcome, reason],
+    );
+
+  test("dos reglas que se disparan mutuamente: cinco y corte, registrado", async () => {
+    const { active, done } = world.work.boards.tablero.columns;
+    await whenIn(active, done);
+    await whenIn(done, active);
+    const { lastSeq } = await eventState(db);
+    await move();
+    await settle(lastSeq);
+    expect(await outcomes()).toEqual([...Array(5).fill(["done", null]), ["cut", "chain_too_long"]]);
+    const chained = (await since(lastSeq)).filter(({ type }) => type === "task.moved");
+    expect(chained.map(({ chainDepth }) => chainDepth)).toEqual([null, 1, 2, 3, 4, 5]);
+    expect(new Set(chained.slice(1).map(({ chainId }) => chainId))).toEqual(
+      new Set([chained[0]!.id]),
+    );
+    // Otro cambio de una persona empieza de cero, y las reglas siguen activas.
+    await moveTask(db, {
+      actor: session(world.people.owner),
+      taskId: world.work.tasks.portada.id,
+      columnId: world.work.boards.tablero.columns.not_started,
+    });
+    const { lastSeq: again } = await eventState(db);
+    await move();
+    await settle(again);
+    expect(await outcomes()).toHaveLength(12);
+  });
+
+  test("muchas reglas que se disparan todas entre sí: un tope para la cadena entera", async () => {
+    const { active, done, not_started, closed } = world.work.boards.tablero.columns;
+    // Cada movimiento dispararía ocho más: 8⁵ ejecuciones con solo la profundidad.
+    for (const to of [active, done, not_started, closed, active, done, not_started, closed]) {
+      await add([{ type: "move", to: { columnId: to } }]);
+    }
+    const { lastSeq } = await eventState(db);
+    await move();
+    await settle(lastSeq);
+    const all = await outcomes();
+    const ran = all.filter(([outcome]) => outcome !== "cut");
+    expect(ran.length).toBeLessThanOrEqual(CHAIN_RUNS_MAX);
+    expect(ran.length).toBeGreaterThan(20);
+    expect(all.length).toBeGreaterThan(ran.length);
+  }, 60_000);
 });
 
 test("automations.property-never-exceeds-permissions: reglas al azar", async () => {

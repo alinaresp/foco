@@ -1149,6 +1149,8 @@
     "markFailed": "No se han podido marcar como leídas. Inténtalo otra vez.",
     "isUnread": "Sin leer:",
     "someone": "Alguien",
+    "automation": "Automatización",
+    "foco": "Foco",
     "settings": "Elegir cuáles llegan por email",
     "movedTo": "movió una tarea que observas a",
     "did": {
@@ -1157,7 +1159,9 @@
       "reply": "respondió en un hilo en el que escribiste",
       "comment": "comentó en una tarea que observas",
       "task_moved": "cambió de columna una tarea que observas",
-      "shared": "te dio acceso"
+      "shared": "te dio acceso",
+      "automation": "te avisa de una tarea",
+      "automation_paused": "pausó una automatización: quien la creó ya no tiene permiso"
     }
   },
   "notificationSettings": {
@@ -1170,7 +1174,9 @@
       "reply": "Responden en un hilo en el que escribiste",
       "comment": "Comentan en una tarea que observas",
       "task_moved": "Cambia de columna una tarea que observas",
-      "shared": "Te comparten un proyecto o una tarea"
+      "shared": "Te comparten un proyecto o una tarea",
+      "automation": "Una automatización te avisa de una tarea",
+      "automation_paused": "Una automatización se pausa, si las gestionas"
     },
     "save": "Guardar",
     "saving": "Guardando…",
@@ -1216,6 +1222,7 @@
     "hide": "Ocultar la actividad",
     "someone": "Alguien",
     "foco": "Foco",
+    "automation": "Automatización",
     "via": ", vía",
     "purged": "Eliminada para siempre",
     "client": {

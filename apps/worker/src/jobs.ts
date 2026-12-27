@@ -1,16 +1,18 @@
-// Los jobs del worker (TRD §7 y §11): `event.process`, uno por evento; `notification.email`, uno por
+// Los jobs del worker (TRD §7 y §11): `event.process`, uno por evento, que avisa y ejecuta reglas; `notification.email`, uno por
 // aviso; y `pomodoro.complete`, que cierra una sesión de foco al llegar a cero.
 import {
   completeFocus,
   confirmNotificationEmail,
   type createLogger,
   type Db,
+  dueAutomations,
   type Jobs,
   type NotificationEmail,
   notificationEmail,
   processEvent,
   releaseNotificationEmail,
   reserveNotificationEmail,
+  runAutomation,
 } from "@foco/core";
 import type { Mailer } from "@foco/email";
 
@@ -36,7 +38,19 @@ export async function handleJobs(jobs: Jobs, deps: JobsDeps): Promise<void> {
   await jobs.onEventProcess(async ({ eventId }) => {
     if ((await processEvent(db, { eventId })) === "skipped") {
       log.warn({ eventId }, "event.process de un evento que ya no existe o no valida");
+      return;
     }
+    // Las reglas a las que dispara, cada una en su transacción. Que una falle no deja a las demás sin
+    // ejecutar: el job se repite, y las que ya se ejecutaron no lo hacen otra vez.
+    let failed: { error: unknown } | null = null;
+    for (const automationId of await dueAutomations(db, { eventId })) {
+      try {
+        await runAutomation(db, { automationId, eventId });
+      } catch (error) {
+        failed ??= { error };
+      }
+    }
+    if (failed !== null) throw failed.error;
   });
   // Si toca mandarlo, y qué dice, se decide ahora: entre el aviso y el envío pudo perderse el acceso.
   await jobs.onNotificationEmail(async ({ notificationId }) => {
@@ -47,10 +61,10 @@ export async function handleJobs(jobs: Jobs, deps: JobsDeps): Promise<void> {
       const email: NotificationEmail = next;
       next = null;
       let due = false;
-      const { to, kind, actorName, resource, columnName } = email;
+      const { to, kind, actorName, client, resource, columnName } = email;
       const url = linkTo(appUrl, email);
       await mailer.notification(
-        { to, notificationId, about: kind, actorName, resource, columnName, url },
+        { to, notificationId, about: kind, actorName, client, resource, columnName, url },
         // Con sitio en el cupo de quien lo provoca (notifications.email-flood); si no, se queda en la app.
         // Otra vez, con lo que haya entonces: mientras se preparaba pudo perder el acceso, leerlo o
         // cambiar lo que dice; si dice otra cosa, se prepara de nuevo.

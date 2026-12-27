@@ -49,7 +49,15 @@ function Row({
           )}
           <span className="min-w-0 wrap-anywhere">
             {one.actorName === null ? (
-              <span>{t("someone")}</span>
+              <span>
+                {t(
+                  one.client === "automation"
+                    ? "automation"
+                    : one.client === "system"
+                      ? "foco"
+                      : "someone",
+                )}
+              </span>
             ) : (
               <bdi data-user-content>{one.actorName}</bdi>
             )}{" "}

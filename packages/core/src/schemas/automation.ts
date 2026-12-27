@@ -12,6 +12,10 @@ export const AUTOMATIONS_PER_PROJECT = 50;
 export const CONDITIONS_PER_RULE = 10;
 export const ACTIONS_PER_RULE = 10;
 export const PEOPLE_PER_ACTION = 20;
+/** Reglas seguidas que puede encadenar un cambio, disparándose unas a otras. */
+export const CHAIN_DEPTH_MAX = 5;
+/** Y ejecuciones en total: con muchas reglas que se disparan entre sí, la profundidad sola no basta. */
+export const CHAIN_RUNS_MAX = 100;
 /** Con sus variables sustituidas y escapadas, un comentario de una regla cabe siempre en
  * `COMMENT_MAX`: la más larga es un título de 200 caracteres, el doble si hay que escaparlos todos. */
 export const TEMPLATE_MAX = 1000;

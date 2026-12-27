@@ -94,6 +94,34 @@ test("propiedad: cualquier título válido se lee igual y no añade ningún form
   );
 });
 
+test("solo se sustituye donde hay texto: un título no decide adónde lleva nada", () => {
+  const untouched = [
+    "[Abrir]({{tarea}})",
+    "[Abrir](https://a.test/{{tarea}})",
+    '[Abrir](<{{tarea}}> "{{clave}}")',
+    "![{{tarea}}]({{tarea}})",
+    "https://a.test/{{tarea}}",
+    "www.a.test/{{tarea}}",
+    "`{{tarea}}`",
+    "```\n{{tarea}}\n```",
+    '<a href="{{tarea}}">',
+    "[Abrir][ref]\n\n[ref]: https://a.test/{{tarea}}",
+  ];
+  for (const template of untouched) {
+    expect(withTitle("//malo.test", template)).toBe(template);
+  }
+  // Junto a una dirección, en el texto de un enlace, en una lista o en una tabla, sí.
+  const title = "Portada";
+  expect(withTitle(title, "ana@a.test {{tarea}} https://a.test {{tarea}}")).toBe(
+    "ana@a.test Portada https://a.test Portada",
+  );
+  expect(withTitle(title, "[{{tarea}}](https://a.test)")).toBe("[Portada](https://a.test)");
+  expect(withTitle(title, "- **{{tarea}}**\n- @ana, {{tarea}}")).toBe(
+    "- **Portada**\n- @ana, Portada",
+  );
+  expect(withTitle("a | b", "| x |\n| - |\n| {{tarea}} |")).toBe("| x |\n| - |\n| a \\| b |");
+});
+
 test("lo más largo que se puede escribir cabe en un comentario; con más variables, no se guarda", () => {
   const variables = "{{tarea}}".repeat(TEMPLATE_VARIABLES_MAX);
   const template = variables + "x".repeat(TEMPLATE_MAX - variables.length);

@@ -12,7 +12,8 @@ const facts: TaskFacts = {
   columnId: "revision",
   priority: "high",
   tagIds: new Set(["urgente"]),
-  fields: new Map<string, string | number | boolean>([
+  fields: new Map<string, string | number | boolean | null>([
+    ["aprobada", null],
     ["cliente", "Ana"],
     ["horas", 3],
   ]),
@@ -75,6 +76,8 @@ test("se cumplen todas las condiciones, con la tarea como está ahora", () => {
     { type: "field", fieldId: "cliente", value: "Eva" },
     { type: "field", fieldId: "horas", value: "3" },
     { type: "field", fieldId: "aprobada", value: true },
+    // Un campo borrado no está sin marcar: no está.
+    { type: "field", fieldId: "borrada", value: false },
   ];
   expect(holds(...yes)).toBe(true);
   for (const condition of no) expect(holds(...yes, condition)).toBe(false);

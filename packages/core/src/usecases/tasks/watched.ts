@@ -5,6 +5,8 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { ActivityKind } from "../../activity/values";
+import type { ActorClient } from "../../events/catalog";
+import { signedBy } from "../../activity/signed-by";
 import { kindOf } from "../../activity/views";
 import { type Actor, authorize } from "../../auth/can";
 import { resolveWorkspace } from "../../auth/resolve";
@@ -26,8 +28,9 @@ export interface WatchedTask {
   taskId: string;
   key: string;
   title: string;
-  /** Lo último que hizo otra persona en ella; `actorName`, `null` si ya no tiene cuenta. */
-  last: { kind: ActivityKind; actorName: string | null; automatic: boolean; at: string };
+  /** Lo último que hizo otra persona o una regla en ella; `actorName`, `null` si no lo firma nadie o si
+   * ya no tiene cuenta. */
+  last: { kind: ActivityKind; actorName: string | null; client: ActorClient; at: string };
 }
 
 const parent = alias(tasks, "parent");
@@ -48,10 +51,11 @@ export const watchedTasks = readUseCase(
     // publicar), quién la observa y cambiarla de sitio en su columna.
     const latest = sql`(SELECT one.seq FROM ${events} one
       WHERE one.task_id = ${tasks.id}
-        AND one.actor_id IS DISTINCT FROM ${userId}
+        AND (one.actor_id IS DISTINCT FROM ${userId} OR one.actor_client = 'automation')
         AND one.created_at > now() - make_interval(days => ${RECENT_DAYS})
         AND one.type NOT LIKE 'pomodoro.%' AND one.type NOT LIKE 'notification.%'
         AND one.type NOT LIKE 'attachment.%' AND one.type <> 'task.watching_changed'
+        AND one.type NOT LIKE 'automation.%'
         AND NOT (one.type = 'task.moved'
           AND one.payload->>'fromColumnId' IS NOT DISTINCT FROM one.payload->>'toColumnId')
       ORDER BY one.seq DESC LIMIT 1)`;
@@ -70,7 +74,7 @@ export const watchedTasks = readUseCase(
       .innerJoin(projects, eq(projects.id, boards.projectId))
       .leftJoin(parent, eq(parent.id, tasks.parentId))
       .innerJoin(events, sql`${events.seq} = ${latest}`)
-      .leftJoin(user, eq(user.id, events.actorId))
+      .leftJoin(user, signedBy)
       .where(
         and(
           eq(taskWatchers.userId, userId),
@@ -100,7 +104,7 @@ export const watchedTasks = readUseCase(
             last: {
               kind: kindOf(event),
               actorName,
-              automatic: event.actorClient === "system" || event.actorClient === "automation",
+              client: event.actorClient as ActorClient,
               at: event.createdAt,
             },
           },

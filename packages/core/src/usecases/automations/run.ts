@@ -2,19 +2,24 @@
 // acciones se hacen todas o ninguna, con los permisos de este momento de quien la creó. Si falla una,
 // queda dicho por qué; si es porque esa persona ya no puede, la regla se pausa
 // (can.automation-uses-creator-permissions).
-import { and, eq } from "drizzle-orm";
+import { and, count, eq, ne, or } from "drizzle-orm";
 import { type Actor, can } from "../../auth/can";
-import { applies, type TaskFacts, triggers } from "../../automations/evaluate";
+import { applies, arrivedAt, type TaskFacts, triggers } from "../../automations/evaluate";
 import { performAll } from "../../automations/perform";
 import { automationActor, automationFields } from "../../automations/rules";
 import type { Tx } from "../../db/client";
-import { automations } from "../../db/schema/automations";
+import { automationRuns, automations } from "../../db/schema/automations";
 import { events } from "../../db/schema/events";
 import { columns, tasks, taskTags } from "../../db/schema/work";
 import { Conflict, Forbidden, Invalid, NotFound } from "../../errors";
 import { emit as emitEvent } from "../../events/emit";
-import { parseStored, storedColumns } from "../../events/outbox";
-import { type AutomationRule, automationRule } from "../../schemas/automation";
+import { parseStored, storedColumns, type StoredEvent } from "../../events/outbox";
+import {
+  type AutomationRule,
+  automationRule,
+  CHAIN_DEPTH_MAX,
+  CHAIN_RUNS_MAX,
+} from "../../schemas/automation";
 import { uuidOrNull } from "../../schemas/id";
 import { fieldsOf, fieldValuesOf } from "../../work/fields";
 import { resolveProject } from "../../work/resolve";
@@ -26,9 +31,11 @@ export type RunOutcome =
   | { outcome: "skipped" }
   | { outcome: "done" }
   | { outcome: "failed"; reason: string }
-  | { outcome: "paused" };
+  | { outcome: "paused" }
+  /** Habría tocado, pero la cadena de reglas es demasiado larga. */
+  | { outcome: "cut" };
 
-async function factsOf(tx: Tx, task: ResolvedTask): Promise<TaskFacts> {
+async function factsOf(tx: Tx, task: ResolvedTask, event: StoredEvent): Promise<TaskFacts> {
   const [row] = await tx
     .select({ priority: tasks.priority })
     .from(tasks)
@@ -37,10 +44,17 @@ async function factsOf(tx: Tx, task: ResolvedTask): Promise<TaskFacts> {
     .select({ tagId: taskTags.tagId })
     .from(taskTags)
     .where(eq(taskTags.taskId, task.taskId));
-  const siblings = await tx
+  const arrived = arrivedAt(event);
+  const known = await tx
     .select({ id: columns.id, category: columns.category })
     .from(columns)
-    .where(eq(columns.boardId, task.boardId));
+    .where(
+      or(
+        eq(columns.boardId, task.boardId),
+        // Pudo cambiar de tablero después.
+        arrived === null ? undefined : eq(columns.id, arrived),
+      ),
+    );
   const fieldIds = (await fieldsOf(tx, task.projectId)).map(({ fieldId }) => fieldId);
   const values = await fieldValuesOf(tx, task.projectId, [task.taskId], fieldIds);
   return {
@@ -48,8 +62,8 @@ async function factsOf(tx: Tx, task: ResolvedTask): Promise<TaskFacts> {
     columnId: task.columnId,
     priority: row!.priority,
     tagIds: new Set(tagged.map(({ tagId }) => tagId)),
-    fields: new Map(Object.entries(values[task.taskId] ?? {})),
-    categories: new Map(siblings.map(({ id, category }) => [id, category])),
+    fields: new Map(fieldIds.map((id) => [id, values[task.taskId]?.[id] ?? null])),
+    categories: new Map(known.map(({ id, category }) => [id, category])),
   };
 }
 
@@ -84,8 +98,12 @@ const skipped = () => new NothingChanged<RunOutcome>({ outcome: "skipped" });
 export const runAutomation = writeUseCase(
   "automations.run",
   async ({ tx, emit }, input: { automationId: string; eventId: string }): Promise<RunOutcome> => {
-    const [row] = await tx.select(storedColumns).from(events).where(eq(events.id, input.eventId));
-    const event = row === undefined ? "ya no existe" : parseStored(row);
+    const [found] = await tx
+      .select({ ...storedColumns, chainId: events.chainId, chainDepth: events.chainDepth })
+      .from(events)
+      .where(eq(events.id, input.eventId));
+    const { chainId, chainDepth, ...row } = found ?? { chainId: null, chainDepth: null };
+    const event = "id" in row ? parseStored(row) : "ya no existe";
     if (typeof event === "string" || !triggers(event)) throw skipped();
     const { projectId, taskId } = event;
     const id = uuidOrNull(input.automationId);
@@ -110,6 +128,13 @@ export const runAutomation = writeUseCase(
     if (automation === undefined || !automation.enabled || projectId !== task.projectId) {
       throw skipped();
     }
+    // El job se repitió. Con la tarea bloqueada: otra ejecución de la misma no puede estar a medias.
+    const [before] = await tx
+      .select({ id: automationRuns.id })
+      .from(automationRuns)
+      .where(and(eq(automationRuns.automationId, id), eq(automationRuns.eventId, event.id)));
+    if (before !== undefined) throw skipped();
+    const chain = { id: chainId ?? event.id, depth: (chainDepth ?? 0) + 1 };
     const { name, createdBy } = automation;
     const about = {
       workspaceId: task.workspaceId,
@@ -118,22 +143,45 @@ export const runAutomation = writeUseCase(
       taskId: task.taskId,
       actor: SYSTEM,
     };
-    const ran = (reason: string | null) =>
-      emit({
+    const ran = async <O extends Exclude<RunOutcome, { outcome: "skipped" }>>(
+      result: O,
+      reason: string | null,
+    ): Promise<O> => {
+      await tx.insert(automationRuns).values({
+        automationId: id,
+        eventId: event.id,
+        taskId: task.taskId,
+        chainId: chain.id,
+        outcome: result.outcome,
+        reason,
+      });
+      await emit({
         type: "automation.ran",
         ...about,
         payload: { title: task.title, automationId: id, name, reason },
       });
+      return result;
+    };
 
     const parsed = automationRule.safeParse(automation.rule);
     if (!parsed.success) {
-      await ran("automation_invalid");
-      return { outcome: "failed", reason: "automation_invalid" };
+      const reason = "automation_invalid";
+      return ran({ outcome: "failed", reason }, reason);
     }
     const rule = parsed.data;
-    if (!applies(rule, event, await factsOf(tx, task))) throw skipped();
+    if (!applies(rule, event, await factsOf(tx, task, event))) throw skipped();
 
-    const actor = createdBy === null ? null : automationActor(id, createdBy, task.workspaceId);
+    // Todas las de una cadena son de la misma tarea, bloqueada: se cuentan sin que se cuele otra.
+    const [sofar] = await tx
+      .select({ n: count() })
+      .from(automationRuns)
+      .where(and(eq(automationRuns.chainId, chain.id), ne(automationRuns.outcome, "cut")));
+    if (chain.depth > CHAIN_DEPTH_MAX || sofar!.n >= CHAIN_RUNS_MAX) {
+      return ran({ outcome: "cut" }, "chain_too_long");
+    }
+
+    const actor =
+      createdBy === null ? null : automationActor(id, createdBy, task.workspaceId, chain);
     let reason: string | null = "forbidden";
     if (actor !== null) {
       try {
@@ -150,11 +198,11 @@ export const runAutomation = writeUseCase(
         reason = failure(error);
       }
     }
-    await ran(reason);
-    if (reason === null) return { outcome: "done" };
+    if (reason === null) return ran({ outcome: "done" }, null);
     if (actor !== null && !(await lacksPermission(tx, actor, task, rule))) {
-      return { outcome: "failed", reason };
+      return ran({ outcome: "failed", reason }, reason);
     }
+    await ran({ outcome: "paused" }, reason);
     // Otra ejecución a la vez pudo pausarla ya: se dice una sola vez.
     const paused = await tx
       .update(automations)

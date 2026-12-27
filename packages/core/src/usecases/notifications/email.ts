@@ -10,7 +10,7 @@ import { readUseCase } from "../define";
 
 export interface NotificationEmail extends Pick<
   NotificationView,
-  "notificationId" | "kind" | "actorName" | "resource" | "columnName"
+  "notificationId" | "kind" | "actorName" | "client" | "resource" | "columnName"
 > {
   to: string;
 }
@@ -35,7 +35,7 @@ export const notificationEmail = readUseCase(
       limit: 1,
     });
     if (view === undefined) return null;
-    const { notificationId, kind, actorName, resource, columnName } = view;
-    return { to: row.to, notificationId, kind, actorName, resource, columnName };
+    const { notificationId, kind, actorName, client, resource, columnName } = view;
+    return { to: row.to, notificationId, kind, actorName, client, resource, columnName };
   },
 );

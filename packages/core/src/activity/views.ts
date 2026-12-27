@@ -22,13 +22,14 @@ import { MANAGERS_ONLY } from "../realtime/outcomes";
 import { uuidOrNull } from "../schemas/id";
 import { accountCalendar } from "../work/calendar";
 import { guestGrantReaches } from "../work/tasks";
+import { signedBy } from "./signed-by";
 import { ACTIVITY_PER_PAGE, type ActivityField, type ActivityKind } from "./values";
 
 export interface ActivityEntry {
   eventId: string;
   createdAt: string;
   kind: ActivityKind;
-  /** `null` si la cuenta ya no existe o lo hizo el sistema. */
+  /** `null` si la cuenta ya no existe o si lo hizo el sistema o una regla: lo dice `client`. */
   actorName: string | null;
   client: ActorClient;
   /** El nombre del token con el que se hizo. */
@@ -168,7 +169,7 @@ export async function activityOf(
     })
     .from(events)
     .innerJoin(organization, eq(organization.id, events.workspaceId))
-    .leftJoin(user, eq(user.id, events.actorId))
+    .leftJoin(user, signedBy)
     .leftJoin(tasks, eq(tasks.id, events.taskId))
     .leftJoin(boards, eq(boards.id, tasks.boardId))
     .leftJoin(projects, eq(projects.id, events.projectId))

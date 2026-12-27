@@ -257,6 +257,44 @@ test("dependencias: por clave, con candado y preguntando antes de darla por hech
   await expect(ask).toBeVisible();
   await ask.getByRole("button", { name: "No, dejarla" }).click();
 
+  // Dos a la vez: se pregunta por las dos, una detrás de otra, y cada respuesta va a la suya.
+  const columnOf = async (taskId: string) =>
+    (
+      await query<{ tasks: { id: string; columnId: string }[] }>(page, "tasks.list", {
+        boardId: here.boardId,
+      })
+    ).tasks.find(({ id }) => id === taskId)!.columnId;
+  await mutate(page, "tasks.move", { taskId: paint.taskId, columnId: columnId("En progreso") });
+  await page.goto(`${here.url}?vista=lista`);
+  let answerBoth = () => {};
+  const lookedUp = new Promise<void>((resolve) => (answerBoth = resolve));
+  await page.route("**/api/trpc/tasks.get**", async (route) => {
+    await lookedUp;
+    await route.continue();
+  });
+  for (const { key } of [third, paint]) {
+    const rejected = page.waitForResponse((response) => response.url().includes("tasks.move"));
+    await page.getByRole("button", { name: `Mover ${key}` }).click();
+    const move = page.getByRole("dialog", { name: `Mover ${key}` });
+    await move.getByRole("radio", { name: "Hecho" }).check();
+    await move.getByRole("button", { name: "Mover", exact: true }).click();
+    expect((await rejected).status()).toBe(409);
+  }
+  answerBoth();
+  const either = page.getByRole("dialog", { name: "está bloqueada" });
+  await expect(either).toHaveCount(1);
+  const askedFirst = (await ask.count()) === 1 ? third : paint;
+  await either.getByRole("button", { name: "No, dejarla" }).click();
+  const askedLast = askedFirst === third ? paint : third;
+  await page
+    .getByRole("dialog", { name: `${askedLast.key} está bloqueada` })
+    .getByRole("button", { name: "Moverla" })
+    .click();
+  await expect(either).toHaveCount(0);
+  await expect.poll(() => columnOf(askedLast.taskId)).toBe(columnId("Hecho"));
+  expect(await columnOf(askedFirst.taskId)).not.toBe(columnId("Hecho"));
+  await page.unrouteAll({ behavior: "wait" });
+
   // Quitarla.
   await page.goto(`/t/${third.key}`);
   await section.getByRole("button", { name: `Quitar ${plaster.key}` }).click();

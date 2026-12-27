@@ -55,7 +55,15 @@ export function WatchedTasks({ workspaceId }: { workspaceId: string }) {
                 </span>
                 <span className="text-sm wrap-anywhere">
                   {last.actorName === null ? (
-                    <span>{activity(last.automatic ? "foco" : "someone")}</span>
+                    <span>
+                      {activity(
+                        last.client === "automation"
+                          ? "automation"
+                          : last.client === "system"
+                            ? "foco"
+                            : "someone",
+                      )}
+                    </span>
                   ) : (
                     <bdi data-user-content>{last.actorName}</bdi>
                   )}{" "}
