@@ -21,7 +21,16 @@ import { PurgeDialog, type PurgeResult } from "./purge-dialog";
 
 const REGION_ID = "papelera";
 const idOf = (task: TrashedTask) => task.taskId;
+const sameTask = (a: TrashedTask, b: TrashedTask) => a.taskId === b.taskId;
 const linkId = (taskId: string) => `en-papelera-${taskId}`;
+
+/** Nada tiene el foco, o lo tiene un botón de un diálogo ya cerrado, que el navegador tarda en soltar. */
+function focusIsLost(): boolean {
+  const active = document.activeElement;
+  return (
+    active === null || active === document.body || active.closest("dialog:not([open])") !== null
+  );
+}
 
 export function TrashView({ workspaceId, initial }: { workspaceId: string; initial: TrashList }) {
   const t = useTranslations("trash");
@@ -54,6 +63,12 @@ export function TrashView({ workspaceId, initial }: { workspaceId: string; initi
 
   const purge = useMutation(trpc.tasks.purge.mutationOptions());
   const [purging, setPurging] = useState<TrashedTask | null>(null);
+  /** Su respuesta dirá qué pasó, aunque la fila ya se haya ido. */
+  const [sending, setSending] = useState(false);
+  const gone = purging !== null && !sending && !tasks.some((task) => sameTask(task, purging));
+  useEffect(() => {
+    if (gone) toast({ message: t("purgeGone") });
+  }, [gone, toast, t]);
   const opener = useRef<{ button: HTMLElement; taskId: string } | null>(null);
   const restore = useMutation(trpc.tasks.restore.mutationOptions());
   const [restoring, setRestoring] = useState<ReadonlySet<string>>(new Set());
@@ -83,12 +98,11 @@ export function TrashView({ workspaceId, initial }: { workspaceId: string; initi
   };
   const focusNext = useCallback(() => {
     if (next.current === null || document.getElementById(next.current.gone) !== null) return;
-    const active = document.activeElement;
     // Con la confirmación aún abierta, al cerrarse.
-    if (active?.closest("dialog")) return;
+    if (document.activeElement?.closest("dialog[open]")) return;
     const { ids } = next.current;
     next.current = null;
-    if (active !== null && active !== document.body) return;
+    if (!focusIsLost()) return;
     const target = ids.map((id) => document.getElementById(id)).find((element) => element !== null);
     (target ?? document.getElementById(REGION_ID))?.focus();
   }, []);
@@ -120,16 +134,20 @@ export function TrashView({ workspaceId, initial }: { workspaceId: string; initi
   async function purgeForever(task: TrashedTask): Promise<PurgeResult> {
     // Antes de enviarlo: el aviso de que cambió puede llegar antes que la respuesta.
     leaveFor(task);
+    setSending(true);
     try {
       await purge.mutateAsync({ taskId: task.taskId, trashedAt: task.mark });
     } catch (error) {
       const reason = reasonOf(error);
       if (reason === "failed") {
+        setSending(false);
         next.current = null;
         return "failed";
       }
       void queryClient.invalidateQueries(trpc.trash.pathFilter());
-      return reason === "gone" ? "gone" : "changed";
+      if (reason === "gone") return "gone";
+      setSending(false);
+      return "changed";
     }
     toast({ message: t("purged", { key: task.key }) });
     void queryClient.invalidateQueries(trpc.trash.pathFilter());
@@ -137,6 +155,7 @@ export function TrashView({ workspaceId, initial }: { workspaceId: string; initi
   }
   const closePurge = useCallback(() => {
     setPurging(null);
+    setSending(false);
     // Si la fila sigue, a su botón; cuando se vaya, el efecto de arriba lo lleva a la siguiente.
     // Y si se fue y ha vuelto (la restauraron y la enviaron otra vez), a su enlace.
     const from = opener.current;
@@ -145,7 +164,7 @@ export function TrashView({ workspaceId, initial }: { workspaceId: string; initi
       (button.isConnected ? button : document.getElementById(linkId(taskId)))?.focus();
     }
     focusNext();
-    if (document.activeElement === document.body) document.getElementById(REGION_ID)?.focus();
+    if (focusIsLost()) document.getElementById(REGION_ID)?.focus();
   }, [focusNext]);
 
   async function putBack(task: TrashedTask) {
@@ -271,7 +290,12 @@ export function TrashView({ workspaceId, initial }: { workspaceId: string; initi
         </Button>
       ) : null}
       {purging === null ? null : (
-        <PurgeDialog task={purging} onPurge={() => purgeForever(purging)} onClose={closePurge} />
+        <PurgeDialog
+          task={purging}
+          gone={gone}
+          onPurge={() => purgeForever(purging)}
+          onClose={closePurge}
+        />
       )}
     </section>
   );

@@ -1,5 +1,5 @@
 // F3-T13, bitácora (FLUJO §21): la del workspace, la de un proyecto y la de una tarea, en vivo, con desde
-// qué cliente. activity.guest-sees-only-granted en pantalla. a11y.axe-pages de su página.
+// qué cliente, y «Observadas» en Mis tareas. activity.guest-sees-only-granted en pantalla. a11y.axe-pages de su página.
 import type { Page } from "@playwright/test";
 import { linkFromMailbox, signUp } from "./support/account";
 import { mutate } from "./support/api";
@@ -58,11 +58,22 @@ test("la actividad llega en vivo, y un guest solo ve la de lo suyo", async ({ pa
   expect(await overflow(page)).toBe(0);
   await page.setViewportSize({ width: 1280, height: 720 });
 
+  // En Mis tareas, entre las que observa: la creó, no la tiene asignada y otra persona la ha tocado.
+  await mutate(page, "tasks.setAssignees", { taskId: task.taskId, userIds: [] });
+  await page.goto("/me");
+  const watched = page.getByRole("region", { name: "Observadas con actividad reciente" });
+  await expect(watched.getByRole("listitem")).toHaveCount(1);
+  await expect(watched).toContainText("ruperta cambió la tarea");
+  await mutate(guest, "comments.create", { taskId: task.taskId, bodyMd: "Listo" });
+  await expect(watched).toContainText("ruperta comentó");
+  expect(await violations(page)).toEqual([]);
+  expect(await textOutsideCatalog(page)).toEqual([]);
+
   // La del proyecto, plegada.
   await page.goto(`/w/${slug}/p/${project.slug}`);
   await expect(entries(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Ver la actividad" }).click();
-  await expect(entries(page).first()).toContainText("ruperta cambió la tarea");
+  await expect(entries(page).first()).toContainText("ruperta comentó");
   await expect(entries(page).filter({ hasText: "creó el workspace" })).toHaveCount(0);
   await page.getByRole("button", { name: "Ocultar la actividad" }).click();
   await expect(entries(page)).toHaveCount(0);
@@ -70,7 +81,7 @@ test("la actividad llega en vivo, y un guest solo ve la de lo suyo", async ({ pa
   // Un guest: la de su tarea sí; la del workspace no existe.
   await guest.goto(`/t/${task.key}`);
   await guest.getByRole("button", { name: "Ver la actividad" }).click();
-  await expect(entries(guest).first()).toContainText("ruperta cambió la tarea");
+  await expect(entries(guest).first()).toContainText("ruperta comentó");
   await expect(entries(guest).filter({ hasText: "Descartada" })).toHaveCount(0);
   expect(await textOutsideCatalog(guest)).toEqual([]);
   // Un archivo sin publicar solo sale en la suya, y al momento.
@@ -81,7 +92,7 @@ test("la actividad llega en vivo, y un guest solo ve la de lo suyo", async ({ pa
   await expect(entries(guest).first()).toContainText("ruperta subió un archivo sin publicar");
   await page.goto(`/t/${task.key}`);
   await page.getByRole("button", { name: "Ver la actividad" }).click();
-  await expect(entries(page).first()).toContainText("ruperta cambió la tarea");
+  await expect(entries(page).first()).toContainText("ruperta comentó");
   await expect(guest.getByRole("link", { name: "Actividad" })).toHaveCount(0);
   const missing = await guest.goto(`/w/${slug}/actividad`);
   expect(missing?.status()).toBe(404);

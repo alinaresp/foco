@@ -56,7 +56,7 @@ export type ActivityScope =
   | { kind: "task"; workspaceId: string; taskId: string };
 
 /** El tipo que se cuenta: algunos eventos dicen dos cosas distintas. */
-function kindOf(event: StoredEvent): ActivityKind {
+export function kindOf(event: StoredEvent): ActivityKind {
   switch (event.type) {
     case "task.assignees_changed":
       if (event.payload.removed.length === 0) return "task.assigned";

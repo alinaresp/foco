@@ -1,6 +1,6 @@
 "use client";
 
-// «Foco de hoy», el último grupo de Mis tareas (FLUJO §6): las tareas de este workspace a las que la
+// «Foco de hoy», un grupo de Mis tareas (FLUJO §6): las tareas de este workspace a las que la
 // cuenta dedicó tiempo hoy, asignadas o no. Vacío, no aparece.
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";

@@ -3,7 +3,7 @@
 // Confirmar «Eliminar para siempre» (FLUJO §11): nombra la tarea y dice qué se va con ella.
 import type { TrashedTask } from "@foco/core";
 import { useTranslations } from "next-intl";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { Button } from "../ui/button";
 import { closeModal } from "../ui/exit";
@@ -14,10 +14,13 @@ export type PurgeResult = "purged" | "gone" | "changed" | "failed";
 
 export function PurgeDialog({
   task,
+  gone,
   onPurge,
   onClose,
 }: {
   task: TrashedTask;
+  /** Ha dejado de estar en su papelera: se cierra, porque quizá ya no pueda ver ni su título. */
+  gone: boolean;
   onPurge: () => Promise<PurgeResult>;
   onClose: () => void;
 }) {
@@ -27,6 +30,9 @@ export function PurgeDialog({
   const dialog = useModal(onClose, "[data-cancel]");
   const [state, setState] = useState<"idle" | "sending" | "changed" | "failed">("idle");
   const sending = state === "sending";
+  useEffect(() => {
+    if (gone) closeModal(dialog.current);
+  }, [gone, dialog]);
   return (
     <dialog
       ref={dialog}

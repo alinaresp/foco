@@ -30,7 +30,7 @@ import {
   userChannel,
 } from "../../realtime/protocol";
 import { resolveChannels } from "../../realtime/resolve";
-import { grantsHearingTrash } from "../../realtime/trash-grants";
+import { grantsHearingTrash, purgedParent } from "../../realtime/trash-grants";
 import { readUseCase } from "../define";
 
 /** Los ids de los canales abiertos de ese tipo. */
@@ -94,6 +94,7 @@ export const relatedTaskChannels = readUseCase(
     const children = changesSubtasks(event)
       ? await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.parentId, event.taskId))
       : [];
+    const goneFrom = purgedParent(event);
     const connected = changesTrash(event) ? ofKind(open(), "user") : [];
     const holders =
       connected.length === 0
@@ -107,12 +108,13 @@ export const relatedTaskChannels = readUseCase(
                 grantsHearingTrash({
                   taskId: sql`${event.taskId}::uuid`,
                   workspaceId: sql`${event.workspaceId}::uuid`,
-                  parentId: sql`${event.type === "task.purged" ? event.payload.parentId : null}::text`,
+                  parentId: sql`${goneFrom}::text`,
                 }),
               ),
             );
     return [
       ...[...parent, ...children].flatMap(({ id }) => (id === null ? [] : [taskChannel(id)])),
+      ...(goneFrom === null ? [] : [taskChannel(goneFrom)]),
       ...holders.map(({ id }) => userChannel(id)),
     ];
   },

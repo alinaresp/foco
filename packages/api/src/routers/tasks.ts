@@ -22,6 +22,7 @@ import {
   transferTask,
   trashTask,
   updateTask,
+  watchedTasks,
 } from "@foco/core";
 import { z } from "zod";
 import {
@@ -63,6 +64,11 @@ export const tasksRouter = router({
       setWatching(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
 
+  watched: sessionProcedure
+    .input(z.strictObject({ workspaceId: id }))
+    .query(({ ctx, input: { workspaceId } }) =>
+      watchedTasks(ctx.services.db, { actor: ctx.actor, workspaceId }),
+    ),
   mine: readProcedure
     .input(
       z.strictObject({

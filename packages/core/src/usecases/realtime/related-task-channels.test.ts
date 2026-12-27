@@ -220,5 +220,8 @@ test("ws.guest-hears-trash: lo que cambia la papelera, a los guests que solo tie
     }) as StoredEvent;
   expect(await told(purged(portada.id))).toEqual([guest]);
   expect(await told(purged(null))).toEqual([]);
+  expect(await relatedTaskChannels(db, { event: purged(portada.id), open: () => [] })).toEqual([
+    `task:${portada.id}`,
+  ]);
   expect(await told(eventOf("task.updated", portada.id))).toEqual([]);
 });

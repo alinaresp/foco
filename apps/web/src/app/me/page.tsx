@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { boardLinks } from "../../components/shell/boards";
 import { FocusToday } from "../../components/focus/focus-today";
 import { MyTasksView } from "../../components/my-tasks/my-tasks-view";
+import { WatchedTasks } from "../../components/my-tasks/watched-tasks";
 import { buttonClass } from "../../components/ui/button";
 import { ActivateWorkspace } from "../../components/api/activate-workspace";
 import { AppShell } from "../../components/shell/app-shell";
@@ -67,6 +68,7 @@ export default async function MyTasksPage({
         initial={mine}
       />
       <FocusToday workspaceId={workspaceId} />
+      <WatchedTasks workspaceId={workspaceId} />
     </AppShell>
   );
 }

@@ -520,9 +520,15 @@ test("la vista de papelera lista lo enviado, restaura y sigue con «Ver más»",
     await page.goto(`/w/${slug}/papelera`);
     const purge = page.getByRole("button", { name: `Eliminar para siempre ${first.key}` });
     await expect(page.getByRole("link", { name: "La elimina otra persona" })).toBeVisible();
+    // Con su confirmación abierta: se cierra sola, y el foco no se pierde.
+    await page.getByRole("button", { name: `Eliminar para siempre ${third.key}` }).click();
+    await expect(page.getByRole("dialog")).toContainText("La elimina otra persona");
     // La elimina otra persona: se va de aquí sin recargar.
     await mutate(page, "tasks.purge", { taskId: third.taskId, trashedAt: other.trashedAt });
     await expect(page.getByRole("link", { name: "La elimina otra persona" })).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText("esa tarea ya no aparece en ella")).toBeVisible();
+    await expect(list).toBeFocused();
     await purge.click();
     const dialog = page.getByRole("dialog", { name: `¿Eliminar ${first.key} para siempre?` });
     await expect(dialog).toContainText("Para siempre");
@@ -536,10 +542,17 @@ test("la vista de papelera lista lo enviado, restaura y sigue con «Ver más»",
     // Con la confirmación abierta la restauran y la vuelven a enviar: ya no es la que se confirmó.
     await purge.click();
     const confirm = dialog.getByRole("button", { name: "Eliminar para siempre" });
+    // La relectura espera a que esté otra vez en la papelera: al verla fuera, se cerraría sola.
+    const back = Promise.withResolvers<void>();
+    await page.route("**/api/trpc/trash.list*", async (route) => {
+      await back.promise;
+      await route.continue();
+    });
     await mutate(page, "tasks.restore", { taskId: first.taskId });
     await trash(first.taskId);
     await confirm.click();
     await expect(dialog).toContainText("Ha cambiado mientras lo confirmabas");
+    back.resolve();
     await cancel.click();
     await expect(dialog).toHaveCount(0);
     await purge.click();

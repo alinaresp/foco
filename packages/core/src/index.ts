@@ -242,3 +242,4 @@ export type { Activity, ActivityEntry } from "./activity/views";
 export type { ActivityField, ActivityKind } from "./activity/values";
 export { purgeTask } from "./usecases/tasks/purge";
 export { purgeTrash } from "./usecases/trash/purge";
+export { type WatchedTask, watchedTasks } from "./usecases/tasks/watched";

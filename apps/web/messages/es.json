@@ -156,7 +156,8 @@
     "showMore": "Ver más",
     "loadingMore": "Cargando…",
     "moreFailed": "No se han podido cargar más tareas. Inténtalo otra vez.",
-    "region": "Tareas asignadas"
+    "region": "Tareas asignadas",
+    "watched": "Observadas con actividad reciente"
   },
   "shared": {
     "title": "Compartido conmigo",
@@ -535,6 +536,7 @@
     "purging": "Eliminando…",
     "purged": "{key} eliminada para siempre",
     "purgeFailed": "No se ha podido eliminar. Inténtalo otra vez.",
+    "purgeGone": "La lista ha cambiado y esa tarea ya no aparece en ella.",
     "purgeChanged": "Ha cambiado mientras lo confirmabas y no se ha eliminado. Cierra este aviso y revísala.",
     "cancel": "Cancelar"
   },

@@ -610,6 +610,26 @@ describe("lo que un guest no puede oír por el workspace", () => {
     for (const who of [member, outsider]) {
       expect(await decide(event, `user:${who}`, who)).toEqual({ kind: "skip" });
     }
+    // De otra tarea, o si le quitaron el acceso entre elegir los canales y entregar, nada.
+    const other = { ...event, taskId: world.work.tasks.nomina.id } as StoredEvent;
+    expect(await decide(other, `user:${guestComment}`, guestComment)).toEqual({ kind: "skip" });
+  });
+
+  test("al eliminar una subtarea sola, su padre sabe que cambió, y ninguna otra", async () => {
+    const { portada, texto } = world.work.tasks;
+    const event = {
+      ...inFoc({
+        type: "task.purged",
+        payload: { title: "Secreto", subtasks: 0, parentId: portada.id },
+      }),
+      taskId: crypto.randomUUID(),
+    } as StoredEvent;
+    const told = notice(event, "task.subtask_changed");
+    expect(await decide(event, `task:${portada.id}`, world.people.guestComment)).toEqual({
+      ...told,
+      event: { ...told.event, taskId: portada.id },
+    });
+    expect(await decide(event, `task:${texto.id}`, world.people.member)).toEqual({ kind: "skip" });
   });
 
   test("ws.guest-hears-tags-and-columns: sin el nombre del tag ni el de la columna", async () => {

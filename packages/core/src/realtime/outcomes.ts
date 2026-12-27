@@ -49,6 +49,7 @@ import {
 import { readableBy } from "./readable";
 import { resolveChannels } from "./resolve";
 import { withoutFocusTask } from "./scopes";
+import { heardTrash, purgedParent } from "./trash-grants";
 import { wireEvent } from "./wire";
 
 export type Outcome =
@@ -102,6 +103,8 @@ function forAccount(
   readable: ReadonlySet<string>,
   /** La cuenta es guest del workspace del evento. */
   guest: boolean,
+  /** Los de la papelera que alcanzan a una tarea que tiene compartida. */
+  heard: ReadonlySet<string>,
 ) {
   const { id, seq, createdAt } = event;
   const outcomes = new Map<string, Outcome>();
@@ -128,8 +131,7 @@ function forAccount(
         kind: "event",
         event: { id, seq, createdAt, type: "grant.own_changed" },
       });
-    } else if (own && guest && changesTrash(event)) {
-      // Solo llega aquí si alcanza a una tarea suya (`grantsHearingTrash`).
+    } else if (own && guest && heard.has(event.id)) {
       outcomes.set(userId, {
         kind: "event",
         event: { id, seq, createdAt, type: "task.list_changed" },
@@ -164,10 +166,11 @@ export async function decideOutcomes(
         : [],
     );
     const access = await loadReadAccess(tx, [channel.id], tagged);
+    const heard = await heardTrash(tx, channel.id, input.events);
     return input.events.map((event) => {
       const guest =
         event.workspaceId !== null && access.role(channel.id, event.workspaceId) === "guest";
-      return forAccount(event, channel.id, input.userIds, readable, guest);
+      return forAccount(event, channel.id, input.userIds, readable, guest, heard);
     });
   }
 
@@ -203,6 +206,8 @@ export async function decideOutcomes(
       return changesTaskTime(event) && event.taskId === task.taskId ? "task.time_changed" : null;
     }
     if (changesSubtasks(event) && task.parentTaskId === event.taskId) return "task.parent_changed";
+    // Eliminada para siempre, ya no hay fila en la que mirar su padre: va en el evento.
+    if (purgedParent(event) === task.taskId) return "task.subtask_changed";
     const other = resources.get(taskChannel(event.taskId));
     return other?.kind === "task" && other.parentTaskId === task.taskId
       ? "task.subtask_changed"

@@ -562,4 +562,8 @@ test("ws.guest-hears-trash: también al reconectar, solo lo de su tarea", async 
   expect(ids(found)).toEqual([own, child, purged]);
   expect(found).toMatchObject({ events: Array(3).fill({ type: "task.list_changed" }) });
   expect(JSON.stringify(found)).not.toMatch(/Secreto|taskId|payload/);
+  // Por el canal de la tarea, que cambió una subtarea aunque ya no exista.
+  const byTask = await replay("guestComment", `task:${portada.id}`, own);
+  expect(ids(byTask)).toEqual([child, purged]);
+  expect(byTask).toMatchObject({ events: Array(2).fill({ type: "task.subtask_changed" }) });
 });

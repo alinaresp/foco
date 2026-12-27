@@ -66,6 +66,19 @@ describe("quién", () => {
     expect([await exists(taskId), await eventState(db)]).toEqual([true, before]);
   });
 
+  test("tampoco una automatización de un owner, aunque su papel lo permita", async () => {
+    const { taskId, trashedAt } = await discard((await create("Automática")).taskId);
+    const before = await eventState(db);
+    const actor = {
+      via: "automation" as const,
+      userId: world.people.owner,
+      workspaceId: world.workspaces.foc,
+      automationId: crypto.randomUUID(),
+    };
+    await expect(purgeTask(db, { actor, taskId, trashedAt })).rejects.toBeInstanceOf(Forbidden);
+    expect([await exists(taskId), await eventState(db)]).toEqual([true, before]);
+  });
+
   test("trash.purge-requires-manage: ni member ni guest; quien no la ve, como si no existiera", async () => {
     const { taskId, trashedAt } = await discard((await create("Sin permiso")).taskId);
     const before = await eventState(db);

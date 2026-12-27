@@ -172,6 +172,11 @@ async function within(
           project,
           columns,
           inArray(events.taskId, subtasks),
+          // La subtarea que se eliminó para siempre ya no está entre ellas.
+          and(
+            eq(events.type, "task.purged" satisfies EventType),
+            sql`${events.payload}->>'parentId' = ${channel.id}`,
+          ),
         ),
       ),
       and(eq(events.taskId, channel.id), eq(events.type, "pomodoro.completed" satisfies EventType)),
