@@ -190,11 +190,15 @@ test("a11y.focus-returns: el foco no se pierde al mover, renombrar, cancelar ni 
   await nav.getByRole("button", { name: "Mover", exact: true }).press("Enter");
   await mutate(page, "folders.create", { projectId: project.projectId, name: "Azotea" });
   await expect(actions("Azotea")).toBeVisible();
+  const reread = Promise.withResolvers<void>();
   await page.route(/[?&]_rsc=/, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await reread.promise;
     await route.continue();
   });
   send.resolve();
+  // Guardado y sin releer: el foco vuelve al botón en el sitio de antes, del que luego se va.
+  await expect(inside.getByRole("button", { name: "Acciones de Obra" })).toBeFocused();
+  reread.resolve();
   await expect(inside.getByRole("link", { name: "Obra" })).toHaveCount(0);
   await expect(actions("Obra")).toBeFocused();
   await page.unrouteAll({ behavior: "wait" });
@@ -243,8 +247,36 @@ test("a11y.focus-returns: el foco no se pierde al mover, renombrar, cancelar ni 
     role: "member",
   });
   await page.goto(`/w/${slug}/ajustes/personas`);
-  await page.getByRole("button", { name: "Cancelar invitación" }).press("Enter");
-  await expect(page.getByRole("heading", { name: "Pendientes · 0" })).toBeFocused();
+  // Mientras se reenvía, la lista se relee por una invitación enviada justo antes y se pulsa alguna
+  // tecla: con su botón desactivado, el foco se sigue esperando.
+  const listed = Promise.withResolvers<void>();
+  await page.route(/[?&]_rsc=/, async (route) => {
+    await listed.promise;
+    await route.continue();
+  });
+  await page.getByLabel("Email", { exact: true }).fill("ninguno@foco.test");
+  const invited = page.waitForResponse("**/api/trpc/invitations.create**");
+  await page.getByRole("button", { name: "Enviar invitación" }).press("Enter");
+  await invited;
+  const mailed = Promise.withResolvers<void>();
+  await page.route("**/api/trpc/invitations.resend**", async (route) => {
+    await mailed.promise;
+    await route.continue();
+  });
+  const invitation = page.getByRole("listitem").filter({ hasText: "nadie@foco.test" });
+  const resend = invitation.getByRole("button", { name: "Reenviar", exact: true });
+  await resend.press("Enter");
+  await expect(resend).toBeDisabled();
+  listed.resolve();
+  await expect(page.getByRole("heading", { name: "Pendientes · 2" })).toBeVisible();
+  await page.keyboard.press("Shift");
+  await page.keyboard.press("x");
+  mailed.resolve();
+  await expect(resend).toBeEnabled();
+  await expect(resend).toBeFocused();
+  await page.unrouteAll({ behavior: "wait" });
+  await invitation.getByRole("button", { name: "Cancelar invitación" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Pendientes · 1" })).toBeFocused();
 
   // Un tag se renombra donde se elige, y cambia en la tarea.
   await mutate(page, "tags.create", { workspaceId, name: "pronto" });

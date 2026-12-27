@@ -9,6 +9,15 @@ const lost = () => {
   return active === null || active === document.body || active.matches(":disabled");
 };
 
+/** Solas no hacen nada: pulsarlas no es seguir con otra cosa. */
+const MODIFIERS = new Set(["Shift", "Control", "Alt", "AltGraph", "Meta", "CapsLock"]);
+
+/** El primero que siga a la vista: uno plegado no cuenta. */
+const controlOf = ({ ids }: Return) =>
+  ids
+    .map((id) => document.getElementById(id))
+    .find((one) => one !== null && one.getClientRects().length > 0);
+
 interface Return {
   ids: readonly string[];
   /** Los datos que había al terminar la acción; `null` si no hay nada que releer. */
@@ -30,21 +39,21 @@ export function useFocusReturn(data: unknown) {
     if (target === null) return;
     if (target.until !== data) target.reread = true;
     if (lost()) {
-      // Uno plegado no cuenta. Si está a la vista pero aún desactivado, se espera: no se salta al
-      // siguiente.
-      const control = target.ids
-        .map((id) => document.getElementById(id))
-        .find((one) => one !== null && one.getClientRects().length > 0);
+      // Si está a la vista pero aún desactivado, se espera: no se salta al siguiente.
+      const control = controlOf(target);
       control?.focus();
       if (control?.matches(":disabled") === true) return;
     }
     if (target.until === null || (target.reread && target.acted)) back.current = null;
   });
   useEffect(() => {
-    const act = () => {
+    const act = (event: Event) => {
       const target = back.current;
       if (target === null) return;
-      if (target.reread) back.current = null;
+      if (event instanceof KeyboardEvent && MODIFIERS.has(event.key)) return;
+      // Con su botón aún desactivado, el foco no ha podido volver: se le sigue esperando.
+      const waiting = lost() && controlOf(target)?.matches(":disabled") === true;
+      if (target.reread && !waiting) back.current = null;
       else target.acted = true;
     };
     document.addEventListener("keydown", act, true);

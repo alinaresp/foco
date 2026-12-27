@@ -79,6 +79,14 @@ test("una mención llega a la campana en vivo y por email, y abrirla la deja le�
   ).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 720 });
 
+  // Antes de abrirla: ya leída, no se mandaría. El email de la mención lleva a la tarea y a elegir qué llega; el del cambio de columna no se manda.
+  const mail = await browser.newContext();
+  const mailbox = await mail.newPage();
+  expect(await linkFromMailbox(mailbox, OWNER, `/t/${task.key}`)).toContain(`/t/${task.key}`);
+  expect(await linkFromMailbox(mailbox, OWNER, "/ajustes/notificaciones")).toContain("/ajustes/");
+  await expect(mailbox.getByText(/te mencionó en EUF-1/)).toHaveCount(1);
+  await expect(mailbox.getByText(/cambió de columna EUF-1/)).toHaveCount(0);
+
   // Una a una: el foco se queda en su aviso.
   await list
     .first()
@@ -90,14 +98,6 @@ test("una mención llega a la campana en vivo y por email, y abrirla la deja le�
   await list.last().getByRole("link").click();
   await page.waitForURL(`**/t/${task.key}`);
   await expect(bell(page)).toHaveAccessibleName("Notificaciones");
-
-  // El email de la mención lleva a la tarea y a elegir qué llega; el del cambio de columna no se manda.
-  const mail = await browser.newContext();
-  const mailbox = await mail.newPage();
-  expect(await linkFromMailbox(mailbox, OWNER, `/t/${task.key}`)).toContain(`/t/${task.key}`);
-  expect(await linkFromMailbox(mailbox, OWNER, "/ajustes/notificaciones")).toContain("/ajustes/");
-  await expect(mailbox.getByText(/te mencionó en EUF-1/)).toHaveCount(1);
-  await expect(mailbox.getByText(/cambió de columna EUF-1/)).toHaveCount(0);
 
   // Dejar de observarla: el siguiente cambio de columna ya no avisa, y una mención sí.
   const watch = page.getByRole("button", { name: "Dejar de observar" });
@@ -115,6 +115,39 @@ test("una mención llega a la campana en vivo y por email, y abrirla la deja le�
   await page.getByRole("button", { name: "Marcar todas como leídas" }).click();
   await expect(bell(page)).toHaveAccessibleName("Notificaciones");
   await expect(list.getByRole("button")).toHaveCount(0);
+
+  // Con lo que se ve leído y algo más antiguo sin leer, se pueden marcar todas.
+  await mutate(guest, "comments.create", { taskId, bodyMd: `Y otra, @${owner.handle}` });
+  await expect(list).toHaveCount(4);
+  const markAll = page.getByRole("button", { name: "Marcar todas como leídas" });
+  await page.route("**/api/trpc/*notifications.list*", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replaceAll('"read":false', '"read":true');
+    await route.fulfill({ response, body });
+  });
+  await page.reload();
+  await expect(list.getByRole("button")).toHaveCount(0);
+  await expect(bell(page)).toHaveAccessibleName("Notificaciones, 1 sin leer");
+  await expect(markAll).toHaveAttribute("aria-disabled", "false");
+  await markAll.click();
+  await expect(bell(page)).toHaveAccessibleName("Notificaciones");
+  await expect(markAll).toHaveAttribute("aria-disabled", "true");
+  await page.unrouteAll({ behavior: "wait" });
+
+  // Lo que se borra o va a la papelera se lleva su aviso, también del contador, sin recargar.
+  const { commentId } = await mutate<{ commentId: string }>(guest, "comments.create", {
+    taskId,
+    bodyMd: `Me equivoqué, @${owner.handle}`,
+  });
+  await expect(list).toHaveCount(5);
+  await expect(bell(page)).toHaveAccessibleName("Notificaciones, 1 sin leer");
+  await mutate(guest, "comments.delete", { taskId, commentId });
+  await expect(list).toHaveCount(4);
+  await expect(bell(page)).toHaveAccessibleName("Notificaciones");
+  await mutate(page, "tasks.trash", { taskId });
+  await expect(page.getByText("Aún no tienes notificaciones.")).toBeVisible();
+  await mutate(page, "tasks.restore", { taskId });
+  await expect(list).toHaveCount(4);
 
   // La invitada tiene la suya abajo en el móvil: el proyecto que le compartieron.
   await guest.setViewportSize({ width: 375, height: 740 });
@@ -145,4 +178,18 @@ test("qué llega por email se elige por tipo y se conserva", async ({ page }) =>
   await page.reload();
   await expect(kind("Te asignan una tarea")).not.toBeChecked();
   await expect(kind("Te comparten un proyecto o una tarea")).toBeChecked();
+
+  // Lo que se guarda en otra pestaña llega a esta, sin perder lo que se está tocando.
+  await kind("Te asignan una tarea").check();
+  await mutate(page, "notifications.updateSettings", { mention: false, shared: false });
+  await expect(kind("Te mencionan en un comentario")).not.toBeChecked();
+  await expect(kind("Te comparten un proyecto o una tarea")).not.toBeChecked();
+  await expect(kind("Te asignan una tarea")).toBeChecked();
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await expect(page.getByText("Ajustes guardados.")).toBeVisible();
+  expect(await query(page, "notifications.settings")).toMatchObject({
+    mention: false,
+    shared: false,
+    assignment: true,
+  });
 });

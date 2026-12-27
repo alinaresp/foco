@@ -13,6 +13,11 @@ export function homePath(workspaceSlug: string): string {
   return `/me?${new URLSearchParams({ w: workspaceSlug })}`;
 }
 
+/** La búsqueda en un workspace, aunque el activo sea otro. */
+export function searchPath(workspaceSlug: string): string {
+  return `/buscar?${new URLSearchParams({ w: workspaceSlug })}`;
+}
+
 /** La vista de papelera del workspace. */
 export function trashPath(workspaceSlug: string): string {
   return `/w/${encodeURIComponent(workspaceSlug)}/papelera`;

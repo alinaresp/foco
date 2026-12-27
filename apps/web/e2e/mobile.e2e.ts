@@ -94,6 +94,7 @@ test("mobile.touch-targets-min-size y a11y.axe-pages a 375, 412 y 768 px", async
     { name: "atajos", path: "/ajustes/atajos" },
     { name: "avisos por email", path: "/ajustes/notificaciones" },
     { name: "notificaciones", path: "/notificaciones" },
+    { name: "buscar", path: "/buscar" },
     { name: "workspace nuevo", path: "/w/nuevo" },
     { name: "compartido", path: "/compartido" },
   ];
@@ -223,9 +224,9 @@ test("una columna por pantalla, con la siguiente asomando, y navegación inferio
     await cdp.detach();
   });
 
-  await test.step("Tablero, Lista, Foco y Yo", async () => {
+  await test.step("Tablero, Lista, Foco, Buscar y Yo", async () => {
     await page.goto(url);
-    await expect(nav.getByRole("link")).toHaveText(["Tablero", "Lista", "Foco", "Yo"]);
+    await expect(nav.getByRole("link")).toHaveText(["Tablero", "Lista", "Foco", "Buscar", "Yo"]);
     await expect(nav.getByRole("link", { name: "Tablero" })).toHaveAttribute(
       "aria-current",
       "page",

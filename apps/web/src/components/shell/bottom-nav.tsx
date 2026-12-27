@@ -1,18 +1,18 @@
 "use client";
 
-// Navegación inferior en móvil (DESIGN-SYSTEM §5): Tablero, Lista, Foco y Yo; Buscar llega en
-// F3. Tablero y Lista llevan al tablero abierto o, fuera de uno, al último que se abrió. Va al final de
+// Navegación inferior en móvil (DESIGN-SYSTEM §5): Tablero, Lista, Foco, Buscar y Yo.
+// Tablero y Lista llevan al tablero abierto o, fuera de uno, al último que se abrió. Va al final de
 // la página y se queda pegada abajo: nada queda detrás de ella. La de un
-// guest tiene Compartido, Foco y Avisos.
+// guest tiene Compartido, Foco, Buscar y Avisos.
 import type { WorkspaceStructure } from "@foco/core";
-import { CircleUserRound, Columns3, List, Timer, Users } from "lucide-react";
+import { CircleUserRound, Columns3, List, Search, Timer, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useLastBoard } from "../board/last-board";
 import { boardLinks } from "./boards";
 import { NotificationLink } from "../notifications/notification-link";
-import { homePath } from "./paths";
+import { homePath, searchPath } from "./paths";
 
 const itemClass =
   "flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground " +
@@ -70,6 +70,16 @@ export function BottomNav({ structure }: { structure: WorkspaceStructure }) {
         </li>
         <li className="flex-1">
           <Link
+            href={searchPath(structure.slug)}
+            className={itemClass}
+            aria-current={pathname === "/buscar" ? "page" : undefined}
+          >
+            <Search aria-hidden="true" className="size-5" />
+            {t("search")}
+          </Link>
+        </li>
+        <li className="flex-1">
+          <Link
             href={homePath(structure.slug)}
             className={itemClass}
             aria-current={pathname === "/me" ? "page" : undefined}
@@ -83,22 +93,23 @@ export function BottomNav({ structure }: { structure: WorkspaceStructure }) {
   );
 }
 
-export function GuestBottomNav() {
+export function GuestBottomNav({ structure }: { structure: WorkspaceStructure }) {
   const t = useTranslations("shell");
   const pathname = usePathname();
   const items = [
-    { href: "/compartido", icon: Users, label: t("shared") },
-    { href: "/foco", icon: Timer, label: t("focus") },
+    { path: "/compartido", href: "/compartido", icon: Users, label: t("shared") },
+    { path: "/foco", href: "/foco", icon: Timer, label: t("focus") },
+    { path: "/buscar", href: searchPath(structure.slug), icon: Search, label: t("search") },
   ];
   return (
     <nav aria-label={t("sections")} className={barClass}>
       <ul className="flex">
-        {items.map(({ href, icon: Icon, label }) => (
-          <li key={href} className="flex-1">
+        {items.map(({ path, href, icon: Icon, label }) => (
+          <li key={path} className="flex-1">
             <Link
               href={href}
               className={itemClass}
-              aria-current={pathname === href ? "page" : undefined}
+              aria-current={pathname === path ? "page" : undefined}
             >
               <Icon aria-hidden="true" className="size-5" />
               {label}

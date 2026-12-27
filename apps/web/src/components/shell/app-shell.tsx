@@ -4,9 +4,9 @@
 // workspace, «Mis tareas», árbol de proyectos y ajustes. De 768 a 1023 px, barra de iconos de 64 px
 // con tooltip y nombre accesible; «Proyectos» abre el árbol en un panel. Por debajo de 768 px, barra
 // superior con el selector y el árbol plegable, y la navegación inferior. Un guest tiene «Compartido» en
-// lugar de «Mis tareas». Solo se muestran destinos ya entregados: Buscar aparece con su tarea.
+// lugar de «Mis tareas». «Buscar» abre la paleta; en el móvil es un destino de la navegación inferior.
 import type { AccountSummary, WorkspaceStructure } from "@foco/core";
-import { FolderTree, ListTodo, Settings, Timer, Trash2, Users, X } from "lucide-react";
+import { FolderTree, ListTodo, Search, Settings, Timer, Trash2, Users, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { SignInAgain } from "../account/sign-in-again";
@@ -16,6 +16,8 @@ import { ConnectionChip } from "../realtime/connection-chip";
 import { NotificationLink } from "../notifications/notification-link";
 import { RealtimeProvider } from "../realtime/realtime-provider";
 import { useLiveShell } from "../realtime/use-live";
+import { searchScope } from "../search/scope";
+import { openSearch, SearchPalette } from "../search/search-palette";
 import { ToastProvider } from "../ui/toast";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
@@ -100,11 +102,27 @@ export function AppShell({
       <ConnectionChip className="fixed top-[calc(0.25rem+env(safe-area-inset-top))] right-[calc(1rem+env(safe-area-inset-right))] z-30 hidden md:block" />
       <ToastProvider>
         <FocusProvider userId={structure.userId}>
+          <SearchPalette scope={searchScope(structure, workspaces)} />
           {/* En móvil el tablero ocupa justo la pantalla: se desplazan sus columnas, no la página. */}
           <div className="flex min-h-[calc(100dvh-env(safe-area-inset-top))] max-md:has-[[data-board-view]]:h-[calc(100dvh-env(safe-area-inset-top))]">
             <aside className="border-border bg-card hidden w-66 shrink-0 flex-col gap-4 border-r p-3 lg:flex">
               <nav aria-label={t("navLabel")} className="flex flex-1 flex-col gap-4">
                 <WorkspaceSwitcher {...switcher} />
+                <button
+                  type="button"
+                  className={`${navLinkClass} text-left`}
+                  aria-keyshortcuts="Control+K"
+                  onClick={openSearch}
+                >
+                  <Search aria-hidden="true" className="size-5" />
+                  {t("search")}
+                  <kbd
+                    aria-hidden="true"
+                    className="text-muted-foreground ml-auto font-mono text-xs"
+                  >
+                    {t("searchKeys")}
+                  </kbd>
+                </button>
                 {guest ? null : (
                   <Link href={homeHref} className={navLinkClass} aria-current={here("/me")}>
                     <ListTodo aria-hidden="true" className="size-5" />
@@ -147,6 +165,16 @@ export function AppShell({
             <aside className="border-border bg-card hidden w-16 shrink-0 flex-col items-center gap-2 border-r py-3 md:flex lg:hidden">
               <nav aria-label={t("navLabel")} className="flex flex-1 flex-col items-center gap-2">
                 <WorkspaceSwitcher {...switcher} compact />
+                <button
+                  type="button"
+                  className={railButtonClass}
+                  aria-label={t("search")}
+                  title={t("search")}
+                  aria-keyshortcuts="Control+K"
+                  onClick={openSearch}
+                >
+                  <Search aria-hidden="true" className="size-5" />
+                </button>
                 {guest ? null : (
                   <Link
                     href={homeHref}
@@ -286,7 +314,11 @@ export function AppShell({
               <main className="mx-auto flex w-full max-w-[1600px] min-w-0 flex-1 flex-col gap-4 p-4 max-md:has-[[data-board-view]]:min-h-0 max-md:has-[[data-board-view]]:gap-2 max-md:has-[[data-board-view]]:overflow-y-auto max-md:has-[[data-board-view]]:py-2 md:p-8">
                 {children}
               </main>
-              {guest ? <GuestBottomNav /> : <BottomNav structure={structure} />}
+              {guest ? (
+                <GuestBottomNav structure={structure} />
+              ) : (
+                <BottomNav structure={structure} />
+              )}
             </div>
           </div>
         </FocusProvider>

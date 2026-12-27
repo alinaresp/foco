@@ -5,8 +5,9 @@ import {
   type EmailPreferences,
   type EmailPreferencesChange,
   NOTIFICATION_KINDS,
+  type NotificationKind,
 } from "@foco/core/notification-forms";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useState } from "react";
 import { FormMessage } from "../account/account-shell";
@@ -16,29 +17,37 @@ import { HydratedFields } from "../ui/hydrated-fields";
 
 export function NotificationSettingsForm({ initial }: { initial: EmailPreferences }) {
   const t = useTranslations("notificationSettings");
-  const update = useMutation(useTRPC().notifications.updateSettings.mutationOptions());
-  /** Lo último que dijo el servidor: solo se envía lo que se cambió, para no deshacer lo que otra
-   * pestaña guardara entretanto. */
-  const [saved, setSaved] = useState(initial);
-  const [values, setValues] = useState(initial);
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const update = useMutation(trpc.notifications.updateSettings.mutationOptions());
+  /** Lo último que dijo el servidor. Se vuelve a leer cuando lo cambia otra pestaña (`useLiveShell`). */
+  const options = trpc.notifications.settings.queryOptions();
+  const { data: saved } = useQuery({
+    ...options,
+    initialData: initial,
+    refetchOnMount: "always",
+  });
+  /** Lo que se ha tocado y no está guardado. Solo se envía esto, para no deshacer lo que otra pestaña
+   * guardara entretanto. */
+  const [touched, setTouched] = useState<EmailPreferencesChange>({});
+  const checked = (kind: NotificationKind) => touched[kind] ?? saved[kind];
   const [result, setResult] = useState<"saved" | "failed" | null>(null);
 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (update.isPending) return;
     setResult(null);
-    const changes: EmailPreferencesChange = {};
-    for (const kind of NOTIFICATION_KINDS) {
-      if (values[kind] !== saved[kind]) changes[kind] = values[kind];
-    }
-    update.mutate(changes, {
-      onSuccess: (settings) => {
-        setSaved(settings);
+    const sent = touched;
+    update.mutate(sent, {
+      onSuccess: async (settings) => {
+        // Una lectura de antes del cambio no puede pisarlo.
+        await queryClient.cancelQueries({ queryKey: options.queryKey });
+        queryClient.setQueryData(options.queryKey, settings);
         // Lo que se tocó mientras viajaba se conserva: aún no está guardado.
-        setValues((now) => {
-          const next = { ...settings };
+        setTouched((now) => {
+          const next = { ...now };
           for (const kind of NOTIFICATION_KINDS) {
-            if (now[kind] !== values[kind]) next[kind] = now[kind];
+            if (next[kind] === sent[kind]) delete next[kind];
           }
           return next;
         });
@@ -59,9 +68,9 @@ export function NotificationSettingsForm({ initial }: { initial: EmailPreference
               <input
                 type="checkbox"
                 className="size-5 shrink-0"
-                checked={values[kind]}
+                checked={checked(kind)}
                 onChange={(event) => {
-                  setValues({ ...values, [kind]: event.target.checked });
+                  setTouched({ ...touched, [kind]: event.target.checked });
                   setResult(null);
                 }}
               />

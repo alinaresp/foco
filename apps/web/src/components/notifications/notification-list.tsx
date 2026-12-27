@@ -3,7 +3,7 @@
 // La lista de avisos (FLUJO §19): quién hizo qué y dónde, los últimos primero. Abrir uno lo marca como
 // leído; también se marcan uno a uno o todos los que se ven. Llegan en vivo, como el contador.
 import type { NotificationView } from "@foco/core";
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
@@ -108,6 +108,8 @@ export function NotificationList() {
   const markRead = useMutation(trpc.notifications.markRead.mutationOptions(settled));
   const markAll = useMutation(trpc.notifications.markAllRead.mutationOptions(settled));
   const { data } = query;
+  // Puede quedar alguno sin leer en lo que aún no se ha cargado: lo dice el contador.
+  const { data: unread } = useQuery(trpc.notifications.unread.queryOptions());
 
   if (data === undefined) {
     return query.isError ? (
@@ -124,7 +126,7 @@ export function NotificationList() {
   const all = data.pages.flatMap((page) => page.notifications);
   const newest = all[0];
   if (newest === undefined) return <p className="text-muted-foreground">{t("empty")}</p>;
-  const idle = markAll.isPending || all.every((one) => one.read);
+  const idle = markAll.isPending || (all.every((one) => one.read) && (unread ?? 0) === 0);
   return (
     <>
       <Button

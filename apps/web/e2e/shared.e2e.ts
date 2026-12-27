@@ -116,6 +116,7 @@ test("un guest entra, ve lo compartido y nada más", async ({ page, browser }) =
   await expect(sections.getByRole("link")).toHaveText([
     /^Compartido$/,
     /^Foco$/,
+    /^Buscar$/,
     /^Avisos, \d+ sin leer/,
   ]);
   await check(guest, "/compartido en el móvil");

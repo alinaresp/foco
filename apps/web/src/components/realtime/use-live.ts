@@ -82,6 +82,10 @@ export function useLiveTasks(channels: readonly ChannelName[]): void {
 
 const STRUCTURE = /^(workspace|project|folder|board|member|grant)\./;
 
+/** Lo que puede ocultar un aviso, o volver a enseñarlo: su tarea o su comentario se van, o el acceso. */
+const HIDES_NOTICES =
+  /^(task\.(trashed|restored|transferred)|comment\.deleted|member\.removed|workspace\.deleted)$/;
+
 /** Lo que se ve del marco. El workspace activo de la sesión no se ve y cambia al abrir otro. */
 const summary = (structure: WorkspaceStructure, workspaces: readonly WorkspaceOption[]) =>
   JSON.stringify([{ ...structure, seenActive: null }, workspaces]);
@@ -121,7 +125,11 @@ export function useLiveShell(
       // Y con otro acceso, lo que se puede hacer en las tareas a la vista es otra cosa.
       if (event.type.startsWith("tag.") || event.type === "grant.own_changed") refreshTasks();
       // Con otro acceso, también son otros los avisos que se pueden ver.
-      if (event.type.startsWith("notification.") || event.type === "grant.own_changed") {
+      if (
+        event.type.startsWith("notification.") ||
+        event.type === "grant.own_changed" ||
+        HIDES_NOTICES.test(event.type)
+      ) {
         refreshNotifications();
       }
     },

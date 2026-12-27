@@ -415,7 +415,9 @@
     "switchWorkspaceKey": "{key}: cambiar de workspace, ahora {name}",
     "notifications": "Notificaciones",
     "notices": "Avisos",
-    "unread": "{name}, {count} sin leer"
+    "unread": "{name}, {count} sin leer",
+    "search": "Buscar",
+    "searchKeys": "Ctrl + K"
   },
   "project": {
     "boards": "Tableros",
@@ -563,18 +565,20 @@
   },
   "shortcuts": {
     "title": "Atajos de teclado",
-    "intro": "Funcionan con el foco dentro del tablero y nunca mientras escribes. Se guardan en este dispositivo.",
+    "intro": "Los de tareas funcionan con el foco dentro del tablero y nunca mientras escribes. Se guardan en este dispositivo.",
     "singleKey": "Activar los atajos de una sola tecla",
     "moveKey": "Tecla para «Mover a»",
     "moveKeyHint": "Una letra sin acento o un número.",
     "moveKeyInvalid": "Escribe una letra sin acento o un número.",
     "alwaysOn": "Siempre activos",
     "keys": {
+      "search": "Ctrl + K",
       "altLeftRight": "Alt + ← / →",
       "altUpDown": "Alt + ↑ / ↓",
       "menu": "Mayús + F10"
     },
     "does": {
+      "search": "Abre la búsqueda desde cualquier pantalla",
       "altLeftRight": "Lleva la tarjeta a la columna anterior o siguiente",
       "altUpDown": "Sube o baja la tarjeta en su columna",
       "menu": "Abre las acciones de la tarjeta"
@@ -1061,5 +1065,32 @@
     "saving": "Guardando…",
     "saved": "Ajustes guardados.",
     "failed": "No se han podido guardar. Inténtalo otra vez."
+  },
+  "search": {
+    "title": "Buscar",
+    "label": "Buscar tareas, comentarios y acciones",
+    "placeholder": "Texto o clave, como {key}-42",
+    "list": "Encontrado",
+    "close": "Cerrar",
+    "searching": "Buscando…",
+    "nothing": "Ninguna tarea ni comentario coincide.",
+    "results": "Resultados: {count}",
+    "more": "Hay más. Añade palabras para afinar.",
+    "failed": "No se ha podido buscar.",
+    "invalid": "Ese texto no se puede buscar. Quita los caracteres invisibles.",
+    "retry": "Reintentar",
+    "tasks": "Tareas",
+    "comments": "Comentarios",
+    "actions": "Acciones",
+    "someone": "Alguien",
+    "in": "en",
+    "action": {
+      "myTasks": "Ir a Mis tareas",
+      "shared": "Ir a Compartido",
+      "startFocus": "Iniciar foco",
+      "focus": "Ir a Foco",
+      "notifications": "Ir a Notificaciones",
+      "trash": "Ir a Papelera"
+    }
   }
 }

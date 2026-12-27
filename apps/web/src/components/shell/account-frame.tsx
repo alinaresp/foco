@@ -10,7 +10,8 @@ import { loadShell } from "../../server/shell";
 import { AccountMenu } from "./account-menu";
 import { AppShell } from "./app-shell";
 
-export async function accountHome(): Promise<{
+/** `asked`: la dirección del workspace que pide la página, si es de quien mira. */
+export async function accountHome(asked?: string): Promise<{
   slug: string | null;
   workspaceId: string | null;
 }> {
@@ -22,7 +23,8 @@ export async function accountHome(): Promise<{
     "seenActive" in home
       ? workspaces.find(({ workspaceId }) => workspaceId === home.seenActive)
       : undefined;
-  const shown = active ?? (home.to === "workspace" ? home.workspace : workspaces[0]);
+  const wanted = asked === undefined ? undefined : workspaces.find(({ slug }) => slug === asked);
+  const shown = wanted ?? active ?? (home.to === "workspace" ? home.workspace : workspaces[0]);
   return { slug: shown?.slug ?? null, workspaceId: shown?.workspaceId ?? null };
 }
 

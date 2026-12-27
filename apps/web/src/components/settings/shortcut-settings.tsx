@@ -135,7 +135,7 @@ export function ShortcutSettings() {
       <div className="flex flex-col gap-2">
         <h2 className="font-semibold">{t("alwaysOn")}</h2>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-          {(["altLeftRight", "altUpDown", "menu"] as const).map((name) => (
+          {(["search", "altLeftRight", "altUpDown", "menu"] as const).map((name) => (
             <div key={name} className="contents">
               <dt>
                 <kbd className="bg-muted rounded-control px-2 py-1 font-mono">
