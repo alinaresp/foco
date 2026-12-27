@@ -16,7 +16,7 @@ afterAll(async () => {
   await db.close();
 });
 
-/** Los canales abiertos solo se miran al archivar o desarchivar un proyecto. */
+/** Los canales abiertos solo se miran para lo que puede alcanzar a muchos o a guests. */
 const unused = (): never => {
   throw new Error("este evento no necesita los canales abiertos");
 };
@@ -39,13 +39,12 @@ const eventOf = (type: string, taskId: string | null): StoredEvent =>
 
 test("al enviar, restaurar o transferir una tarea, los canales de sus subtareas", async () => {
   const { portada, boceto, texto } = world.work.tasks;
+  const open = () => [];
   for (const type of ["task.trashed", "task.restored", "task.transferred"]) {
-    expect(
-      await relatedTaskChannels(db, { event: eventOf(type, portada.id), open: unused }),
-    ).toEqual([`task:${boceto.id}`]);
-    expect(await relatedTaskChannels(db, { event: eventOf(type, texto.id), open: unused })).toEqual(
-      [],
-    );
+    expect(await relatedTaskChannels(db, { event: eventOf(type, portada.id), open })).toEqual([
+      `task:${boceto.id}`,
+    ]);
+    expect(await relatedTaskChannels(db, { event: eventOf(type, texto.id), open })).toEqual([]);
   }
   // Lo que solo cambia al padre no las alcanza.
   expect(
@@ -56,9 +55,9 @@ test("al enviar, restaurar o transferir una tarea, los canales de sus subtareas"
   ).toEqual([]);
   // Cualquier cambio de una subtarea alcanza a su padre, que la muestra.
   for (const type of ["task.created", "task.updated", "task.trashed"]) {
-    expect(
-      await relatedTaskChannels(db, { event: eventOf(type, boceto.id), open: unused }),
-    ).toEqual([`task:${portada.id}`]);
+    expect(await relatedTaskChannels(db, { event: eventOf(type, boceto.id), open })).toEqual([
+      `task:${portada.id}`,
+    ]);
   }
 });
 
@@ -199,4 +198,27 @@ test("ws.guest-hears-tags-and-columns: las tareas abiertas del tablero y los gue
       [],
     );
   }
+});
+
+test("ws.guest-hears-trash: lo que cambia la papelera, a los guests que solo tienen esa tarea", async () => {
+  const { portada, boceto, nomina } = world.work.tasks;
+  const open = () => Object.values(world.people).map((id) => `user:${id}`);
+  const guest = `user:${world.people.guestComment}`;
+  const told = async (event: StoredEvent) =>
+    (await relatedTaskChannels(db, { event, open })).filter((name) => name.startsWith("user:"));
+  for (const type of ["task.trashed", "task.restored"]) {
+    // Tiene «Portada»: también le alcanza su subtarea.
+    expect(await told(eventOf(type, portada.id))).toEqual([guest]);
+    expect(await told(eventOf(type, boceto.id))).toEqual([guest]);
+    expect(await told(eventOf(type, nomina.id))).toEqual([]);
+  }
+  // La subtarea eliminada ya no está: su padre va en el evento.
+  const purged = (parentId: string | null) =>
+    ({
+      ...eventOf("task.purged", crypto.randomUUID()),
+      payload: { title: "Secreto", subtasks: 0, parentId },
+    }) as StoredEvent;
+  expect(await told(purged(portada.id))).toEqual([guest]);
+  expect(await told(purged(null))).toEqual([]);
+  expect(await told(eventOf("task.updated", portada.id))).toEqual([]);
 });

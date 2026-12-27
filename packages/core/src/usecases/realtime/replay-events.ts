@@ -6,15 +6,35 @@
 // de otro), si es de hace más de un día o si hay más de `REPLAY_LIMIT` por enviar.
 // En `user:<id>`, la cascada de un workspace borrado pudo llevarse el `since`: van los
 // `workspace.deleted` de la cuenta desde `sinceAt`, y además `resync`.
-import { and, asc, eq, gt, gte, inArray, isNull, max, ne, or, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  max,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { TRANSACTION_TIMEOUT_S, type Tx } from "../../db/client";
 import { member } from "../../db/schema/auth";
 import { events } from "../../db/schema/events";
+import { grants } from "../../db/schema/grants";
 import { tasks } from "../../db/schema/work";
 import type { EventType } from "../../events/catalog";
 import { parseStored, storedColumns } from "../../events/outbox";
-import { ACCESS_EVENTS, PROJECT_TASK_EVENTS, SUBTASK_EVENTS } from "../../realtime/channels";
+import {
+  ACCESS_EVENTS,
+  PROJECT_TASK_EVENTS,
+  SUBTASK_EVENTS,
+  TRASH_EVENTS,
+} from "../../realtime/channels";
 import { decideOutcomes } from "../../realtime/outcomes";
 import {
   type Channel,
@@ -23,6 +43,7 @@ import {
   REPLAY_LIMIT,
 } from "../../realtime/protocol";
 import { resolveChannels } from "../../realtime/resolve";
+import { grantsHearingTrash } from "../../realtime/trash-grants";
 import type { Scope } from "../../tokens/values";
 import { readUseCase } from "../define";
 
@@ -65,10 +86,30 @@ async function within(
       .from(member)
       .where(and(eq(member.userId, channel.id), eq(member.role, "guest")));
     const tags = and(inArray(events.workspaceId, guestIn), sql`${events.type} LIKE 'tag.%'`);
+    // Lo que cambió la papelera en una tarea que tiene compartida.
+    const held = tx
+      .select({ one: sql`1` })
+      .from(grants)
+      .where(
+        and(
+          eq(grants.userId, channel.id),
+          grantsHearingTrash({
+            taskId: sql`${events.taskId}`,
+            workspaceId: sql`${events.workspaceId}`,
+            parentId: sql`${events.payload}->>'parentId'`,
+          }),
+        ),
+      );
+    const trash = and(
+      inArray(events.workspaceId, guestIn),
+      inArray(events.type, [...TRASH_EVENTS]),
+      exists(held),
+    );
     return or(
       access,
       notices,
       tags,
+      trash,
       and(
         isNull(events.workspaceId),
         eq(events.type, "workspace.deleted" satisfies EventType),

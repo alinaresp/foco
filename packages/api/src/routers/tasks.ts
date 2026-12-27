@@ -11,6 +11,7 @@ import {
   moveTask,
   myTasks,
   removeTag,
+  purgeTask,
   restoreTask,
   setAssignees,
   setWatching,
@@ -27,6 +28,7 @@ import {
   readProcedure,
   readWriteProcedure,
   router,
+  freshSessionProcedure,
   sessionProcedure,
   writeProcedure,
 } from "../trpc";
@@ -127,6 +129,10 @@ export const tasksRouter = router({
       trashTask(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
 
+  // Para siempre: solo con sesión (DP-16).
+  purge: freshSessionProcedure
+    .input(task.extend({ trashedAt: z.string().max(64) }))
+    .mutation(({ ctx, input }) => purgeTask(ctx.services.db, { actor: ctx.actor, ...input })),
   restore: writeProcedure
     .input(task.extend({ trashedAt: z.string().max(64).optional() }))
     .mutation(({ ctx, input }) =>

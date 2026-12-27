@@ -11,6 +11,7 @@ import { columns, tasks } from "../../db/schema/work";
 import { Conflict } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { lockColumnPositions, lockSubtasks, resolveTask, writableTask } from "../../work/tasks";
+import { requireSameTrashing } from "../../work/trashing";
 import { NothingChanged, writeUseCase } from "../define";
 
 export const restoreTask = writeUseCase(
@@ -29,11 +30,7 @@ export const restoreTask = writeUseCase(
       throw new NothingChanged({ columnId: task.columnId!, subtasks: 0 });
     }
     if (input.trashedAt !== undefined) {
-      const [now] = await tx
-        .select({ mark: sql<string>`extract(epoch FROM ${tasks.deletedAt})::text` })
-        .from(tasks)
-        .where(eq(tasks.id, task.taskId));
-      if (now?.mark !== input.trashedAt) throw new Conflict("trashed_again");
+      await requireSameTrashing(tx, task.taskId, input.trashedAt);
     }
     if (task.parentTaskId !== null) {
       const parent = await resolveTask(tx, task.parentTaskId);

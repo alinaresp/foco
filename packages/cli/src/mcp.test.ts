@@ -401,6 +401,18 @@ test("list_comments mide lo que se envía: un comentario que se escapa entero no
     comments: [{ commentId: first, bodyMd: "Antes" }],
     before: null,
   });
+  // Uno que pasa de la mitad pero cabe va entero, solo o con una respuesta corta.
+  const large = "<".repeat(4_500);
+  const alone = await addComment(s.db, { taskId, authorId, bodyMd: large });
+  const latest = async () => {
+    const { data: read } = await call("list_comments", { task: key });
+    return (read as typeof page).comments.at(-1)!;
+  };
+  expect(await latest()).toMatchObject({ commentId: alone, bodyMd: large });
+  await addComment(s.db, { taskId, authorId, bodyMd: "Vale", parentId: alone });
+  const answered = await latest();
+  expect(answered).toMatchObject({ bodyMd: large, replies: [{ bodyMd: "Vale" }] });
+  expect(answered.bodyTruncated).toBeUndefined();
   await foco("task", "trash", key);
 });
 

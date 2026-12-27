@@ -1,22 +1,26 @@
 "use client";
 
 // Vista de papelera (FLUJO §11): cada tarea con su clave, título, proyecto y cuándo se envió, la más
-// reciente primero, y «Restaurar» donde lo permite `restore`, que decide `core`. Si algo lo impide
+// reciente primero, «Restaurar» donde lo permite `restore` y «Eliminar para siempre» donde lo permite
+// `purge`, que decide `core`. Si algo lo impide
 // aunque se pueda escribir (el padre también está aquí, o el proyecto se archivó), se dice.
 import type { TrashedTask, TrashList } from "@foco/core";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { RotateCcw } from "lucide-react";
+import { RotateCcw, Trash2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { useTRPC } from "../api/trpc";
+import { holdRefresh } from "../realtime/refresh";
 import { taskPath } from "../shell/paths";
 import { reasonOf } from "../task/use-task";
 import { Button } from "../ui/button";
 import { useToasts } from "../ui/toast";
+import { PurgeDialog, type PurgeResult } from "./purge-dialog";
 
 const REGION_ID = "papelera";
+const idOf = (task: TrashedTask) => task.taskId;
 const linkId = (taskId: string) => `en-papelera-${taskId}`;
 
 export function TrashView({ workspaceId, initial }: { workspaceId: string; initial: TrashList }) {
@@ -48,41 +52,60 @@ export function TrashView({ workspaceId, initial }: { workspaceId: string; initi
   // Perdido el acceso, lo que ya se había leído tampoco se sigue mostrando.
   const denied = query.isError && reasonOf(query.error) === "gone";
 
+  const purge = useMutation(trpc.tasks.purge.mutationOptions());
+  const [purging, setPurging] = useState<TrashedTask | null>(null);
+  const opener = useRef<{ button: HTMLElement; taskId: string } | null>(null);
   const restore = useMutation(trpc.tasks.restore.mutationOptions());
   const [restoring, setRestoring] = useState<ReadonlySet<string>>(new Set());
   // Cuando la fila se va, el foco pasa a la siguiente o, si no queda ninguna, a la región; y tras
   // «Ver más», a la primera de las nuevas.
   const next = useRef<{ gone: string; ids: string[] } | null>(null);
-  const seen = useRef<number | null>(null);
+  const seen = useRef<ReadonlySet<string> | null>(null);
+  const asking = useRef(false);
+  // No sale de la consulta: una relectura mientras se lee el mensaje lo quitaría.
+  const [moreFailed, setMoreFailed] = useState(false);
   const showMore = async () => {
-    if (loading) return;
-    const { length } = tasks;
-    seen.current = length;
+    if (asking.current) return;
+    asking.current = true;
+    setMoreFailed(false);
+    // Una relectura a la vez cortaría esta petición, y esta a la que ya estuviera en camino.
+    const release = holdRefresh();
+    const before = query.isFetching ? (await query.refetch({ cancelRefetch: false })).data : data;
+    const known = new Set((before ?? data).pages.flatMap((page) => page.tasks.map(idOf)));
+    seen.current = known;
     const result = await query.fetchNextPage();
+    release();
+    asking.current = false;
+    setMoreFailed(result.isError);
     // Sin filas nuevas (falló, o ya no quedaban) no hay adónde llevar el foco.
-    if (result.isError || !result.data?.pages.at(-1)?.tasks.length) seen.current = null;
+    const added = result.data?.pages.at(-1)?.tasks.some((task) => !known.has(task.taskId));
+    if (result.isError || added !== true) seen.current = null;
   };
+  const focusNext = useCallback(() => {
+    if (next.current === null || document.getElementById(next.current.gone) !== null) return;
+    const active = document.activeElement;
+    // Con la confirmación aún abierta, al cerrarse.
+    if (active?.closest("dialog")) return;
+    const { ids } = next.current;
+    next.current = null;
+    if (active !== null && active !== document.body) return;
+    const target = ids.map((id) => document.getElementById(id)).find((element) => element !== null);
+    (target ?? document.getElementById(REGION_ID))?.focus();
+  }, []);
   const shown = tasks.map((task) => task.taskId).join();
   useEffect(() => {
-    if (seen.current !== null) {
-      const first = shown.split(",")[seen.current];
+    const known = seen.current;
+    if (known !== null) {
+      const first = shown.split(",").find((id) => !known.has(id));
       if (first === undefined) return;
       seen.current = null;
       document.getElementById(linkId(first))?.focus();
       return;
     }
-    if (next.current === null || document.getElementById(next.current.gone) !== null) return;
-    const { ids } = next.current;
-    next.current = null;
-    const active = document.activeElement;
-    if (active !== null && active !== document.body) return;
-    const target = ids.map((id) => document.getElementById(id)).find((element) => element !== null);
-    (target ?? document.getElementById(REGION_ID))?.focus();
-  }, [shown]);
+    focusNext();
+  }, [shown, focusNext]);
 
-  async function putBack(task: TrashedTask) {
-    if (restoring.has(task.taskId)) return;
-    setRestoring((current) => new Set(current).add(task.taskId));
+  const leaveFor = (task: TrashedTask) => {
     const at = tasks.findIndex((other) => other.taskId === task.taskId);
     next.current = {
       gone: linkId(task.taskId),
@@ -90,6 +113,45 @@ export function TrashView({ workspaceId, initial }: { workspaceId: string; initi
         linkId(other.taskId),
       ),
     };
+  };
+
+  /** Si ya no existe para quien mira, no se dice que se eliminó: pudo perder el acceso. La lista releída lo
+   * enseña. */
+  async function purgeForever(task: TrashedTask): Promise<PurgeResult> {
+    // Antes de enviarlo: el aviso de que cambió puede llegar antes que la respuesta.
+    leaveFor(task);
+    try {
+      await purge.mutateAsync({ taskId: task.taskId, trashedAt: task.mark });
+    } catch (error) {
+      const reason = reasonOf(error);
+      if (reason === "failed") {
+        next.current = null;
+        return "failed";
+      }
+      void queryClient.invalidateQueries(trpc.trash.pathFilter());
+      return reason === "gone" ? "gone" : "changed";
+    }
+    toast({ message: t("purged", { key: task.key }) });
+    void queryClient.invalidateQueries(trpc.trash.pathFilter());
+    return "purged";
+  }
+  const closePurge = useCallback(() => {
+    setPurging(null);
+    // Si la fila sigue, a su botón; cuando se vaya, el efecto de arriba lo lleva a la siguiente.
+    // Y si se fue y ha vuelto (la restauraron y la enviaron otra vez), a su enlace.
+    const from = opener.current;
+    if (from !== null) {
+      const { button, taskId } = from;
+      (button.isConnected ? button : document.getElementById(linkId(taskId)))?.focus();
+    }
+    focusNext();
+    if (document.activeElement === document.body) document.getElementById(REGION_ID)?.focus();
+  }, [focusNext]);
+
+  async function putBack(task: TrashedTask) {
+    if (restoring.has(task.taskId)) return;
+    setRestoring((current) => new Set(current).add(task.taskId));
+    leaveFor(task);
     try {
       await restore.mutateAsync({ taskId: task.taskId });
       toast({ message: t("restored", { key: task.key }) });
@@ -171,30 +233,46 @@ export function TrashView({ workspaceId, initial }: { workspaceId: string; initi
                     </p>
                   ) : null}
                 </div>
-                {task.restore === "yes" ? (
-                  <Button
-                    variant="secondary"
-                    aria-label={t("restoreTask", { key: task.key })}
-                    aria-disabled={restoring.has(task.taskId)}
-                    onClick={() => void putBack(task)}
-                  >
-                    <RotateCcw aria-hidden="true" className="size-5" />
-                    {t("restore")}
-                  </Button>
-                ) : null}
+                <div className="flex flex-wrap gap-2">
+                  {task.restore === "yes" ? (
+                    <Button
+                      variant="secondary"
+                      aria-label={t("restoreTask", { key: task.key })}
+                      aria-disabled={restoring.has(task.taskId)}
+                      onClick={() => void putBack(task)}
+                    >
+                      <RotateCcw aria-hidden="true" className="size-5" />
+                      {t("restore")}
+                    </Button>
+                  ) : null}
+                  {task.purge ? (
+                    <Button
+                      variant="ghost"
+                      aria-label={t("purgeTask", { key: task.key })}
+                      onClick={(event) => {
+                        opener.current = { button: event.currentTarget, taskId: task.taskId };
+                        setPurging(task);
+                      }}
+                    >
+                      <Trash2 aria-hidden="true" className="size-5" />
+                      {t("purge")}
+                    </Button>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ul>
         </>
       )}
-      {query.isFetchNextPageError ? (
-        <FormMessage kind="error">{t("moreFailed")}</FormMessage>
-      ) : null}
+      {moreFailed ? <FormMessage kind="error">{t("moreFailed")}</FormMessage> : null}
       {more ? (
         <Button variant="secondary" aria-disabled={loading} onClick={() => void showMore()}>
           {t(loading ? "loading" : "showMore")}
         </Button>
       ) : null}
+      {purging === null ? null : (
+        <PurgeDialog task={purging} onPurge={() => purgeForever(purging)} onClose={closePurge} />
+      )}
     </section>
   );
 }

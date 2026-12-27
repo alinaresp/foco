@@ -24,6 +24,7 @@ import {
   overdueFocus,
   pingDb,
   purgeExpiredCredentials,
+  purgeTrash,
   releaseQuarantined,
   socketSession,
   verifyToken,
@@ -39,6 +40,9 @@ import { CLOSE_TRY_AGAIN, createHub, type Socket, type SocketData } from "./hub"
 import { isIdle, MAX_BUFFERED_BYTES, newLimits } from "./limits";
 import { CLOSE_POLICY, handleMessage, receive } from "./messages";
 import { createPresence } from "./presence";
+
+/** Tareas que se eliminan en cada transacción. */
+const TRASH_BATCH = 50;
 
 export interface WorkerOptions {
   db: Db;
@@ -492,8 +496,14 @@ export function startWorker(options: WorkerOptions): Worker {
     void catchUp().catch(report("barrido periódico"));
   }, options.sweepMs ?? 30_000);
   let purging: Promise<unknown> | null = null;
+  const emptyTrash = async () => {
+    for (let n = TRASH_BATCH; n === TRASH_BATCH && !stopped;) {
+      n = await purgeTrash(db, { batch: TRASH_BATCH });
+    }
+  };
   const purge = () => {
     purging ??= Promise.all([
+      emptyTrash().catch(report("purga de la papelera")),
       purgeExpiredCredentials(db).catch(report("borrado de credenciales caducadas")),
       cleanAttachments(db, options.storage).catch(report("limpieza de adjuntos")),
     ]).finally(() => {

@@ -1,8 +1,10 @@
 // ops.expired-credentials-purged en el worker: al arrancar y cada cierto tiempo borra las sesiones
-// caducadas y las verificaciones vencidas, sin tocar las vigentes. Y limpia los adjuntos (TRD D104).
+// caducadas y las verificaciones vencidas, sin tocar las vigentes. Y vacía la papelera y limpia
+// los adjuntos (TRD D112, D104).
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 import { bytes } from "../../../packages/core/test/attachments";
+import { createWorld } from "../../../packages/core/test/fixtures/world";
 import { setUp, until } from "../test/support";
 
 let s: Awaited<ReturnType<typeof setUp>>;
@@ -30,6 +32,27 @@ test("ops.expired-credentials-purged: las borra solo, una pasada tras otra", asy
     await until(async () => (await count("session")) === live);
     await until(async () => (await count("verification")) === 0);
   }
+});
+
+test("trash.purge-after-30-days: elimina lo que lleva 30 días en la papelera", async () => {
+  const world = await createWorld(s.db);
+  const { portada, nomina } = world.work.tasks;
+  for (const [id, days] of [
+    [portada.id, 31],
+    [nomina.id, 29],
+  ] as const) {
+    await s.db.execute(
+      sql`UPDATE tasks SET deleted_at = now() - make_interval(days => ${days}) WHERE id = ${id}`,
+    );
+  }
+  const left = async () =>
+    (
+      await s.db.execute<{ id: string }>(
+        sql`SELECT id FROM tasks WHERE id IN (${portada.id}, ${nomina.id})`,
+      )
+    ).rows;
+  await until(async () => (await left()).length === 1);
+  expect(await left()).toEqual([{ id: nomina.id }]);
 });
 
 test("limpia los adjuntos en cada pasada", async () => {

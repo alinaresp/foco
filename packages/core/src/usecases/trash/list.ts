@@ -26,10 +26,14 @@ export interface TrashedTask {
   project: string | null;
   /** Instante del envío, en ISO y UTC. */
   trashedAt: string;
+  /** Marca de ese envío, la que pide `purgeTask`. */
+  mark: string;
   /** Las subtareas que se fueron con ella y volverán con ella. */
   subtasks: number;
   /** `no`: no puede escribir en ella; las otras dos, qué lo impide aunque pueda. */
   restore: "yes" | "no" | "parent_trashed" | "project_archived";
+  /** Se ofrece «Eliminar para siempre»; `purgeTask` lo comprueba. */
+  purge: boolean;
 }
 
 export interface TrashList {
@@ -128,6 +132,16 @@ export const listTrash = readUseCase(
     const [first] = page;
     const last = page.at(-1);
     const team = !guest && first !== undefined && (await mayWrite(first));
+    // Es del rol, y nunca de un token: vale para todas.
+    const purge =
+      first !== undefined &&
+      (await can(tx, actor, "task.purge", {
+        kind: "task",
+        workspaceId,
+        projectId: first.projectId,
+        taskId: first.taskId,
+        parentTaskId: first.parentId,
+      }));
     const listed: TrashedTask[] = [];
     for (const row of page) {
       const write = guest ? await mayWrite(row) : team;
@@ -137,6 +151,7 @@ export const listTrash = readUseCase(
         title: row.title,
         project: row.projectVisible ? row.project : null,
         trashedAt: row.trashedAt,
+        mark: row.sentAt,
         subtasks: row.subtasks,
         restore: !write
           ? "no"
@@ -145,6 +160,7 @@ export const listTrash = readUseCase(
             : row.parentTrashed
               ? "parent_trashed"
               : "yes",
+        purge,
       });
     }
     return {

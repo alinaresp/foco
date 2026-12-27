@@ -11,7 +11,8 @@ import { expireAttachments } from "./expire";
 
 let db: Awaited<ReturnType<typeof createPgTestDb>>;
 beforeAll(async () => {
-  db = await createPgTestDb();
+  // En las dos conexiones: si una espera a la otra, falla en vez de quedarse colgado.
+  db = await createPgTestDb({ sessionSql: "SET statement_timeout = '10s'" });
 });
 afterAll(() => db.close());
 
@@ -36,7 +37,6 @@ test("race.expire-while-workspace-deleted: caduca los demás y el borrado termin
     // Como `deleteWorkspace`: primero el workspace y después, en cascada, lo suyo.
     await tx.select().from(organization).where(eq(organization.id, foc)).for("update");
     // Sin esperar: si esperase, este bloqueo no se soltaría nunca.
-    await tx.execute(sql`SET LOCAL statement_timeout = '10s'`);
     expect(await expire()).toBe(1);
     await tx.delete(organization).where(eq(organization.id, foc));
   });

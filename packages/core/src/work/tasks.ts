@@ -133,7 +133,8 @@ export async function resolveTask(
  * misma tarea van de uno en uno, y una transferencia (que cambia su tablero) espera. La
  * transferencia pide `update`: cambiar `board_id` toca la clave `(id, board_id)` de las subtareas, y
  * tomarlo desde el principio evita subir de `NO KEY UPDATE` a `UPDATE` con otro esperando.
- * Restaurar pide `allowTrashed`: es lo único que se hace con una tarea en la papelera.
+ * Restaurar y eliminar para siempre piden `allowTrashed`: es lo único que se hace con una tarea en la
+ * papelera. Eliminarla, también en un proyecto archivado (`allowArchived`).
  */
 export async function writableTask(
   tx: Tx,
@@ -142,14 +143,20 @@ export async function writableTask(
   options: {
     lock?: "no key update" | "update";
     allowTrashed?: boolean;
-    action?: "task.write" | "task.comment";
+    action?: "task.write" | "task.comment" | "task.purge";
+    allowArchived?: boolean;
   } = {},
 ): Promise<ResolvedTask> {
-  const { lock = "no key update", allowTrashed = false, action = "task.write" } = options;
+  const {
+    lock = "no key update",
+    allowTrashed = false,
+    allowArchived = false,
+    action = "task.write",
+  } = options;
   const found = await resolveTask(tx, ref, undefined, actor);
   const project = await resolveProject(tx, found.projectId, "share");
   await authorize(tx, actor, action, found);
-  if (project.archived) throw new Conflict("project_archived");
+  if (project.archived && !allowArchived) throw new Conflict("project_archived");
   await lockBoard(tx, found.boardId, "share");
   const task = await resolveTask(tx, found.taskId, lock);
   // Se transfirió entre la resolución y el bloqueo: se reintenta desde fuera.

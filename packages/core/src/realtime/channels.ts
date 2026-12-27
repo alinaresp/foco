@@ -83,6 +83,9 @@ export function accessLossAccounts(event: StoredEvent): readonly string[] | "eve
       return [event.payload.userId];
     case "workspace.deleted":
       return event.payload.memberIds;
+    // Nadie la puede leer ya, ni sus subtareas.
+    case "task.purged":
+      return "everyone";
     // Quien leía la tarea, o una de sus subtareas, por un grant del proyecto de origen: el evento no
     // dice quiénes son.
     case "task.transferred":
@@ -96,9 +99,20 @@ export function accessLossAccounts(event: StoredEvent): readonly string[] | "eve
 export const SUBTASK_EVENTS: ReadonlySet<string> = new Set<EventType>([
   "task.transferred",
   "task.trashed",
+  "task.purged",
   "task.restored",
 ]);
 export const changesSubtasks = (event: StoredEvent): boolean => SUBTASK_EVENTS.has(event.type);
+
+/** Lo que cambia la papelera. Un guest que solo tiene una tarea no oye el proyecto ni el tablero: a él
+ * le llega por su `user:`, si esa tarea es la suya. */
+export const TRASH_EVENTS = [
+  "task.trashed",
+  "task.restored",
+  "task.purged",
+] as const satisfies readonly EventType[];
+export const changesTrash = (event: Pick<StoredEvent, "type">): boolean =>
+  (TRASH_EVENTS as readonly string[]).includes(event.type);
 
 /** Eventos de un proyecto que cambian lo que se puede hacer con sus tareas, que el evento no nombra. */
 export const PROJECT_TASK_EVENTS: ReadonlySet<string> = new Set<EventType>([

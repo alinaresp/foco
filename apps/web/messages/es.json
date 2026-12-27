@@ -514,7 +514,7 @@
     "title": "Papelera",
     "region": "Tareas en la papelera",
     "empty": "La papelera está vacía",
-    "intro": "Restaurar una tarea la devuelve a su columna, con las subtareas que se enviaron con ella.",
+    "intro": "Restaurar una tarea la devuelve a su columna, con las subtareas que se enviaron con ella. A los 30 días se elimina para siempre.",
     "sent": "Enviada el {date}",
     "withSubtasks": "Subtareas que vuelven con ella: {count}",
     "restore": "Restaurar",
@@ -527,7 +527,16 @@
     "showMore": "Ver más",
     "loading": "Cargando…",
     "moreFailed": "No se han podido cargar más tareas. Inténtalo otra vez.",
-    "gone": "Ya no tienes acceso a esta papelera."
+    "gone": "Ya no tienes acceso a esta papelera.",
+    "purge": "Eliminar para siempre",
+    "purgeTask": "Eliminar para siempre {key}",
+    "purgeTitle": "¿Eliminar {key} para siempre?",
+    "purgeWarning": "Se eliminan también sus subtareas, comentarios y archivos. No se puede deshacer.",
+    "purging": "Eliminando…",
+    "purged": "{key} eliminada para siempre",
+    "purgeFailed": "No se ha podido eliminar. Inténtalo otra vez.",
+    "purgeChanged": "Ha cambiado mientras lo confirmabas y no se ha eliminado. Cierra este aviso y revísala.",
+    "cancel": "Cancelar"
   },
   "transfer": {
     "title": "Transferir {key}",
@@ -1186,7 +1195,8 @@
         "moved": "movió la tarea",
         "transferred": "pasó la tarea a otro tablero",
         "trashed": "envió la tarea a la papelera",
-        "restored": "restauró la tarea"
+        "restored": "restauró la tarea",
+        "purged": "eliminó la tarea para siempre"
       },
       "checklist": {
         "created": "creó una checklist",

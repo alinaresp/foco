@@ -58,11 +58,25 @@ function useRefreshNotifications(): () => void {
   );
 }
 
-/** Lo que se está buscando, si la búsqueda está abierta. */
-function useRefreshSearch(): () => void {
+/** Lo que se está buscando y la actividad abierta: con otro acceso, se ve otra cosa. */
+function useRefreshFound(): () => void {
   const queryClient = useQueryClient();
   const trpc = useTRPC();
-  return useMemo(() => refreshQueries(queryClient, trpc.search.pathFilter()), [queryClient, trpc]);
+  return useMemo(() => {
+    const search = refreshQueries(queryClient, trpc.search.pathFilter());
+    const activity = refreshQueries(queryClient, trpc.activity.pathFilter());
+    return () => {
+      search();
+      activity();
+    };
+  }, [queryClient, trpc]);
+}
+
+/** La papelera abierta: la cambian otras personas y, a los 30 días, el sistema. */
+function useRefreshTrash(): () => void {
+  const queryClient = useQueryClient();
+  const trpc = useTRPC();
+  return useMemo(() => refreshQueries(queryClient, trpc.trash.pathFilter()), [queryClient, trpc]);
 }
 
 /** Vuelve a pedir la página al servidor: la barra lateral, los nombres y el acceso. */
@@ -91,7 +105,11 @@ const STRUCTURE = /^(workspace|project|folder|board|member|grant)\./;
 
 /** Lo que puede ocultar un aviso, o volver a enseñarlo: su tarea o su comentario se van, o el acceso. */
 const HIDES_NOTICES =
-  /^(task\.(trashed|restored|transferred)|comment\.deleted|member\.removed|workspace\.deleted)$/;
+  /^(task\.(trashed|purged|restored|transferred)|comment\.deleted|member\.removed|workspace\.deleted)$/;
+
+/** Lo que cambia la papelera. A un guest le llega como `task.list_changed`. */
+const CHANGES_TRASH =
+  /^(task\.(trashed|purged|restored|list_changed)|project\.(un)?archived|grant\.own_changed)$/;
 
 /** Lo que se ve del marco. El workspace activo de la sesión no se ve y cambia al abrir otro. */
 const summary = (structure: WorkspaceStructure, workspaces: readonly WorkspaceOption[]) =>
@@ -105,7 +123,8 @@ export function useLiveShell(
   const refresh = useRefreshPage();
   const refreshTasks = useRefreshTasks();
   const refreshNotifications = useRefreshNotifications();
-  const refreshSearch = useRefreshSearch();
+  const refreshFound = useRefreshFound();
+  const refreshTrash = useRefreshTrash();
   const queryClient = useQueryClient();
   const trpc = useTRPC();
   const { slug } = structure;
@@ -132,7 +151,8 @@ export function useLiveShell(
       // Los tags son del workspace: no pasan por el canal de ningún tablero.
       // Y con otro acceso, lo que se puede hacer en las tareas a la vista es otra cosa.
       if (event.type.startsWith("tag.") || event.type === "grant.own_changed") refreshTasks();
-      if (event.type === "grant.own_changed") refreshSearch();
+      if (event.type === "grant.own_changed") refreshFound();
+      if (CHANGES_TRASH.test(event.type)) refreshTrash();
       // Con otro acceso, también son otros los avisos que se pueden ver.
       if (
         event.type.startsWith("notification.") ||
@@ -144,7 +164,8 @@ export function useLiveShell(
     },
     resync: (first) => {
       refreshNotifications();
-      refreshSearch();
+      refreshFound();
+      refreshTrash();
       if (first) {
         checking.current?.abort();
         checking.current = new AbortController();

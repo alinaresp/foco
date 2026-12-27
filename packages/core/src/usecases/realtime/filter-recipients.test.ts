@@ -233,6 +233,27 @@ describe("canales de proyecto, tablero y tarea", () => {
     expect(new Set(Object.values(kinds(other)))).toEqual(new Set(["skip"]));
   });
 
+  test("al eliminarse una para siempre, quien lee su proyecto sabe que algo cambió, y nada más", async () => {
+    const gone = { id: crypto.randomUUID() };
+    const event = taskEvent(gone, tablero(), {
+      type: "task.purged",
+      payload: { title: "Ya no está", subtasks: 0 },
+    });
+    const outcomes = await at(event, `project:${event.projectId}`);
+    expect(kinds(outcomes)).toMatchObject({
+      member: "event",
+      guestView: "event",
+      guestComment: "lost",
+      outsider: "lost",
+    });
+    expect(sentTo(outcomes, "guestView")).toEqual({
+      id: envelope.id,
+      seq: envelope.seq,
+      createdAt: envelope.createdAt,
+      type: "task.list_changed",
+    });
+  });
+
   test("un evento de una tarea que hoy está en otro proyecto no llega al guest del de entonces", async () => {
     // Ocurrió en «Tablero», pero hoy «Nómina» vive en «Interno»: sigue en el canal, sin el evento.
     const event = taskEvent(world.work.tasks.nomina, tablero(), renamed);
@@ -575,6 +596,20 @@ describe("lo que un guest no puede oír por el workspace", () => {
     expect(await decide(settings, channel, guestView)).toEqual(
       notice(settings, "notification.settings_changed"),
     );
+  });
+
+  test("ws.guest-hears-trash: sin decir qué tarea, y solo a un guest", async () => {
+    const { guestComment, member, outsider } = world.people;
+    const event = {
+      ...inFoc({ type: "task.restored", payload: { title: "Secreto" } as never }),
+      taskId: world.work.tasks.portada.id,
+    } as StoredEvent;
+    expect(await decide(event, `user:${guestComment}`, guestComment)).toEqual(
+      notice(event, "task.list_changed"),
+    );
+    for (const who of [member, outsider]) {
+      expect(await decide(event, `user:${who}`, who)).toEqual({ kind: "skip" });
+    }
   });
 
   test("ws.guest-hears-tags-and-columns: sin el nombre del tag ni el de la columna", async () => {

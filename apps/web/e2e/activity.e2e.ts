@@ -73,6 +73,15 @@ test("la actividad llega en vivo, y un guest solo ve la de lo suyo", async ({ pa
   await expect(entries(guest).first()).toContainText("ruperta cambió la tarea");
   await expect(entries(guest).filter({ hasText: "Descartada" })).toHaveCount(0);
   expect(await textOutsideCatalog(guest)).toEqual([]);
+  // Un archivo sin publicar solo sale en la suya, y al momento.
+  await guest
+    .locator('input[type="file"]')
+    .last()
+    .setInputFiles([{ name: "nota.txt", mimeType: "text/plain", buffer: Buffer.from("hola") }]);
+  await expect(entries(guest).first()).toContainText("ruperta subió un archivo sin publicar");
+  await page.goto(`/t/${task.key}`);
+  await page.getByRole("button", { name: "Ver la actividad" }).click();
+  await expect(entries(page).first()).toContainText("ruperta cambió la tarea");
   await expect(guest.getByRole("link", { name: "Actividad" })).toHaveCount(0);
   const missing = await guest.goto(`/w/${slug}/actividad`);
   expect(missing?.status()).toBe(404);

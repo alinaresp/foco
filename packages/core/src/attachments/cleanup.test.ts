@@ -112,6 +112,31 @@ test("un archivo que no se puede borrar no detiene a los demás, y sigue apuntad
   expect(await cleanAttachments(db, temp.storage)).toMatchObject({ removed: 1 });
 });
 
+test("muchos que no se pueden borrar tampoco tapan a los siguientes", async () => {
+  const stuck: string[] = Array.from({ length: 120 }, () => crypto.randomUUID());
+  const fine = await loose(crypto.randomUUID(), 30);
+  // Todos a la vez, y el que sí se puede, el último.
+  await db.execute(sql`INSERT INTO attachment_removals (storage_key, workspace_id, size_bytes, removed_at)
+                       VALUES (${fine}, ${world.workspaces.foc}, 5, now() - interval '2 days')`);
+  for (const key of stuck) {
+    await db.execute(sql`INSERT INTO attachment_removals (storage_key, workspace_id, size_bytes, removed_at)
+                         VALUES (${key}, ${world.workspaces.foc}, 5, '2036-01-01'::timestamptz - interval '20 years')`);
+  }
+  const storage = {
+    ...temp.storage,
+    delete: async (key: string) => {
+      if (stuck.includes(key)) throw new Error("EIO");
+      await temp.storage.delete(key);
+    },
+  };
+  await expect(cleanAttachments(db, storage, { batch: 7 })).rejects.toThrow(
+    "120 archivos sin borrar",
+  );
+  expect(await temp.files()).not.toContain(fine);
+  expect(await db.select().from(attachmentRemovals)).toHaveLength(120);
+  expect(await cleanAttachments(db, temp.storage)).toMatchObject({ removed: 120 });
+});
+
 test("attachments.path-outside-dir: la limpieza no sale del directorio ni toca lo que no es suyo", async () => {
   const outside = join(temp.dir, "fuera");
   await mkdir(outside);

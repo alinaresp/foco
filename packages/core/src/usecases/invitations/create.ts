@@ -5,7 +5,7 @@
 // owner, admin o member, no se crea nada.
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { type Actor, authorize } from "../../auth/can";
-import { lockWorkspaceForWrite, resolveGrantTarget } from "../../auth/resolve";
+import { lockGrantTarget, lockWorkspaceForWrite, resolveGrantTarget } from "../../auth/resolve";
 import { invitation, member, user } from "../../db/schema/auth";
 import { Conflict, Forbidden, Invalid, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
@@ -69,6 +69,11 @@ export const createInvitation = writeUseCase(
     // Una operación a la vez por invitado: dos admins a la vez no dejan dos enlaces, y una
     // aceptación en curso termina antes de decidir si ya es miembro.
     await lockInvitee(tx, workspaceId, email.data);
+    if (grant !== null) {
+      await lockGrantTarget(tx, grant);
+      // Pudo esperar a que la eliminaran para siempre.
+      if ((await resolveGrantTarget(tx, grant)) !== workspaceId) throw new NotFound("grant_target");
+    }
     // Bloquea la membresía: quitarla o cambiar su rol espera, y así borra el grant que se suma.
     const [existing] = await tx
       .select({ userId: member.userId, role: member.role })

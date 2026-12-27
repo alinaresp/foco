@@ -27,7 +27,8 @@ export interface Storage {
   stat(key: string): Promise<StoredFile | null>;
   /** Sin error si ya no estaba. */
   delete(key: string): Promise<void>;
-  /** Borra las subidas que se quedaron a medias y no se tocan desde antes de `before`; cuántas. */
+  /** Borra las subidas que se quedaron a medias y no se tocan desde antes de `before`; cuántas. Falla
+   * al final si alguna no se ha podido, con las demás ya borradas. */
   deletePartials(before: Temporal.Instant): Promise<number>;
   /** Las claves de todo lo guardado. */
   list(): AsyncIterable<string>;
@@ -160,19 +161,21 @@ export function createLocalStorage(directory: string): Storage {
 
     async deletePartials(before) {
       let total = 0;
+      const errors: unknown[] = [];
       for await (const name of names()) {
         const key = name.slice(0, -PARTIAL.length);
         if (!name.endsWith(PARTIAL) || uuidOrNull(key) !== key) continue;
         const path = pathOf(key) + PARTIAL;
-        const { mtimeMs } = await lstat(path).catch((error: unknown) => {
-          // Terminó de subirse entretanto.
-          if (isMissing(error)) return { mtimeMs: Infinity };
-          throw error;
-        });
-        if (mtimeMs >= before.epochMilliseconds) continue;
-        await unlinkIfThere(path);
-        total += 1;
+        try {
+          if ((await lstat(path)).mtimeMs >= before.epochMilliseconds) continue;
+          await unlinkIfThere(path);
+          total += 1;
+        } catch (error) {
+          // Si ya no está, terminó de subirse entretanto.
+          if (!isMissing(error) && errors.length < 20) errors.push(error);
+        }
       }
+      if (errors.length > 0) throw new AggregateError(errors, "subidas a medias sin borrar");
       return total;
     },
 

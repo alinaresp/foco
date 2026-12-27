@@ -1,7 +1,7 @@
 // Limpieza de adjuntos, en el worker cada hora (TRD D41, D104). Un archivo se va, como pronto, un día
 // después de dejar de tener fila: así la copia de la base y la de los archivos, que no son del mismo
 // instante, siguen casando. Solo toca lo que hay en `Storage`, que no sale de su directorio.
-import { and, asc, eq, inArray, lt, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { attachmentRemovals, attachments } from "../db/schema/attachments";
 import { expireAttachments } from "../usecases/attachments/expire";
@@ -9,8 +9,8 @@ import type { Storage } from "./storage";
 
 export const KEEP_HOURS = 24;
 const BATCH = 500;
-/** Con tantos fallos no es un archivo: es el disco. */
-const MAX_FAILURES = 100;
+/** Los errores que se guardan para contarlos; los demás solo suman. */
+const KEPT_ERRORS = 20;
 
 export interface Cleanup {
   /** Subidos y sin publicar. */
@@ -23,25 +23,25 @@ export interface Cleanup {
 
 /** Un archivo que no se puede borrar no detiene a los demás; se intenta otra vez en la siguiente pasada. */
 class Failures {
-  readonly keys = new Set<string>();
   readonly #errors: unknown[] = [];
+  #count = 0;
 
   /** ¿Se ha podido? */
-  async attempt(key: string, work: () => Promise<unknown>): Promise<boolean> {
+  async attempt(work: () => Promise<unknown>): Promise<boolean> {
     try {
       await work();
       return true;
     } catch (error) {
-      this.keys.add(key);
-      this.#errors.push(error);
-      if (this.#errors.length >= MAX_FAILURES) this.throwIfAny();
+      this.#count += 1;
+      if (this.#errors.length < KEPT_ERRORS) this.#errors.push(error);
       return false;
     }
   }
 
   throwIfAny(): void {
-    const { length } = this.#errors;
-    if (length > 0) throw new AggregateError(this.#errors, `${length} archivos sin borrar`);
+    if (this.#count > 0) {
+      throw new AggregateError(this.#errors, `${this.#count} archivos sin borrar`);
+    }
   }
 }
 
@@ -53,23 +53,32 @@ async function removeGone(
   batch: number,
   failures: Failures,
 ): Promise<number> {
+  // Se avanza tras el último, se haya podido borrar o no: los que fallan no tapan a los siguientes.
+  let last: { key: string; at: string } | null = null;
   for (let total = 0; ;) {
-    const due = await db
-      .select({ key: attachmentRemovals.storageKey })
+    const due: { key: string; at: string }[] = await db
+      .select({
+        key: attachmentRemovals.storageKey,
+        at: sql<string>`${attachmentRemovals.removedAt}::text`,
+      })
       .from(attachmentRemovals)
       .where(
         and(
           lt(attachmentRemovals.removedAt, sql`now() - make_interval(hours => ${KEEP_HOURS})`),
-          notInArray(attachmentRemovals.storageKey, [...failures.keys]),
+          last === null
+            ? undefined
+            : sql`(${attachmentRemovals.removedAt}, ${attachmentRemovals.storageKey}) >
+                (${last.at}::timestamptz, ${last.key})`,
         ),
       )
-      .orderBy(asc(attachmentRemovals.removedAt))
+      .orderBy(asc(attachmentRemovals.removedAt), asc(attachmentRemovals.storageKey))
       .limit(batch);
     for (const { key } of due) {
-      if (!(await failures.attempt(key, () => storage.delete(key)))) continue;
+      if (!(await failures.attempt(() => storage.delete(key)))) continue;
       await db.delete(attachmentRemovals).where(eq(attachmentRemovals.storageKey, key));
       total += 1;
     }
+    last = due.at(-1) ?? null;
     if (due.length < batch) return total;
   }
 }
@@ -82,7 +91,7 @@ async function removeOrphans(
   failures: Failures,
 ): Promise<number> {
   let total = 0;
-  await failures.attempt("", async () => {
+  await failures.attempt(async () => {
     total += await storage.deletePartials(before);
   });
   const check = async (keys: string[]) => {
@@ -101,7 +110,7 @@ async function removeOrphans(
     for (const key of keys) {
       if (kept.has(key)) continue;
       // Uno reciente puede ser de una subida que está a punto de apuntarse.
-      await failures.attempt(key, async () => {
+      await failures.attempt(async () => {
         const file = await storage.stat(key);
         if (file === null || Temporal.Instant.compare(file.modifiedAt, before) >= 0) return;
         await storage.delete(key);

@@ -3,6 +3,8 @@
 // número fijo de consultas, sean cuantos sean los eventos y las cuentas.
 // - Quien ya no puede leer el canal lo pierde (`lost`). Quien sí, pero no la tarea del evento, no
 //   recibe nada; si es la transferencia que la sacó de su tablero o proyecto, `task.left`.
+// - Una tarea eliminada para siempre ya no la lee nadie: por el canal de su proyecto sale solo que algo
+//   cambió (`task.list_changed`), para quien no puede oír el workspace.
 // - Por el canal de una subtarea, lo que cambió con su padre va como `task.parent_changed`; por el de
 //   la tarea padre, lo que cambia en una subtarea, como `task.subtask_changed`.
 // - Por el canal de una tarea, que su proyecto se archivó o se desarchivó va como
@@ -18,7 +20,8 @@
 // - `user:<id>`: `workspace.deleted` llega a cada exmiembro proyectado, sin la lista de miembros; y los
 //   de foco de la cuenta, sin su tarea si hoy no puede leerla (adv.pomodoro.stats-hide-lost-access).
 //   Que cambió a qué llega la cuenta va como `grant.own_changed`, y a un guest, que cambiaron los tags,
-//   como `tag.list_changed`: sin nada más, porque el workspace no puede oírlo.
+//   como `tag.list_changed`; y a quien solo tiene una tarea, que cambió su papelera, como
+//   `task.list_changed`: sin nada más, porque el workspace no puede oírlo.
 // - Un aviso, solo a su cuenta y solo que lo hay: qué dice se lee con sus permisos de hoy.
 import { roleAllows } from "../auth/can";
 import { loadReadAccess } from "../auth/read-access";
@@ -31,6 +34,7 @@ import {
   changesSubtasks,
   changesTags,
   changesTaskTime,
+  changesTrash,
   eventChannels,
   isFocusEvent,
   isNotificationEvent,
@@ -124,6 +128,12 @@ function forAccount(
         kind: "event",
         event: { id, seq, createdAt, type: "grant.own_changed" },
       });
+    } else if (own && guest && changesTrash(event)) {
+      // Solo llega aquí si alcanza a una tarea suya (`grantsHearingTrash`).
+      outcomes.set(userId, {
+        kind: "event",
+        event: { id, seq, createdAt, type: "task.list_changed" },
+      });
     } else if (own && guest && changesTags(event)) {
       outcomes.set(userId, {
         kind: "event",
@@ -149,7 +159,9 @@ export async function decideOutcomes(
     );
     const readable = await readableBy(tx, channel.id, taskIds);
     const tagged = input.events.flatMap((event) =>
-      changesTags(event) && event.workspaceId !== null ? [event.workspaceId] : [],
+      (changesTags(event) || changesTrash(event)) && event.workspaceId !== null
+        ? [event.workspaceId]
+        : [],
     );
     const access = await loadReadAccess(tx, [channel.id], tagged);
     return input.events.map((event) => {
@@ -250,7 +262,10 @@ export async function decideOutcomes(
         continue;
       }
       const manager = roleAllows(role, "members.manage");
-      if (channel.kind !== "ws" && task !== null && !reads(userId, task)) {
+      if (channel.kind === "project" && event.type === "task.purged") {
+        const event = { id, seq, createdAt, type: "task.list_changed" };
+        outcomes.set(userId, { kind: "event", event });
+      } else if (channel.kind !== "ws" && task !== null && !reads(userId, task)) {
         outcomes.set(
           userId,
           leaves

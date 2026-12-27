@@ -3,6 +3,7 @@
 import { eq, sql } from "drizzle-orm";
 import type { Tx } from "../db/client";
 import { organization } from "../db/schema/auth";
+import { tasks } from "../db/schema/work";
 import { NotFound } from "../errors";
 import type { ResolvedResource } from "./can";
 import { uuidOrNull } from "../schemas/id";
@@ -45,6 +46,18 @@ export async function lockWorkspaceForWrite(
     .for(mode === "accept" ? "key share" : "no key update");
   if (row === undefined) throw new NotFound("workspace");
   return { kind: "workspace", workspaceId: row.id };
+}
+
+/** Antes de escribir un grant sobre una tarea: quien la elimina para siempre espera a que se confirme y
+ * se lo lleva (`purgeTasks`); si llegó antes, después ya no existe. Va antes que la invitación, en el
+ * mismo orden que la purga. */
+export async function lockGrantTarget(
+  tx: Tx,
+  target: { resourceType: string; resourceId: string },
+): Promise<void> {
+  const id = target.resourceType === "task" ? uuidOrNull(target.resourceId) : null;
+  if (id === null) return;
+  await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, id)).for("key share");
 }
 
 /** Workspace del recurso al que apunta un grant (vista `grant_targets`), o `null` si no existe. */

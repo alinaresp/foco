@@ -342,6 +342,19 @@ describe("llamadas desde el servidor de la web", () => {
     expect(modes).toEqual([true]);
   });
 
+  test("trash.purge-needs-fresh-session: eliminar para siempre lee la sesión de la base", async () => {
+    const modes: boolean[] = [];
+    const api = caller(async (headers, fresh) => {
+      modes.push(fresh);
+      return headerSession(headers, fresh, null);
+    })(new Headers({ "x-test-user": world.people.owner }));
+    const failure = await api.tasks
+      .purge({ taskId: NO_SESSION, trashedAt: "0" })
+      .catch((error: unknown) => error);
+    expect((failure as PublicError).code).toBe("NOT_FOUND");
+    expect(modes).toEqual([true]);
+  });
+
   test("sin sesión o sin acceso: el mismo error público que por HTTP", async () => {
     const api = caller(headerSession);
     const anonymous = await api(new Headers())

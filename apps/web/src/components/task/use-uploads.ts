@@ -7,7 +7,7 @@ import {
   FILE_NAME_HEADER,
   MAX_ATTACHMENTS,
 } from "@foco/core/attachment-forms";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTRPC } from "../api/trpc";
 
@@ -78,7 +78,15 @@ export interface Uploads {
 
 export function useUploads(taskId: string): Uploads {
   const trpc = useTRPC();
-  const { mutate: removeDraft } = useMutation(trpc.attachments.remove.mutationOptions());
+  const queryClient = useQueryClient();
+  /** Solo quien los sube ve en la actividad los que no ha publicado: no llega ningún aviso. */
+  const refreshActivity = useCallback(
+    () => void queryClient.invalidateQueries(trpc.activity.pathFilter()),
+    [queryClient, trpc],
+  );
+  const { mutate: removeDraft } = useMutation(
+    trpc.attachments.remove.mutationOptions({ onSuccess: refreshActivity }),
+  );
   const [list, setList] = useState<readonly Upload[]>([]);
   const running = useRef<{ key: string; abort: () => void } | null>(null);
 
@@ -97,12 +105,13 @@ export function useUploads(taskId: string): Uploads {
     void done.then(({ attachmentId, reason }) => {
       const wanted = running.current?.key === key;
       if (wanted) running.current = null;
+      if (attachmentId !== null) refreshActivity();
       // Se quitó justo cuando acababa de subirse.
       if (!wanted && attachmentId !== null) removeDraft({ attachmentId });
       if (wanted)
         change(key, { state: attachmentId === null ? "failed" : "done", attachmentId, reason });
     });
-  }, [busy, change, next, removeDraft, taskId]);
+  }, [busy, change, next, refreshActivity, removeDraft, taskId]);
 
   // Al irse, lo que está a medias se corta; lo subido sin publicar caduca solo.
   useEffect(

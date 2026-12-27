@@ -240,3 +240,5 @@ export { projectActivity } from "./usecases/activity/project";
 export { taskActivity } from "./usecases/activity/task";
 export type { Activity, ActivityEntry } from "./activity/views";
 export type { ActivityField, ActivityKind } from "./activity/values";
+export { purgeTask } from "./usecases/tasks/purge";
+export { purgeTrash } from "./usecases/trash/purge";

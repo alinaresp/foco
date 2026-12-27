@@ -540,3 +540,26 @@ test("ws.guest-hears-tags-and-columns: las columnas del tablero de la tarea, des
   expect(found).toMatchObject({ events: [{}, { type: "task.column_changed" }] });
   expect(JSON.stringify(found)).not.toContain("Secreto");
 });
+
+test("ws.guest-hears-trash: también al reconectar, solo lo de su tarea", async () => {
+  const me = world.people.guestComment;
+  const { portada, boceto, nomina } = tasks();
+  const trashed = (ago: number, taskId: string) =>
+    put(ago, { type: "task.trashed", taskId, payload: { title: "Secreto", subtasks: 0 } });
+  const since = await put(60, {
+    type: "grant.created",
+    payload: { userId: me, resourceType: "task", resourceId: portada.id, level: "edit" },
+  });
+  const own = await trashed(20, portada.id);
+  const child = await trashed(18, boceto.id);
+  await trashed(16, nomina.id);
+  const purged = await put(14, {
+    type: "task.purged",
+    taskId: crypto.randomUUID(),
+    payload: { title: "Secreto", subtasks: 0, parentId: portada.id },
+  });
+  const found = await replay("guestComment", `user:${me}`, since);
+  expect(ids(found)).toEqual([own, child, purged]);
+  expect(found).toMatchObject({ events: Array(3).fill({ type: "task.list_changed" }) });
+  expect(JSON.stringify(found)).not.toMatch(/Secreto|taskId|payload/);
+});

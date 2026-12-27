@@ -7,13 +7,14 @@ import { eventActor } from "../../events/actor";
 import { stepAfter } from "../../focus/cycle";
 import { finishedAt } from "../../focus/elapsed";
 import {
+  activeSession,
   closeSession,
   focusAccount,
   lastInCycle,
-  lockActiveSession,
   nowAfter,
   openSession,
   serverNow,
+  takeFocusTurn,
 } from "../../focus/session";
 import { focusSettings } from "../../focus/settings";
 import { type FocusState, focusState } from "../../focus/state";
@@ -47,7 +48,13 @@ export const startFocus = writeUseCase(
     if (input.taskId !== undefined && actor.via === "token" && !actor.scopes.includes("read")) {
       throw new Forbidden("task", "task.read");
     }
-    const active = await lockActiveSession(tx, userId);
+    const seen = await takeFocusTurn(tx, userId);
+    if (seen !== null && finishedAt(seen, await nowAfter(tx, seen)) === null) {
+      throw new Conflict("focus_active");
+    }
+    // La tarea, antes que la sesión: eliminarla para siempre la bloquea y luego la quita de sus sesiones.
+    const task = input.taskId === undefined ? null : await taskToFocus(tx, actor, input.taskId);
+    const active = await activeSession(tx, { userId }, { lock: true });
     if (active !== null) {
       const now = await nowAfter(tx, active);
       const finished = finishedAt(active, now);
@@ -56,7 +63,6 @@ export const startFocus = writeUseCase(
       await closeSession(ctx, active, "completed", finished, { userId, client: "system" });
     }
 
-    const task = input.taskId === undefined ? null : await taskToFocus(tx, actor, input.taskId);
     const now = await serverNow(tx);
     const step = stepAfter(
       await lastInCycle(tx, userId, now),

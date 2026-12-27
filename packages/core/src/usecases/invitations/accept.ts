@@ -4,7 +4,7 @@
 // invitación como aceptada y emite. Si algo falla, no queda nada.
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Actor } from "../../auth/can";
-import { lockWorkspaceForWrite, resolveGrantTarget } from "../../auth/resolve";
+import { lockGrantTarget, lockWorkspaceForWrite, resolveGrantTarget } from "../../auth/resolve";
 import { type MemberRole, memberRole } from "../../auth/roles";
 import { invitation, member, organization, user } from "../../db/schema/auth";
 import { tasks } from "../../db/schema/work";
@@ -24,10 +24,14 @@ export const acceptInvitation = writeUseCase(
     if (actor.via !== "session") throw new NotFound("invitation");
     const invitationId = uuidOrNull(input.invitationId);
     if (invitationId === null) throw new NotFound("invitation");
-    // Orden de bloqueo común (workspace, invitado, invitación): primero se mira de qué workspace
-    // y email es, sin bloquear; luego se bloquea todo y se vuelve a leer.
+    // Orden de bloqueo común (workspace, invitado, tarea, invitación): primero se mira de qué
+    // workspace, email y tarea es, sin bloquear; luego se bloquea todo y se vuelve a leer.
     const [target] = await tx
-      .select({ workspaceId: invitation.organizationId, email: invitation.email })
+      .select({
+        workspaceId: invitation.organizationId,
+        email: invitation.email,
+        grant: invitation.grant,
+      })
       .from(invitation)
       .where(eq(invitation.id, invitationId));
     if (target === undefined) throw new NotFound("invitation");
@@ -35,6 +39,8 @@ export const acceptInvitation = writeUseCase(
       throw error instanceof NotFound ? new NotFound("invitation") : error;
     });
     await lockInvitee(tx, target.workspaceId, target.email);
+    const shared = grantSpec.safeParse(target.grant);
+    if (shared.success) await lockGrantTarget(tx, shared.data);
     // Dos aceptaciones de la misma invitación a la vez se ejecutan una tras otra.
     const [row] = await tx
       .select({

@@ -453,7 +453,7 @@ test("la vista de papelera lista lo enviado, restaura y sigue con «Ver más»",
       title,
       ...(parentId === undefined ? {} : { parentId }),
     });
-  const trash = (taskId: string) => mutate(page, "tasks.trash", { taskId });
+  const trash = (taskId: string) => mutate<{ trashedAt: string }>(page, "tasks.trash", { taskId });
   const boardUrl = `/w/${slug}/p/${casa.slug}/b/${board.slug}`;
   const parent = await create("Con familia");
   const child = await create("Primera hija", parent.taskId);
@@ -510,8 +510,54 @@ test("la vista de papelera lista lo enviado, restaura y sigue con «Ver más»",
     await expect(titlesIn(page, "Por hacer")).toHaveText(["Con familia"]);
   });
 
+  await test.step("eliminar para siempre pide confirmarlo, y el foco no se pierde", async () => {
+    const first = await create("Para siempre");
+    const second = await create("Se queda");
+    const third = await create("La elimina otra persona");
+    const other = await trash(third.taskId);
+    const sent = await trash(second.taskId);
+    await trash(first.taskId);
+    await page.goto(`/w/${slug}/papelera`);
+    const purge = page.getByRole("button", { name: `Eliminar para siempre ${first.key}` });
+    await expect(page.getByRole("link", { name: "La elimina otra persona" })).toBeVisible();
+    // La elimina otra persona: se va de aquí sin recargar.
+    await mutate(page, "tasks.purge", { taskId: third.taskId, trashedAt: other.trashedAt });
+    await expect(page.getByRole("link", { name: "La elimina otra persona" })).toHaveCount(0);
+    await purge.click();
+    const dialog = page.getByRole("dialog", { name: `¿Eliminar ${first.key} para siempre?` });
+    await expect(dialog).toContainText("Para siempre");
+    const cancel = dialog.getByRole("button", { name: "Cancelar" });
+    await expect(cancel).toBeFocused();
+    expect(await textOutsideCatalog(page)).toEqual([]);
+    expect(await violations(page)).toEqual([]);
+    await cancel.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(purge).toBeFocused();
+    // Con la confirmación abierta la restauran y la vuelven a enviar: ya no es la que se confirmó.
+    await purge.click();
+    const confirm = dialog.getByRole("button", { name: "Eliminar para siempre" });
+    await mutate(page, "tasks.restore", { taskId: first.taskId });
+    await trash(first.taskId);
+    await confirm.click();
+    await expect(dialog).toContainText("Ha cambiado mientras lo confirmabas");
+    await cancel.click();
+    await expect(dialog).toHaveCount(0);
+    await purge.click();
+    await confirm.click();
+    await expect(page.getByRole("link", { name: "Para siempre" })).toHaveCount(0);
+    await expect(page.getByText(`${first.key} eliminada para siempre`)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Se queda" })).toBeFocused();
+    expect((await page.goto(`/t/${first.key}`))?.status()).toBe(404);
+    await page.goto(`/w/${slug}/actividad`);
+    const last = page.getByRole("list", { name: "Actividad" }).getByRole("listitem").first();
+    await expect(last).toContainText("eliminó la tarea para siempre");
+    await expect(last).toContainText(`${first.key} Para siempre`);
+    await expect(last.getByRole("link")).toHaveCount(0);
+    await mutate(page, "tasks.purge", { taskId: second.taskId, trashedAt: sent.trashedAt });
+  });
+
   await test.step("más de una página, y en móvil sin desplazamiento a lo ancho", async () => {
-    for (let i = 1; i <= 52; i += 1) await trash((await create(`Trasto ${i}.`)).taskId);
+    for (let i = 1; i <= 54; i += 1) await trash((await create(`Trasto ${i}.`)).taskId);
     await page.setViewportSize({ width: 375, height: 700 });
     await page.goto(`/w/${slug}/papelera`);
     const links = list.getByRole("listitem").getByRole("link");
@@ -525,13 +571,19 @@ test("la vista de papelera lista lo enviado, restaura y sigue con «Ver más»",
     await page.unroute("**/api/trpc/trash.list*");
     const newest = await query<{ tasks: { key: string }[] }>(page, "trash.list", { workspaceId });
     await restore(newest.tasks[0]!.key).click();
-    await expect(page.getByRole("link", { name: "Trasto 52." })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Trasto 51." })).toBeFocused();
-    // Otra sesión restaura una de las que se ven: «Ver más» no se salta ninguna.
-    const seen = await query<{ tasks: { taskId: string }[] }>(page, "trash.list", { workspaceId });
-    await mutate(page, "tasks.restore", { taskId: seen.tasks[3]!.taskId });
+    await expect(page.getByRole("link", { name: "Trasto 54." })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Trasto 53." })).toBeFocused();
+    // Otra sesión restaura una de las que se ven: se va sola y «Ver más» no se salta ninguna.
+    const seen = await query<{ tasks: { taskId: string; title: string }[] }>(page, "trash.list", {
+      workspaceId,
+    });
+    const { taskId, title } = seen.tasks[3]!;
+    await mutate(page, "tasks.restore", { taskId });
+    await expect(page.getByRole("link", { name: title, exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Trasto 3.", exact: true })).toBeVisible();
     await moreButton.click();
-    await expect(page.getByRole("link", { name: "Trasto 1.", exact: true })).toBeFocused();
+    await expect(page.getByRole("link", { name: "Trasto 2.", exact: true })).toBeFocused();
+    await expect(page.getByRole("link", { name: "Trasto 1.", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Ver más" })).toHaveCount(0);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),

@@ -72,12 +72,11 @@ export async function focusTurn(tx: Tx, userId: string): Promise<void> {
 }
 
 /**
- * La sesión activa, para cambiarla o empezar otra. Los cambios de foco de una cuenta van de uno en
- * uno: así quien esperó ve la sesión y el ciclo que dejó el anterior. Después se bloquean su
- * workspace, que el evento va a necesitar, y la sesión, en el orden del borrado de un workspace
- * (TRD D43): al revés, los dos se esperarían en círculo.
+ * Toma el turno de la cuenta y devuelve su sesión activa, aún sin bloquear. Los cambios de foco de una
+ * cuenta van de uno en uno: así quien esperó ve la sesión y el ciclo que dejó el anterior. Bloquea el
+ * workspace de la sesión, que el evento va a necesitar.
  */
-export async function lockActiveSession(tx: Tx, userId: string): Promise<StoredSession | null> {
+export async function takeFocusTurn(tx: Tx, userId: string): Promise<StoredSession | null> {
   await focusTurn(tx, userId);
   const seen = await activeSession(tx, { userId });
   if (seen !== null && seen.workspaceId !== null) {
@@ -87,6 +86,15 @@ export async function lockActiveSession(tx: Tx, userId: string): Promise<StoredS
       .where(eq(organization.id, seen.workspaceId))
       .for("key share");
   }
+  return seen;
+}
+
+/**
+ * La sesión activa, para cambiarla. La sesión se bloquea después de su workspace, en el orden del
+ * borrado de un workspace (TRD D43): al revés, los dos se esperarían en círculo.
+ */
+export async function lockActiveSession(tx: Tx, userId: string): Promise<StoredSession | null> {
+  await takeFocusTurn(tx, userId);
   return activeSession(tx, { userId }, { lock: true });
 }
 

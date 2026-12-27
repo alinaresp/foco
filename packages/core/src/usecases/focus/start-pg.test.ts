@@ -7,7 +7,9 @@ import { session, token } from "../../../test/invitations";
 import { createPgTestDb, waitForBackend, waitForBlockedBy } from "../../../test/pg";
 import { pgWorkspace } from "../../../test/pg-workspace";
 import { addBoard, addTask } from "../../../test/work";
-import { NotFound } from "../../errors";
+import { Conflict, NotFound } from "../../errors";
+import { purgeTask } from "../tasks/purge";
+import { trashTask } from "../tasks/trash";
 import { completeFocus } from "./complete";
 import { pauseFocus } from "./pause";
 import { resumeFocus } from "./resume";
@@ -293,4 +295,31 @@ test("pausar mientras se borra el workspace de la tarea no se bloquea: la sesió
     await tx.execute(sql`DELETE FROM organization WHERE id = ${workspaceId}`);
   });
   expect(await pausing).toMatchObject({ session: { status: "paused", task: null } });
+});
+
+test("race.purge-while-focus-starts: eliminar la tarea de un foco que acabó mientras empieza otro en ella", async () => {
+  const { ownerId, workspaceId: ws, projectId: project } = await pgWorkspace(db, "PUR");
+  const board = await addBoard(db, { workspaceId: ws, projectId: project });
+  const { id: taskId } = await addTask(db, {
+    workspaceId: ws,
+    boardId: board.boardId,
+    columnId: board.columns.active,
+  });
+  const actor = session(ownerId);
+  await startFocus(db, { actor, kind: "focus", taskId });
+  await passMinutes(db, ownerId, 60);
+  const { trashedAt } = await trashTask(db, { actor, taskId });
+  await db.execute(sql`CREATE FUNCTION slow_close() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN PERFORM pg_sleep(0.5); RETURN NEW; END $$`);
+  await db.execute(sql`CREATE TRIGGER slow_close BEFORE UPDATE ON pomodoro_sessions
+    FOR EACH ROW WHEN (NEW.status = 'completed') EXECUTE FUNCTION slow_close()`);
+  try {
+    const starting = startFocus(db, { actor, kind: "focus", taskId }).catch((error) => error);
+    // Si cierra la sesión antes de mirar la tarea, la tiene ya bloqueada cuando llega quien elimina.
+    await Promise.race([starting, waitForBackend(db, "PgSleep").catch(() => undefined)]);
+    await purgeTask(db, { actor, taskId, trashedAt: trashedAt! });
+    expect(await starting).toEqual(new Conflict("task_trashed"));
+  } finally {
+    await db.execute(sql`DROP FUNCTION slow_close() CASCADE`);
+  }
 });

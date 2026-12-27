@@ -74,8 +74,8 @@ function fitted(comment: Row, size: number): Row {
 }
 
 /** Los últimos `most` hilos con sus respuestas, del más antiguo al más reciente. Con `size`, solo los que
- * caben en esos caracteres: del hilo que no cabe entero, sus últimas respuestas; siempre al menos algo, y
- * un comentario ocupa como mucho la mitad. El `before` que devuelve sigue desde ahí. */
+ * caben en esos caracteres: del hilo que no cabe entero, sus últimas respuestas; siempre al menos algo. Un
+ * comentario solo se corta si no cabe entero, y nunca por debajo de la mitad. El `before` que devuelve sigue desde ahí. */
 export async function commentRows(
   opened: Session,
   ref: string,
@@ -99,11 +99,16 @@ export async function commentRows(
     for (const thread of page.threads.toReversed()) {
       const last = comments.at(-1)?.commentId;
       if (last !== undefined && comments.length === most) return done(last);
-      const root = fitted(row(thread), size / 2);
       const inside = from?.reply != null && thread.commentId === from.thread ? from.reply : null;
-      const all = thread.replies
+      const answers = thread.replies
         .filter(({ commentId }) => inside === null || commentId < inside)
-        .map((reply) => fitted(row(reply), size / 2));
+        .map(row);
+      // Se corta lo que no cabe ni en una respuesta con solo eso: el hilo y su última respuesta.
+      const newest = answers.at(-1);
+      const besides = newest === undefined ? 0 : sizeOf(newest);
+      const root = fitted(row(thread), Math.max(size / 2, size - besides));
+      const room = Math.max(size / 2, size - sizeOf(root));
+      const all = answers.map((reply) => fitted(reply, room));
       left -= sizeOf(root);
       const replies: Row[] = [];
       for (const reply of all.toReversed()) {
