@@ -24,6 +24,7 @@ import {
   overdueFocus,
   pingDb,
   purgeExpiredCredentials,
+  purgeNotificationEmails,
   purgeTrash,
   releaseQuarantined,
   socketSession,
@@ -505,6 +506,7 @@ export function startWorker(options: WorkerOptions): Worker {
     purging ??= Promise.all([
       emptyTrash().catch(report("purga de la papelera")),
       purgeExpiredCredentials(db).catch(report("borrado de credenciales caducadas")),
+      purgeNotificationEmails(db).catch(report("limpieza del cupo de emails")),
       cleanAttachments(db, options.storage).catch(report("limpieza de adjuntos")),
     ]).finally(() => {
       purging = null;

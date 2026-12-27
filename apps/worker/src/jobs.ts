@@ -2,12 +2,14 @@
 // aviso; y `pomodoro.complete`, que cierra una sesión de foco al llegar a cero.
 import {
   completeFocus,
+  confirmNotificationEmail,
   type createLogger,
   type Db,
   type Jobs,
   type NotificationEmail,
   notificationEmail,
   processEvent,
+  releaseNotificationEmail,
   reserveNotificationEmail,
 } from "@foco/core";
 import type { Mailer } from "@foco/email";
@@ -42,6 +44,7 @@ export async function handleJobs(jobs: Jobs, deps: JobsDeps): Promise<void> {
     while (next !== null) {
       const email: NotificationEmail = next;
       next = null;
+      let due = false;
       const { to, kind, actorName, resource, columnName } = email;
       const url = linkTo(appUrl, email);
       await mailer.notification(
@@ -50,13 +53,17 @@ export async function handleJobs(jobs: Jobs, deps: JobsDeps): Promise<void> {
         // Otra vez, con lo que haya entonces: mientras se preparaba pudo perder el acceso, leerlo o
         // cambiar lo que dice; si dice otra cosa, se prepara de nuevo.
         async () => {
+          due = false;
           if (!(await reserveNotificationEmail(db, { notificationId }))) return false;
           const now = await notificationEmail(db, { notificationId });
-          if (JSON.stringify(now) === JSON.stringify(email)) return true;
+          due = JSON.stringify(now) === JSON.stringify(email);
+          if (due) return true;
           next = now;
           return false;
         },
       );
+      if (due) await confirmNotificationEmail(db, { notificationId });
+      else if (next === null) await releaseNotificationEmail(db, { notificationId });
     }
   });
   await jobs.onFocusComplete((timer) => completeFocus(db, timer));

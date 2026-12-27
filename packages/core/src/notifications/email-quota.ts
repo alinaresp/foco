@@ -54,3 +54,31 @@ export function reserveNotificationEmail(
     return true;
   });
 }
+
+/** Ya salió: su hora empieza a contar ahora, no en el primer intento. */
+export async function confirmNotificationEmail(
+  db: Db,
+  input: { notificationId: string },
+): Promise<void> {
+  await db
+    .update(notificationEmails)
+    .set({ reservedAt: sql`statement_timestamp()` })
+    .where(eq(notificationEmails.notificationId, input.notificationId));
+}
+
+/** Al final no se manda (lo leyó, perdió el acceso): su sitio queda libre. */
+export async function releaseNotificationEmail(
+  db: Db,
+  input: { notificationId: string },
+): Promise<void> {
+  await db
+    .delete(notificationEmails)
+    .where(eq(notificationEmails.notificationId, input.notificationId));
+}
+
+/** Los que ya no cuentan para ningún cupo; lo pide el worker en su limpieza de cada hora. */
+export async function purgeNotificationEmails(db: Db): Promise<void> {
+  await db
+    .delete(notificationEmails)
+    .where(sql`${notificationEmails.reservedAt} < statement_timestamp() - interval '1 hour'`);
+}

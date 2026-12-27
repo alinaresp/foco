@@ -249,6 +249,9 @@ test("adv.guest.session-sweep: lo que nadie le ha compartido se contesta como lo
           });
           tried += 1;
           if (real.text.includes(SECRET)) wrong.push(`${where}: ${real.text}`);
+          if (real.status >= 500 || none.status >= 500) {
+            wrong.push(`${where}: ${real.status} ${real.text} · ${none.status} ${none.text}`);
+          }
           if (secret.every((name) => ONLY_POSITION.has(name))) continue;
           if (real.status < 400 || real.status >= 500 || real.status !== none.status) {
             wrong.push(`${where}: ${real.status} ${real.text} ≠ ${none.status} ${none.text}`);
