@@ -97,6 +97,15 @@ export function oneLine(value: string, max: number = MAX_FIELD): string {
  */
 const field = (value: string, fallback: string): string => oneLine(value) || fallback;
 
+/**
+ * Un dato de persona para el cuerpo: muchos lectores de correo convierten en enlace lo que parece una
+ * dirección, y un nombre como «Entra en malo.example» saldría pulsable en un email de Foco. Un
+ * carácter sin ancho tras cada signo la parte sin que se vea (el espacio de ancho cero sale como espacio en
+ * el texto plano).
+ */
+const unlinked = (value: string): string =>
+  value.replace(/([.:/@\u3002\uFF0E\uFF61])(?=\S)/g, "$1\u2060");
+
 /** Solo enlaces http(s) absolutos, sin credenciales ni espacios: nunca `javascript:` ni `data:`. */
 function safeUrl(value: string): string {
   if (value.length > MAX_URL || /[\s<>"']/.test(value) || !URL.canParse(value)) {
@@ -123,12 +132,12 @@ function build(message: EmailMessage): { subject: string; element: ReactElement 
     case "verify-email":
       return {
         subject: messages.verifyEmail.subject,
-        element: <VerifyEmail name={field(message.name, "")} url={url} />,
+        element: <VerifyEmail name={unlinked(field(message.name, ""))} url={url} />,
       };
     case "reset-password":
       return {
         subject: messages.resetPassword.subject,
-        element: <ResetPassword name={field(message.name, "")} url={url} />,
+        element: <ResetPassword name={unlinked(field(message.name, ""))} url={url} />,
       };
     case "invitation": {
       const inviter = field(message.inviterName, messages.fallback.someone);
@@ -140,8 +149,8 @@ function build(message: EmailMessage): { subject: string; element: ReactElement 
         subject: messages.invitation.subject(inviter, workspace),
         element: (
           <Invitation
-            inviterName={inviter}
-            workspaceName={workspace}
+            inviterName={unlinked(inviter)}
+            workspaceName={unlinked(workspace)}
             access={message.access}
             expiresInDays={message.expiresInDays}
             url={url}
@@ -155,9 +164,11 @@ function build(message: EmailMessage): { subject: string; element: ReactElement 
         subject: messages.ownershipTransfer.subject(workspace),
         element: (
           <OwnershipTransfer
-            name={field(message.name, "")}
-            previousOwnerName={field(message.previousOwnerName, messages.fallback.someone)}
-            workspaceName={workspace}
+            name={unlinked(field(message.name, ""))}
+            previousOwnerName={unlinked(
+              field(message.previousOwnerName, messages.fallback.someone),
+            )}
+            workspaceName={unlinked(workspace)}
             url={url}
           />
         ),
@@ -176,8 +187,8 @@ function build(message: EmailMessage): { subject: string; element: ReactElement 
         subject: m.subject[message.about](actor, what),
         element: (
           <Notification
-            body={m.body[message.about](actor, column, what.ref === null)}
-            resource={m.resource(what)}
+            body={m.body[message.about](unlinked(actor), unlinked(column), what.ref === null)}
+            resource={m.resource({ ...what, title: unlinked(what.title) })}
             action={what.ref === null ? m.openProject : m.openTask}
             url={url}
             settingsUrl={new URL("/ajustes/notificaciones", url).href}

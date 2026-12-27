@@ -537,15 +537,19 @@ test("la vista de papelera lista lo enviado, restaura y sigue con «Ver más»",
       await answered.promise;
       await route.continue();
     });
+    // El aviso de antes se va solo: el que venga será el de esta.
+    const notice = page.getByText("esa tarea ya no aparece en ella");
+    await expect(notice).toHaveCount(0, { timeout: 10_000 });
     await page.getByRole("button", { name: `Eliminar para siempre ${fourth.key}` }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Eliminar para siempre" }).click();
     await mutate(page, "tasks.purge", { taskId: fourth.taskId, trashedAt: raced.trashedAt });
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByText(`${fourth.key} eliminada para siempre`)).toHaveCount(0);
+    await expect(notice).toHaveCount(0);
     const refused = page.waitForResponse("**/api/trpc/tasks.purge*");
     answered.resolve();
     expect((await refused).status()).toBe(404);
-    await expect(page.getByText("esa tarea ya no aparece en ella").last()).toBeVisible();
+    await expect(notice).toBeVisible();
     await expect(page.getByText(`${fourth.key} eliminada para siempre`)).toHaveCount(0);
     await purge.click();
     const dialog = page.getByRole("dialog", { name: `¿Eliminar ${first.key} para siempre?` });
@@ -570,10 +574,11 @@ test("la vista de papelera lista lo enviado, restaura y sigue con «Ver más»",
     await trash(first.taskId);
     await confirm.click();
     await expect(dialog).toContainText("Ha cambiado mientras lo confirmabas");
-    // La marca nueva viene en la lista releída: sin ella, se confirmaría otra vez la antigua.
-    const reread = page.waitForResponse("**/api/trpc/trash.list*");
+    // La marca nueva viene en la lista releída, que trae también otra tarea: al verla, ya está.
+    const witness = await create("Testigo");
+    const shown = await trash(witness.taskId);
     back.resolve();
-    await (await reread).finished();
+    await expect(page.getByRole("link", { name: "Testigo", includeHidden: true })).toHaveCount(1);
     await cancel.click();
     await expect(dialog).toHaveCount(0);
     await purge.click();
@@ -588,6 +593,7 @@ test("la vista de papelera lista lo enviado, restaura y sigue con «Ver más»",
     await expect(last).toContainText(`${first.key} Para siempre`);
     await expect(last.getByRole("link")).toHaveCount(0);
     await mutate(page, "tasks.purge", { taskId: second.taskId, trashedAt: sent.trashedAt });
+    await mutate(page, "tasks.purge", { taskId: witness.taskId, trashedAt: shown.trashedAt });
   });
 
   await test.step("más de una página, y en móvil sin desplazamiento a lo ancho", async () => {

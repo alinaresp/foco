@@ -190,6 +190,20 @@
       "when": 1798362154527,
       "tag": "0026_activity_project",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798372431779,
+      "tag": "0027_search_punctuation",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798374069004,
+      "tag": "0028_notification_emails",
+      "breakpoints": true
     }
   ]
 }

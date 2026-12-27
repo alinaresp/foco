@@ -101,6 +101,7 @@ export type { EventProcessData, FocusCompleteData, Jobs, JobsOptions } from "./j
 export { checkHealth, HEALTH_TIMEOUT_MS, pingDb } from "./health";
 export type { HealthReport, HealthScope } from "./health";
 export { processEvent } from "./usecases/events/process";
+export { reserveNotificationEmail } from "./notifications/email-quota";
 export { notificationEmail } from "./usecases/notifications/email";
 export type { NotificationEmail } from "./usecases/notifications/email";
 export { listNotifications } from "./usecases/notifications/list";

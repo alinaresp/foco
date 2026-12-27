@@ -97,6 +97,17 @@ describe("qué encuentra", () => {
     ] as const) {
       expect([query, await titles(query)]).toEqual([query, [title]]);
     }
+    // También los poco comunes, y sin partir una palabra por sus marcas.
+    await written("Merma٪trimestral");
+    await written("हिन्दी");
+    for (const [query, title] of [
+      ["trimestral", "Merma٪trimestral"],
+      ["trimest٪mer", "Merma٪trimestral"],
+      ["trimest᠁mer", "Merma٪trimestral"],
+      ["हिन्दी", "हिन्दी"],
+    ] as const) {
+      expect([query, await titles(query)]).toEqual([query, [title]]);
+    }
     await written("Muro—medianero «norte»");
     for (const query of ["medianero", "norte", "muro norte"]) {
       expect([query, await titles(query)]).toEqual([query, ["Muro—medianero «norte»"]]);
@@ -154,6 +165,35 @@ describe("qué encuentra", () => {
       .set({ bodyMd: "", deletedAt: sql`now()` })
       .where(eq(comments.id, root));
     expect((await search("zafiro")).comments).toEqual([]);
+  });
+
+  test("el trozo se centra en la palabra que tiene la raíz, no en la que más se parece", async () => {
+    const filler = Array.from({ length: 60 }, () => "relleno").join(" ");
+    await addComment(db, {
+      taskId: world.work.tasks.portada.id,
+      authorId: world.people.member,
+      bodyMd: `Un pagano llegó. ${filler} Ayer lo pagó todo ${filler}`,
+    });
+    const { comments: found } = await search("pagar");
+    expect(found).toHaveLength(1);
+    expect(found[0]!.excerpt).toContain("lo pagó todo");
+  });
+
+  test("search.crafted-roots-stay-cheap: muchas palabras parecidas no disparan el trabajo", async () => {
+    const letters = [..."abcdefghijklmnopqrstuvwxyz"];
+    for (let n = 0; n < SEARCH_LIMIT; n += 1) {
+      const near = letters.flatMap((a) => letters.map((b) => `ma${a}${b}${letters[n]}`));
+      await addComment(db, {
+        taskId: world.work.tasks.portada.id,
+        authorId: world.people.member,
+        bodyMd: `martillando ${near.join(" ")}`,
+      });
+    }
+    const { comments: one } = await search("martillar");
+    expect(one).toHaveLength(SEARCH_LIMIT);
+    const started = performance.now();
+    await search("martillar martillaba ".repeat(9).trim());
+    expect(performance.now() - started).toBeLessThan(500);
   });
 
   test("como mucho un número de cada tipo, y dice si hay más", async () => {

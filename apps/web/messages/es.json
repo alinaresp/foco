@@ -537,6 +537,7 @@
     "purged": "{key} eliminada para siempre",
     "purgeFailed": "No se ha podido eliminar. Inténtalo otra vez.",
     "purgeGone": "La lista ha cambiado y esa tarea ya no aparece en ella.",
+    "purgeChangedAway": "La tarea ha cambiado y no se ha eliminado.",
     "purgeChanged": "Ha cambiado mientras lo confirmabas y no se ha eliminado. Cierra este aviso y revísala.",
     "cancel": "Cancelar"
   },

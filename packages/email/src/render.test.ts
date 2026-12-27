@@ -92,6 +92,32 @@ describe("xss.email-templates-escape", () => {
     }
   });
 
+  test("xss.email-names-not-linked: una dirección dentro de un nombre no se puede volver un enlace", async () => {
+    // Lo que un lector de correo convierte en enlace por su cuenta.
+    const linked = /https?:\/\/|www\.\w|[\w-][.。．｡][a-z]{2,}|[\w.]+@\w/i;
+    for (const value of [
+      "Premio en https://malo.example/entra",
+      "www.malo.example",
+      "malo.example",
+      "malo。example",
+      "ayuda@malo.example",
+    ]) {
+      for (const message of everyKind(value)) {
+        const { html, text, subject } = await renderEmail(message);
+        const seen = `${html.replace(/<[^>]+>/g, " ")} ${text}`.replaceAll(
+          /https:\/\/foco\.test\/[\w/?=]*/g,
+          "",
+        );
+        expect(seen).not.toMatch(linked);
+        // Se lee igual, y el asunto no cambia: ahí no hay nada que tocar.
+        if (message.kind !== "verify-email" && message.kind !== "reset-password") {
+          expect(text.replaceAll("\u2060", "").replace(/\s+/g, " ")).toContain(value);
+          expect(subject).not.toContain("\u2060");
+        }
+      }
+    }
+  });
+
   test("ninguna cadena (propiedad) añade etiquetas ni atributos al HTML", async () => {
     await fc.assert(
       fc.asyncProperty(

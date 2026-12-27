@@ -6,12 +6,13 @@ import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { type Actor, authorize } from "../../auth/can";
 import { resolveWorkspace } from "../../auth/resolve";
+import type { Tx } from "../../db/client";
 import { member, organization, user } from "../../db/schema/auth";
 import { comments } from "../../db/schema/comments";
 import { boards, columns, projects, tasks } from "../../db/schema/work";
 import { Forbidden, Invalid, NotFound } from "../../errors";
 import { SEARCH_LIMIT, searchQuery } from "../../schemas/search";
-import { excerptOf } from "../../search/excerpt";
+import { excerptOf, wordsNear } from "../../search/excerpt";
 import { guestGrantReaches, TASK_KEY } from "../../work/tasks";
 import { readUseCase } from "../define";
 
@@ -39,6 +40,30 @@ export interface Found {
   comments: FoundComment[];
   /** Si hay más de los que se devuelven. */
   more: { tasks: boolean; comments: boolean };
+}
+
+/** De estas palabras, las que la búsqueda encuentra con alguna de las de la consulta: solo ella sabe
+ * qué raíz tiene cada una. */
+async function sameRoot(tx: Tx, words: readonly string[], query: string): Promise<Set<string>> {
+  if (words.length === 0) return new Set();
+  const list = sql.join(
+    words.map((word) => sql`${word}`),
+    sql`, `,
+  );
+  // node-postgres y PGlite devuelven `rows`; el tipo genérico de Drizzle no lo sabe.
+  // Cada palabra se analiza una vez, y no por pareja: serían cientos de miles
+  // (search.crafted-roots-stay-cheap).
+  const found = (await tx.execute(sql`
+    WITH near AS MATERIALIZED (
+      SELECT word, public.foco_search_vector(word) AS vector
+      FROM unnest(ARRAY[${list}]::text[]) AS word
+    ), wanted AS MATERIALIZED (
+      SELECT DISTINCT public.foco_search_query(word) AS query
+      FROM regexp_split_to_table(public.foco_search_words(${query}), '\\s+') AS word
+    )
+    SELECT word FROM near WHERE EXISTS (SELECT 1 FROM wanted WHERE near.vector @@ wanted.query)
+  `)) as unknown as { rows: { word: string }[] };
+  return new Set(found.rows.map(({ word }) => word));
 }
 
 const parent = alias(tasks, "parent");
@@ -113,15 +138,19 @@ export const find = readUseCase(
       .orderBy(sql`ts_rank(${comments.searchVector}, ${wanted}) DESC`, desc(comments.id))
       .limit(SEARCH_LIMIT + 1);
 
+    const listed = foundComments.slice(0, SEARCH_LIMIT);
+    const near = new Set(listed.flatMap(({ bodyMd }) => wordsNear(bodyMd, query)));
+    const related = await sameRoot(tx, [...near], query);
+
     const keyOf = (number: number) => `${membership.key}-${number}`;
     return {
       tasks: foundTasks
         .slice(0, SEARCH_LIMIT)
         .map(({ number, ...task }) => ({ ...task, key: keyOf(number) })),
-      comments: foundComments.slice(0, SEARCH_LIMIT).map(({ number, bodyMd, ...comment }) => ({
+      comments: listed.map(({ number, bodyMd, ...comment }) => ({
         ...comment,
         key: keyOf(number),
-        excerpt: excerptOf(bodyMd, query),
+        excerpt: excerptOf(bodyMd, query, related),
       })),
       more: {
         tasks: foundTasks.length > SEARCH_LIMIT,

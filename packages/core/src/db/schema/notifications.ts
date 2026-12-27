@@ -74,6 +74,24 @@ export const notifications = pgTable(
   ],
 );
 
+/** Los emails de aviso que ya tienen su sitio en el cupo de quien los provoca (TRD D114). Sin FK al aviso:
+ * borrar el comentario se lleva el aviso, no lo que ya se mandó. */
+export const notificationEmails = pgTable(
+  "notification_emails",
+  {
+    notificationId: uuid("notification_id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Sin FK, como en `events`: la cuenta puede dejar de existir. */
+    actorId: uuid("actor_id").notNull(),
+    reservedAt: instant("reserved_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("notification_emails_quota_idx").on(table.userId, table.actorId, table.reservedAt),
+  ],
+);
+
 /** Lo que una cuenta cambió: sin fila, vale `EMAIL_BY_DEFAULT`. En la app se avisa siempre. */
 export const notificationPrefs = pgTable(
   "notification_prefs",

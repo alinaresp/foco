@@ -23,8 +23,8 @@ import {
 } from "../../core/test/fixtures/world";
 import { session } from "../../core/test/invitations";
 import { issueToken } from "../../core/test/tokens";
+import { procedures } from "../test/procedures";
 import { createApiHandler } from "./handler";
-import { appRouter } from "./router";
 
 const SOME_ID = "019b5f00-0000-7000-8000-000000000001";
 const SECRET = "Solo del otro workspace";
@@ -110,29 +110,6 @@ const issue = async (who: WorldPerson, scopes: Scope[] = ["read", "write", "pomo
     })
   ).value;
 
-interface Schema {
-  shape?: Record<string, unknown>;
-  options?: Schema[];
-  unwrap?: () => Schema;
-  safeParse: (value: unknown) => { success: boolean };
-}
-interface Procedure {
-  _def: { type: "query" | "mutation"; inputs: Schema[] };
-}
-/** Los campos de una entrada; una lista por cada forma que admita. */
-function formsOf(schema: Schema): string[][] {
-  if (schema.shape !== undefined) return [Object.keys(schema.shape)];
-  if (schema.options !== undefined) return schema.options.flatMap(formsOf);
-  return schema.unwrap === undefined ? [[]] : formsOf(schema.unwrap());
-}
-const procedures = Object.entries(
-  appRouter._def.procedures as unknown as Record<string, Procedure>,
-).map(([path, { _def }]) => ({
-  path,
-  type: _def.type,
-  forms: _def.inputs.length === 0 ? [[]] : _def.inputs.flatMap(formsOf),
-  accepts: (input: unknown) => _def.inputs.every((schema) => schema.safeParse(input).success),
-}));
 /** Los que contestan a cualquier token, y solo con lo de su cuenta o lo de esa invitación. */
 const OWN = new Set([
   "focus.settings",

@@ -31,6 +31,10 @@ export const MAX_UNREAD = 100;
 /** Qué tipos llegan también por email. */
 export type EmailPreferences = Record<NotificationKind, boolean>;
 
+/** Emails que una persona puede provocarle a otra en una hora; los avisos de la app no tienen tope
+ * (notifications.email-flood). */
+export const EMAILS_PER_ACTOR_HOUR = 40;
+
 /** Un cambio de preferencias: los tipos que llegan; ninguno más, y nunca de quién son. */
 export const emailPreferencesChange = z.strictObject({
   mention: z.boolean().optional(),

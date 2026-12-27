@@ -48,7 +48,8 @@ test("H4: un cliente revisa un proyecto", async ({ page, browser }) => {
   };
   const site = await inProject("Sitio web", "Portada", ["Elegir la foto"]);
   const payroll = await inProject("Nóminas", "Cuentas del año", ["Subir sueldos"]);
-  // Una persona del equipo que no toca el proyecto: el cliente no sabrá que existe.
+  // Una persona del equipo que no toca el proyecto: el cliente solo la verá al ir a mencionar a alguien,
+  // porque todo el equipo tiene acceso.
   await mutate(page, "invitations.create", { workspaceId, email: MEMBER, role: "member" });
   const member = await (await browser.newContext()).newPage();
   const memberLink = await linkFromMailbox(member, MEMBER, "/invitacion/");
@@ -126,10 +127,18 @@ test("H4: un cliente revisa un proyecto", async ({ page, browser }) => {
     const people = await client.request.get(
       `/api/trpc/tasks.people?input=${encodeURIComponent(JSON.stringify({ taskId: site.tasks[0]!.taskId }))}`,
     );
-    const body = await people.text();
     expect(people.status()).toBe(200);
-    expect(body).toContain("fulgencia");
-    expect(body).not.toContain("@foco.test");
+    const { result } = (await people.json()) as { result: { data: Record<string, string>[] } };
+    expect(result.data.map(({ name }) => name).toSorted()).toEqual([
+      "Cliente",
+      "escolastica",
+      "fulgencia",
+    ]);
+    expect(JSON.stringify(result)).not.toContain("@foco.test");
+    const hidden = await client.request.get(
+      `/api/trpc/tasks.people?input=${encodeURIComponent(JSON.stringify({ taskId: payroll.tasks[0]!.taskId }))}`,
+    );
+    expect(hidden.status()).toBe(404);
   });
 
   await test.step("comenta con una mención, que llega en vivo y por email", async () => {
@@ -180,10 +189,34 @@ test("H4: un cliente revisa un proyecto", async ({ page, browser }) => {
       taskId: site.tasks[0]!.taskId,
       bodyMd: `Esa, @${handle}`,
     });
+    await mutate(page, "comments.create", {
+      taskId: site.tasks[0]!.taskId,
+      bodyMd: `Y dime cuándo, @${handle}`,
+    });
+    // Por email, las dos que puede leer y ninguna más: cuando llegan, la oculta ya habría salido.
+    const mailbox = await (await browser.newContext()).newPage();
+    const mails = mailbox.getByRole("listitem").filter({
+      has: mailbox.getByTestId("mail-to").getByText(CLIENT, { exact: true }),
+    });
+    const subjects = async () => {
+      await mailbox.goto("/dev/buzon");
+      return (await mails.allInnerTexts()).filter((text) => text.includes("te mencionó"));
+    };
+    await expect.poll(async () => (await subjects()).length, { timeout: 15_000 }).toBe(2);
+    for (const subject of await subjects()) expect(subject).toContain(site.tasks[0]!.key);
+    const received = [];
+    for (const mail of await mails.all()) {
+      received.push(await mail.innerText());
+      received.push(await mail.frameLocator("iframe").locator("html").innerHTML());
+    }
+    expect(received.length).toBeGreaterThan(0);
+    for (const secret of [...SECRET.slice(0, 4), payroll.tasks[0]!.key, "Que no se entere"]) {
+      expect(received.join("\n"), secret).not.toContain(secret);
+    }
     await client.goto("/notificaciones");
     const notices = client.getByRole("list", { name: "Notificaciones" }).getByRole("listitem");
-    await expect(notices).toHaveCount(1);
-    await expect(notices).toContainText("Elegir la foto");
+    await expect(notices).toHaveCount(2);
+    await expect(notices.filter({ hasText: "Elegir la foto" })).toHaveCount(2);
     await expectNothing(client, SECRET, "/notificaciones");
   });
 });

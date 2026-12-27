@@ -1,0 +1,76 @@
+// notifications.email-flood: el cupo cuenta lo que se manda y no los avisos que queden. Con Postgres de
+// verdad: dos envíos a la vez necesitan dos conexiones.
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { count, eq, sql } from "drizzle-orm";
+import type { TestDb } from "../../test/db";
+import { createWorld, type World, type WorldPerson } from "../../test/fixtures/world";
+import { session } from "../../test/invitations";
+import { notify } from "../../test/notifications";
+import { createPgTestDb } from "../../test/pg";
+import { notificationEmails, notifications } from "../db/schema/notifications";
+import { createComment } from "../usecases/comments/create";
+import { deleteComment } from "../usecases/comments/delete";
+import { reserveNotificationEmail } from "./email-quota";
+import { EMAILS_PER_ACTOR_HOUR } from "./values";
+
+let pg: Awaited<ReturnType<typeof createPgTestDb>>;
+let db: TestDb;
+let world: World;
+beforeAll(async () => {
+  pg = await createPgTestDb();
+  db = pg as unknown as TestDb;
+  world = await createWorld(db);
+});
+afterAll(() => pg.close());
+
+const reserve = (notificationId: string) => reserveNotificationEmail(db, { notificationId });
+
+/** Una mención de esa persona a otra, y su aviso. */
+async function mention(from: WorldPerson, to: WorldPerson) {
+  const taskId = world.work.tasks.portada.id;
+  const actor = session(world.people[from]);
+  const { commentId } = await createComment(db, { actor, taskId, bodyMd: `Hola, @${to}` });
+  const notificationId = (await notify(db, "comment.created")).get(world.people[to])!;
+  return { notificationId, erase: () => deleteComment(db, { actor, taskId, commentId }) };
+}
+
+test("notifications.email-flood: como mucho unos cuantos por hora, se borre lo que se borre", async () => {
+  // Mandado y borrado: ya no hay aviso, pero el email salió.
+  for (let n = 2; n < EMAILS_PER_ACTOR_HOUR; n += 1) {
+    const { notificationId, erase } = await mention("owner", "member");
+    expect(await reserve(notificationId)).toBe(true);
+    await erase();
+    // Sin aviso no hay nada que mandar.
+    expect(await reserve(notificationId)).toBe(false);
+  }
+  expect(await db.select().from(notifications)).toEqual([]);
+
+  // Quedan dos sitios para cuatro envíos a la vez.
+  const last = [];
+  for (let n = 0; n < 4; n += 1) last.push((await mention("owner", "member")).notificationId);
+  const got = await Promise.all(last.map(reserve));
+  expect(got.filter(Boolean)).toHaveLength(2);
+  // Repetir el envío decide lo mismo, y no gasta otro sitio.
+  expect(await Promise.all(last.map(reserve))).toEqual(got);
+  const [kept] = await db.select({ n: count() }).from(notificationEmails);
+  expect(kept!.n).toBe(EMAILS_PER_ACTOR_HOUR);
+  // Los avisos siguen en la app.
+  expect(await db.select().from(notifications)).toHaveLength(4);
+
+  // Ni a otra persona ni de otra persona.
+  expect(await reserve((await mention("owner", "admin")).notificationId)).toBe(true);
+  expect(await reserve((await mention("admin", "member")).notificationId)).toBe(true);
+
+  // Pasada la hora desde que se mandaron, otra vez; y lo viejo se retira.
+  await db
+    .update(notificationEmails)
+    .set({ reservedAt: sql`now() - interval '61 minutes'` })
+    .where(eq(notificationEmails.actorId, world.people.owner));
+  expect(await reserve(last[got.indexOf(false)]!)).toBe(true);
+  expect(
+    await db
+      .select({ id: notificationEmails.notificationId })
+      .from(notificationEmails)
+      .where(eq(notificationEmails.userId, world.people.member)),
+  ).toHaveLength(2);
+}, 60_000);

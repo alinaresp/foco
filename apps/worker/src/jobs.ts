@@ -8,6 +8,7 @@ import {
   type NotificationEmail,
   notificationEmail,
   processEvent,
+  reserveNotificationEmail,
 } from "@foco/core";
 import type { Mailer } from "@foco/email";
 
@@ -45,9 +46,11 @@ export async function handleJobs(jobs: Jobs, deps: JobsDeps): Promise<void> {
       const url = linkTo(appUrl, email);
       await mailer.notification(
         { to, notificationId, about: kind, actorName, resource, columnName, url },
+        // Con sitio en el cupo de quien lo provoca (notifications.email-flood); si no, se queda en la app.
         // Otra vez, con lo que haya entonces: mientras se preparaba pudo perder el acceso, leerlo o
         // cambiar lo que dice; si dice otra cosa, se prepara de nuevo.
         async () => {
+          if (!(await reserveNotificationEmail(db, { notificationId }))) return false;
           const now = await notificationEmail(db, { notificationId });
           if (JSON.stringify(now) === JSON.stringify(email)) return true;
           next = now;

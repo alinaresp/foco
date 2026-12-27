@@ -111,12 +111,17 @@ test("notifications.access-rechecked-on-send: cambiar lo que dice o perder el ac
   } as unknown as Jobs;
   const asked: boolean[] = [];
   const titles: string[] = [];
+  let quotaFull = true;
   await handleJobs(jobs, {
     db: s.db,
     log: createLogger({ service: "worker", level: "silent" }),
     appUrl: APP_URL,
     mailer: {
       notification: async ({ resource }, stillDue) => {
+        if (quotaFull) {
+          asked.push(await stillDue());
+          return;
+        }
         if (resource.type === "task") titles.push(resource.title);
         // La primera vez cambia lo que dice: se prepara otra vez, con lo de ahora.
         if (titles.length === 1) {
@@ -130,6 +135,14 @@ test("notifications.access-rechecked-on-send: cambiar lo que dice o perder el ac
       },
     },
   });
+  // notifications.email-flood: sin sitio en el cupo de quien lo provoca, no sale.
+  await s.db.execute(sql`DELETE FROM notification_emails`);
+  await s.db.execute(sql`INSERT INTO notification_emails (notification_id, user_id, actor_id)
+    SELECT gen_random_uuid(), ${person.id}, ${owner.id} FROM generate_series(1, 40)`);
+  await run!({ notificationId: (await notificationId())! });
+  expect(asked.splice(0)).toEqual([false]);
+  await s.db.execute(sql`DELETE FROM notification_emails`);
+  quotaFull = false;
   await run!({ notificationId: (await notificationId())! });
   expect(asked).toEqual([false, true, false]);
   expect(titles).toHaveLength(2);
