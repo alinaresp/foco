@@ -7,6 +7,7 @@ import * as authTables from "./schema/auth";
 import * as commentTables from "./schema/comments";
 import * as devMailboxTables from "./schema/dev-mailbox";
 import * as eventTables from "./schema/events";
+import * as dependencyTables from "./schema/dependencies";
 import * as fieldTables from "./schema/fields";
 import * as focusTables from "./schema/focus";
 import * as grantTables from "./schema/grants";
@@ -22,6 +23,7 @@ export const schema = {
   ...workTables,
   ...commentTables,
   ...attachmentTables,
+  ...dependencyTables,
   ...fieldTables,
   ...focusTables,
   ...notificationTables,

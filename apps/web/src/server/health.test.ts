@@ -34,11 +34,18 @@ afterAll(async () => {
   await db.close();
 });
 
+/** Con margen: aquí se mira qué contesta, no cuánto tarda (el límite se prueba en `core`). */
+const timeoutMs = 20_000;
 const get = (query: string) => new Request(`http://foco.test/api/health${query}`);
 const workerUp = () => `http://127.0.0.1:${worker.port}`;
 
 test("todo arriba: 200 en el agregado y en scope=self, sin caché", async () => {
-  const all = await healthResponse(get(""), { db, workerUrl: workerUp(), storage: temp.storage });
+  const all = await healthResponse(get(""), {
+    db,
+    workerUrl: workerUp(),
+    storage: temp.storage,
+    timeoutMs,
+  });
   expect(all.status).toBe(200);
   expect(all.headers.get("cache-control")).toBe("no-store");
   expect(await all.json()).toEqual({
@@ -51,6 +58,7 @@ test("todo arriba: 200 en el agregado y en scope=self, sin caché", async () => 
     db,
     workerUrl: workerUp(),
     storage: temp.storage,
+    timeoutMs,
   });
   expect(self.status).toBe(200);
   expect(await self.json()).toEqual({ status: "ok", db: "ok" });

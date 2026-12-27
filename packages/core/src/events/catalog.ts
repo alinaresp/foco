@@ -5,6 +5,7 @@ import { z } from "zod";
 import { emailPreferencesChange } from "../notifications/values";
 import { grantLevel, grantResourceType, memberRole } from "../auth/roles";
 import { focusSettingsChange, sessionKind, sessionMinutes } from "../focus/values";
+import { DEPENDENCY_VIEWS } from "../schemas/dependency";
 import { fieldType } from "../schemas/field";
 import { columnCategory, taskPriority } from "../work/values";
 
@@ -13,6 +14,11 @@ export const actorClient = z.enum(ACTOR_CLIENTS);
 export type ActorClient = z.infer<typeof actorClient>;
 
 const uuid = z.uuid();
+const dependencyChange = z.strictObject({
+  title: z.string().min(1),
+  relation: z.enum(DEPENDENCY_VIEWS),
+  otherTaskId: uuid,
+});
 
 const workspaceKeyValue = z.string().regex(/^[A-Z]{2,5}$/);
 
@@ -164,6 +170,9 @@ export const eventPayloads = {
     fieldId: uuid,
     name: z.string().min(1),
   }),
+  // Uno por cada una de las dos tareas, con la relación vista desde ella (D116).
+  "task.dependency_added": dependencyChange,
+  "task.dependency_removed": dependencyChange,
   "checklist.created": z.strictObject({
     title: z.string().min(1),
     checklistId: uuid,

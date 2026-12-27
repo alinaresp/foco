@@ -1259,6 +1259,8 @@
         "tag_added": "puso un tag",
         "tag_removed": "quitó un tag",
         "field_changed": "cambió un campo",
+        "dependency_added": "añadió una dependencia",
+        "dependency_removed": "quitó una dependencia",
         "watched": "empezó a observar la tarea",
         "unwatched": "dejó de observar la tarea",
         "moved": "movió la tarea",

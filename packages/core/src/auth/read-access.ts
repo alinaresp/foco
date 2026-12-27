@@ -6,7 +6,7 @@ import type { Tx } from "../db/client";
 import { inUuids } from "../db/in-uuids";
 import { member } from "../db/schema/auth";
 import { grants } from "../db/schema/grants";
-import { type ResolvedResource, roleAllows } from "./can";
+import { type Actor, type ResolvedResource, roleAllows } from "./can";
 import type { MemberRole } from "./roles";
 
 export interface ReadAccess {
@@ -14,6 +14,19 @@ export interface ReadAccess {
   role(userId: string, workspaceId: string): MemberRole | undefined;
   /** `workspace.subscribe`, `project.read` o `task.read`, según el recurso. */
   reads(userId: string, resource: ReadableResource): boolean;
+}
+
+/** Qué recursos de un workspace puede leer un actor, para muchos de una vez. Quien llama ya ha autorizado
+ * con él una lectura en ese workspace, que es donde se miran los scopes de un token. */
+export async function readerIn(
+  tx: Tx,
+  actor: Actor,
+  workspaceId: string,
+): Promise<(resource: ReadableResource) => boolean> {
+  if (actor.via === "system") return () => true;
+  const { userId } = actor;
+  const access = await loadReadAccess(tx, [userId], [workspaceId]);
+  return (resource) => access.reads(userId, resource);
 }
 
 export type ReadableResource = Exclude<ResolvedResource, { kind: "account" }>;

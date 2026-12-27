@@ -17,7 +17,7 @@
 //   (DP-06), y a la cuenta cuyo rol cambió, `member.own_role_changed`; las altas y bajas llegan a todos, pero sin el rol a quien no gestiona personas (PRD
 //   §6.3.4).
 // - Un guest no recibe los ids de los contenedores que no puede leer, como en `tasks.get` (D56), ni qué
-//   campo personalizado cambió en un proyecto que no puede leer.
+//   campo personalizado cambió en un proyecto que no puede leer, ni con qué tarea es una dependencia.
 // - `user:<id>`: `workspace.deleted` llega a cada exmiembro proyectado, sin la lista de miembros; y los
 //   de foco de la cuenta, sin su tarea si hoy no puede leerla (adv.pomodoro.stats-hide-lost-access).
 //   Que cambió a qué llega la cuenta va como `grant.own_changed`, y a un guest, que cambiaron los tags,
@@ -261,6 +261,11 @@ export async function decideOutcomes(
       if (event.type === "task.field_changed" && !reads(userId, project)) {
         delete payload["fieldId"];
         delete payload["name"];
+      }
+      // La otra tarea puede no poder verla: qué dependencias hay se lee con `tasks.get`.
+      if (event.type === "task.dependency_added" || event.type === "task.dependency_removed") {
+        delete payload["otherTaskId"];
+        delete payload["relation"];
       }
       const place = reads(userId, project) ? {} : { projectId: null, boardId: null };
       return { ...full, ...place, payload };

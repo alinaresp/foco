@@ -4,7 +4,7 @@
 // en una de sus tareas, que lo tiene en `FOR SHARE`. Así nadie guarda una opción que se está quitando.
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { type Actor, authorize } from "../auth/can";
-import { loadReadAccess } from "../auth/read-access";
+import { readerIn } from "../auth/read-access";
 import type { Tx } from "../db/client";
 import { uniqueViolation } from "../db/pg-errors";
 import { customFieldDefs, customFieldValues } from "../db/schema/fields";
@@ -181,18 +181,12 @@ export async function taskFieldsOf(
     .orderBy(asc(projects.name), asc(projects.id), asc(customFieldDefs.id));
   const values = new Map(stored.map(({ fieldId, value }) => [fieldId, value]));
   const elsewhere = stored.filter(({ projectId }) => projectId !== task.projectId);
-  // El sistema lee todo; una cuenta, lo que decide `can()`, mirado de una vez.
-  const access =
-    elsewhere.length === 0 || actor.via === "system"
-      ? null
-      : { userId: actor.userId, ...(await loadReadAccess(tx, [actor.userId], [task.workspaceId])) };
-  const readable = (projectId: string) =>
-    access === null ||
-    access.reads(access.userId, { kind: "project", workspaceId: task.workspaceId, projectId });
+  const { workspaceId } = task;
+  const reads = elsewhere.length === 0 ? null : await readerIn(tx, actor, workspaceId);
   return {
     fields: defs.map((def) => ({ ...def, value: values.get(def.fieldId) ?? null })),
     previousFields: elsewhere
-      .filter(({ projectId }) => readable(projectId))
+      .filter(({ projectId }) => reads?.({ kind: "project", workspaceId, projectId }))
       .map(({ projectId: _hidden, ...field }) => field),
   };
 }

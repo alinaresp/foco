@@ -4,6 +4,7 @@ import { attachmentsRouter } from "./routers/attachments";
 import { checklistsRouter } from "./routers/checklists";
 import { columnsRouter } from "./routers/columns";
 import { commentsRouter } from "./routers/comments";
+import { dependenciesRouter } from "./routers/dependencies";
 import { fieldsRouter } from "./routers/fields";
 import { focusRouter } from "./routers/focus";
 import { grantsRouter } from "./routers/grants";
@@ -30,6 +31,7 @@ export const appRouter = router({
   folders: foldersRouter,
   boards: boardsRouter,
   columns: columnsRouter,
+  dependencies: dependenciesRouter,
   fields: fieldsRouter,
   tags: tagsRouter,
   tasks: tasksRouter,

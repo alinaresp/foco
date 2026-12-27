@@ -269,7 +269,7 @@ describe("workspace por cabecera", () => {
 });
 
 /** Lo que cada scope abre. Un procedimiento nuevo nace cerrado a los tokens: abrirlo pasa por aquí. */
-const BOTH = ["tasks.destinations"];
+const BOTH = ["dependencies.add", "dependencies.remove", "tasks.destinations"];
 /** De cualquier token, tenga el scope que tenga: solo dice quién es. */
 const ANY = ["tokens.current"];
 const OPEN: Record<Scope, string[]> = {

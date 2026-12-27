@@ -218,6 +218,13 @@
       "when": 1798381464305,
       "tag": "0030_custom_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798390122422,
+      "tag": "0031_task_dependencies",
+      "breakpoints": true
     }
   ]
 }

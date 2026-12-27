@@ -86,6 +86,7 @@ beforeAll(async () => {
     afterColumnId: interno.columns.closed,
     taskId: nomina,
     afterTaskId: nomina,
+    otherTaskId: nomina,
     parentId: nomina,
     ref: `FOC-${String(rows[0]!["number"])}`,
     tagId,
@@ -109,6 +110,7 @@ beforeAll(async () => {
     afterColumnId: null,
     taskId: portada,
     afterTaskId: null,
+    otherTaskId: world.work.tasks.texto.id,
     parentId: null,
     ref: "FOC-1",
     tagId: known,
@@ -123,6 +125,7 @@ afterAll(() => db.close());
 const plain = (): Values => ({
   workspaceId: world.workspaces.foc,
   upTo: crypto.randomUUID(),
+  relation: "blocks",
   remove: [],
   resourceType: "project",
   key: "FOC",

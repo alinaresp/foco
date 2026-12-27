@@ -26,6 +26,7 @@ import { accountCalendar, dueGroup } from "../../work/calendar";
 import type { DueGroup } from "../../schemas/task-list";
 import { resolveProject } from "../../work/resolve";
 import { personFields, readersOf, type TaskPerson } from "../../work/people";
+import { dependenciesOf, type TaskDependency } from "../../work/dependencies";
 import { type PreviousField, type TaskField, taskFieldsOf } from "../../work/fields";
 import { visibleTags } from "../../work/tag-visibility";
 import { resolveTask, shortTime } from "../../work/tasks";
@@ -92,6 +93,8 @@ export interface TaskDetail {
   fields: TaskField[];
   /** Los que conserva de otros proyectos en los que estuvo: solo se ven, y solo si se leen (DP-24). */
   previousFields: PreviousField[];
+  /** Con las tareas que quien mira puede leer, sin las de la papelera. */
+  dependencies: TaskDependency[];
   subtasks: { key: string; title: string; column: TaskColumn | null }[];
   /** Para elegir al editar; vacío para quien no puede escribir. */
   options: { columns: TaskColumn[]; people: TaskPerson[]; tags: TaskTag[] };
@@ -262,6 +265,7 @@ export const getTask = readUseCase(
           })),
       },
       ...(await taskFieldsOf(tx, actor, task)),
+      dependencies: await dependenciesOf(tx, actor, task.taskId),
       column: columnOf(task.columnId),
       assignees,
       tags: ownTags,

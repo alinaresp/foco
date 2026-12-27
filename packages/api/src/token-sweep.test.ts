@@ -177,6 +177,7 @@ const contents = async () =>
         (select count(*) from projects) projects, (select count(*) from boards) boards,
         (select count(*) from comments) comments, (select count(*) from attachments) attachments, (select count(*) from task_watchers) watchers,
         (select count(*) from custom_field_defs) fields, (select count(*) from custom_field_values) field_values,
+        (select count(*) from task_dependencies) dependencies,
         (select count(*) from member) members, (select count(*) from invitation) invitations,
         (select count(*) from grants) grants,
         (select count(*) from api_tokens where revoked_at is null) tokens`)
@@ -213,6 +214,8 @@ function foreign(): Record<string, unknown> {
     ...theirs,
     taskId: task,
     afterTaskId: task,
+    otherTaskId: task,
+    relation: "blocks",
     parentId: task,
     ref: "OTR-1",
     key: "OTR",

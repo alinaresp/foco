@@ -138,18 +138,19 @@ test("campos personalizados: definirlos, rellenarlos, verlos en la lista y tras 
   });
   await urge.click();
   await urge.click();
-  await urge.click();
-  await expect(urge).toBeChecked();
+  await expect(urge).not.toBeChecked();
+  const stored = async () => {
+    const task = await query<{ fields: { name: string; value: unknown }[] }>(page, "tasks.get", {
+      taskId,
+    });
+    return task.fields.map(({ name, value }) => (name === "Fase" ? typeof value : value));
+  };
+  // Antes pasa por «sí», del primer clic.
+  await expect.poll(async () => (await stored())[3]).toBe(false);
+  await page.unrouteAll({ behavior: "wait" });
+  await urge.check();
   await fields.getByLabel("Fase", { exact: true }).selectOption({ label: XSS });
-  await expect
-    .poll(async () => {
-      const task = await query<{ fields: { name: string; value: unknown }[] }>(page, "tasks.get", {
-        taskId,
-      });
-      return task.fields.map(({ name, value }) => (name === "Fase" ? typeof value : value));
-    })
-    .toEqual([XSS, 1250.5, "2031-05-09", true, "string"]);
-  await page.unroute("**/api/trpc/fields.set*");
+  await expect.poll(stored).toEqual([XSS, 1250.5, "2031-05-09", true, "string"]);
   await noImages(page);
   await clean(page);
 

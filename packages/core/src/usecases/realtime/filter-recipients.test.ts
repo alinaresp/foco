@@ -379,6 +379,16 @@ describe("canales de proyecto, tablero y tarea", () => {
     expect(sentTo(now, "guestView")?.["payload"]).toEqual(payload);
   });
 
+  test("deps.hidden-other-task: a un guest no se le dice con qué tarea es una dependencia", async () => {
+    const { portada, nomina } = world.work.tasks;
+    const payload = { title: "Portada", relation: "blocks" as const, otherTaskId: nomina.id };
+    for (const type of ["task.dependency_added", "task.dependency_removed"] as const) {
+      const sent = await at(taskEvent(portada, tablero(), { type, payload }), `task:${portada.id}`);
+      expect(sentTo(sent, "guestView")?.["payload"]).toEqual({ title: "Portada" });
+      expect(sentTo(sent, "member")?.["payload"]).toEqual(payload);
+    }
+  });
+
   test("al borrarse un tablero, su canal se pierde y el del proyecto recibe el aviso", async () => {
     const event = {
       ...inFoc({ type: "board.deleted", payload: {} }),
