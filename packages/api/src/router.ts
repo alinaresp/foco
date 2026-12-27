@@ -6,6 +6,7 @@ import { commentsRouter } from "./routers/comments";
 import { focusRouter } from "./routers/focus";
 import { grantsRouter } from "./routers/grants";
 import { invitationsRouter } from "./routers/invitations";
+import { notificationsRouter } from "./routers/notifications";
 import { peopleRouter } from "./routers/people";
 import { sessionRouter } from "./routers/session";
 import { boardsRouter, foldersRouter, projectsRouter } from "./routers/structure";
@@ -34,6 +35,7 @@ export const appRouter = router({
   comments: commentsRouter,
   attachments: attachmentsRouter,
   focus: focusRouter,
+  notifications: notificationsRouter,
 });
 
 export type AppRouter = typeof appRouter;

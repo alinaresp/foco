@@ -163,3 +163,31 @@ test("un proyecto compartido, con su enlace; si se revoca antes de enviarlo, nad
   });
   expect(await email(id)).toBeNull();
 });
+
+test("quien solo tiene la tarea no se entera de por qué columnas pasó, solo de en cuál está", async () => {
+  const { active, done } = world.work.boards.tablero.columns;
+  const move = (columnId: string) =>
+    moveTask(db, { actor: as("owner"), taskId: portada(), columnId });
+  // guestView, solo la tarea; guestEdit, el proyecto entero.
+  await db.delete(grants).where(eq(grants.userId, world.people.guestView));
+  await db.insert(grants).values({
+    userId: world.people.guestView,
+    workspaceId: world.workspaces.foc,
+    resourceType: "task",
+    resourceId: portada(),
+    level: "view",
+    grantedBy: world.people.owner,
+  });
+  for (const who of ["guestView", "guestEdit"] as const) {
+    await wantsAll(who);
+    await setWatching(db, { actor: as(who), taskId: portada(), watching: true });
+  }
+  await move(active);
+  const moved = await notify(db, "task.moved");
+  const columnFor = async (who: WorldPerson) =>
+    (await email(moved.get(world.people[who])!))!.columnName;
+  expect(await columnFor("guestView")).toBeString();
+  await move(done);
+  expect(await columnFor("guestView")).toBeNull();
+  expect(await columnFor("guestEdit")).toBeString();
+});

@@ -6,7 +6,7 @@
 import type { TaskDetail, TaskPerson } from "@foco/core";
 import { taskChannel } from "@foco/core/realtime-protocol";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronRight, Copy, Link2 } from "lucide-react";
+import { ChevronRight, Copy, Eye, EyeOff, Link2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -143,6 +143,7 @@ export function TaskView({
   const createTag = useMutation(trpc.tags.create.mutationOptions());
   const renameTag = useMutation(trpc.tags.rename.mutationOptions());
   const createTask = useMutation(trpc.tasks.create.mutationOptions());
+  const watch = useMutation(trpc.tasks.watch.mutationOptions());
   const restore = useMutation(trpc.tasks.restore.mutationOptions());
 
   // Al ir a la papelera y volver cambian los controles: si el foco estaba en uno que ya no está,
@@ -286,7 +287,30 @@ export function TaskView({
             </Heading>
           </EditableLine>
           {task.trashed || trashing ? null : (
-            <FocusOnTask taskId={taskId} archived={task.archived} />
+            <div className="flex flex-wrap items-start gap-2">
+              <FocusOnTask taskId={taskId} archived={task.archived} />
+              {/* En un proyecto archivado ya no se empieza a observar nada. */}
+              {task.archived && !task.watching ? null : (
+                <Button
+                  variant="secondary"
+                  disabled={!hydrated}
+                  onClick={() => {
+                    const watching = !task.watching;
+                    change(
+                      (current) => ({ ...current, watching }),
+                      () => watch.mutateAsync({ taskId, watching }),
+                    );
+                  }}
+                >
+                  {task.watching ? (
+                    <EyeOff aria-hidden="true" className="size-5" />
+                  ) : (
+                    <Eye aria-hidden="true" className="size-5" />
+                  )}
+                  {t(task.watching ? "unwatch" : "watch")}
+                </Button>
+              )}
+            </div>
           )}
         </div>
 

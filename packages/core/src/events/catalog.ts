@@ -2,6 +2,7 @@
 // valida antes de insertar y el worker vuelve a validar al leer del outbox. Cada tarea que crea un
 // caso de uso de escritura añade aquí sus tipos.
 import { z } from "zod";
+import { emailPreferencesChange } from "../notifications/values";
 import { grantLevel, grantResourceType, memberRole } from "../auth/roles";
 import { focusSettingsChange, sessionKind, sessionMinutes } from "../focus/values";
 import { columnCategory, taskPriority } from "../work/values";
@@ -227,6 +228,13 @@ export const eventPayloads = {
   }),
   // Un aviso nuevo para una cuenta (F3, D107): solo pasa por su `user:`, y sin decir de qué es.
   "notification.created": z.strictObject({ notificationId: uuid, userId: uuid }),
+  // La cuenta leyó uno o varios, o cambió cuáles quiere por email (F3-T10): sus otras pestañas se
+  // ponen al día. No son de ningún workspace.
+  "notification.read": z.strictObject({ userId: uuid }),
+  "notification.settings_changed": z.strictObject({
+    userId: uuid,
+    changes: emailPreferencesChange,
+  }),
   // Foco (F2). `completed` llega a cero o la detiene la cuenta; `abandoned`, descartada: no cuenta.
   "pomodoro.started": focusSession,
   "pomodoro.paused": focusSession,
@@ -240,7 +248,11 @@ export const eventPayloads = {
 export type EventType = keyof typeof eventPayloads;
 export type EventPayload<T extends EventType> = z.infer<(typeof eventPayloads)[T]>;
 
+const ACCOUNT_NOTIFICATION = new Set(["notification.read", "notification.settings_changed"]);
+
 /** Tipos de ámbito de cuenta: los únicos que admiten `workspace_id` nulo (TRD §5). */
 export function isAccountScoped(type: string): boolean {
-  return type === "workspace.deleted" || type.startsWith("pomodoro.");
+  return (
+    type === "workspace.deleted" || type.startsWith("pomodoro.") || ACCOUNT_NOTIFICATION.has(type)
+  );
 }

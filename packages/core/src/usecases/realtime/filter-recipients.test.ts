@@ -566,6 +566,15 @@ describe("lo que un guest no puede oír por el workspace", () => {
     expect(await decide(event, channel, owner)).toEqual({ kind: "lost" });
     expect(await decide(event, `user:${member}`, member)).toEqual({ kind: "skip" });
     expect(await decide(event, `ws:${world.workspaces.foc}`, owner)).toEqual({ kind: "skip" });
+    // Que los leyó o qué quiere por email, igual: sin decir qué.
+    const settings = inFoc({
+      type: "notification.settings_changed",
+      payload: { userId: guestView, changes: { mention: false } },
+    });
+    expect(eventChannels(settings)).toEqual([channel]);
+    expect(await decide(settings, channel, guestView)).toEqual(
+      notice(settings, "notification.settings_changed"),
+    );
   });
 
   test("ws.guest-hears-tags-and-columns: sin el nombre del tag ni el de la columna", async () => {

@@ -26,6 +26,7 @@ import { issueToken } from "../../core/test/tokens";
 import { createApiHandler } from "./handler";
 import { appRouter } from "./router";
 
+const SOME_ID = "019b5f00-0000-7000-8000-000000000001";
 const SECRET = "Solo del otro workspace";
 let db: TestDb;
 let world: World;
@@ -244,6 +245,9 @@ function foreign(): Record<string, unknown> {
     email: "ajena@foco.test",
     scopes: ["read"],
     done: true,
+    // Los avisos no son de los tokens: se rechazan antes de mirar de quién es.
+    notificationId: SOME_ID,
+    upTo: SOME_ID,
     watching: true,
     bodyMd: "Escrito con un token ajeno",
     changes: { title: "Escrito con un token ajeno" },

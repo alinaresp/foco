@@ -24,6 +24,8 @@ const CHECKED = [
   // Personas con acceso, y lo compartido conmigo: su caso, en usecases/grants/shared.test.ts.
   "grants",
   "invitations",
+  // Los de una tarea en la papelera no salen (notifications/email.test.ts).
+  "notifications",
   "people",
   "projects",
   "session",

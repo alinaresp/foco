@@ -4,7 +4,7 @@
 // workspace, «Mis tareas», árbol de proyectos y ajustes. De 768 a 1023 px, barra de iconos de 64 px
 // con tooltip y nombre accesible; «Proyectos» abre el árbol en un panel. Por debajo de 768 px, barra
 // superior con el selector y el árbol plegable, y la navegación inferior. Un guest tiene «Compartido» en
-// lugar de «Mis tareas». Solo se muestran destinos ya entregados: Buscar y Avisos aparecen en su fase.
+// lugar de «Mis tareas». Solo se muestran destinos ya entregados: Buscar aparece con su tarea.
 import type { AccountSummary, WorkspaceStructure } from "@foco/core";
 import { FolderTree, ListTodo, Settings, Timer, Trash2, Users, X } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -13,6 +13,7 @@ import { SignInAgain } from "../account/sign-in-again";
 import { FocusProvider } from "../focus/focus-provider";
 import { FocusWidget } from "../focus/focus-widget";
 import { ConnectionChip } from "../realtime/connection-chip";
+import { NotificationLink } from "../notifications/notification-link";
 import { RealtimeProvider } from "../realtime/realtime-provider";
 import { useLiveShell } from "../realtime/use-live";
 import { ToastProvider } from "../ui/toast";
@@ -124,6 +125,7 @@ export function AppShell({
                   <Timer aria-hidden="true" className="size-5" />
                   {t("focus")}
                 </Link>
+                <NotificationLink place="sidebar" className={navLinkClass} />
                 <ProjectTree structure={structure} />
                 <div className="mt-auto">
                   <FocusWidget />
@@ -176,6 +178,7 @@ export function AppShell({
                 >
                   <Timer aria-hidden="true" className="size-5" />
                 </Link>
+                <NotificationLink place="icon" className={railButtonClass} />
                 <button
                   type="button"
                   className={railButtonClass}
@@ -234,6 +237,8 @@ export function AppShell({
                     <WorkspaceSwitcher {...switcher} />
                   </div>
                   <ConnectionChip />
+                  {/* Un guest las tiene abajo. */}
+                  {guest ? null : <NotificationLink place="icon" className={railButtonClass} />}
                   <button
                     type="button"
                     className={railButtonClass}

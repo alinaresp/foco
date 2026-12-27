@@ -5,13 +5,14 @@
 // la tarea. Qué se puede hacer con cada uno lo dice la API.
 import type { CommentThread, TaskComment, TaskDetail } from "@foco/core";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useFormatter, useNow, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { useTRPC } from "../api/trpc";
 import { holdRefresh } from "../realtime/refresh";
 import { Avatar } from "../settings/avatar";
 import { Button } from "../ui/button";
+import { When } from "../ui/when";
 import { AttachmentList } from "./attachments";
 import { CommentForm, type Keep } from "./comment-form";
 import { Markdown } from "./markdown";
@@ -20,29 +21,8 @@ import { useProblemText } from "./problems";
 import { SectionHeading } from "./section-heading";
 import { reasonOf } from "./use-task";
 
-const MINUTE = 60_000;
-const WEEK = 7 * 24 * 60 * MINUTE;
 const textButton =
   "text-link hover:bg-muted inline-flex min-h-11 min-w-11 items-center justify-center rounded-control px-2 text-sm font-semibold";
-
-/** Hace cuánto, o la fecha si ya pasó una semana. */
-function When({ at, timeZone }: { at: string; timeZone: string }) {
-  const t = useTranslations("task.comments");
-  const format = useFormatter();
-  const now = useNow({ updateInterval: MINUTE });
-  const date = new Date(at);
-  const age = now.getTime() - date.getTime();
-  const full = format.dateTime(date, { dateStyle: "long", timeStyle: "short", timeZone });
-  return (
-    <time dateTime={at} title={full} className="text-muted-foreground text-sm" data-user-content>
-      {age < MINUTE
-        ? t("now")
-        : age < WEEK
-          ? format.relativeTime(date, now)
-          : format.dateTime(date, { dateStyle: "medium", timeZone })}
-    </time>
-  );
-}
 
 /** Lo que queda de uno que han borrado. */
 const gone = <T extends TaskComment>(comment: T): T =>

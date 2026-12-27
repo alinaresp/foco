@@ -180,6 +180,7 @@ function build(message: EmailMessage): { subject: string; element: ReactElement 
             resource={m.resource(what)}
             action={what.ref === null ? m.openProject : m.openTask}
             url={url}
+            settingsUrl={new URL("/ajustes/notificaciones", url).href}
           />
         ),
       };

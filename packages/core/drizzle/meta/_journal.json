@@ -162,6 +162,13 @@
       "when": 1798335937489,
       "tag": "0022_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798339964479,
+      "tag": "0023_account_notification_events",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,13 @@
 // De un comentario al aviso en vivo (TRD §7, punto 4): outbox, cola y socket de verdad.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { createComment, createLogger, type Jobs, removeMember, setAssignees } from "@foco/core";
+import {
+  createComment,
+  createLogger,
+  type Jobs,
+  removeMember,
+  setAssignees,
+  updateTask,
+} from "@foco/core";
 import { sql } from "drizzle-orm";
 import { issueToken } from "../../../packages/core/test/tokens";
 import { addBoard, addProject, addTask } from "../../../packages/core/test/work";
@@ -76,7 +83,7 @@ test("ws.token-pomodoro-scope-no-notifications: la mención y la asignación lle
   expect(await s.mailbox.list({ to: "ana@foco.test" })).toEqual([]);
 });
 
-test("notifications.access-rechecked-on-send: perder el acceso con el email ya preparado", async () => {
+test("notifications.access-rechecked-on-send: cambiar lo que dice o perder el acceso con el email ya preparado", async () => {
   const [owner, person] = [await s.account("carla@foco.test"), await s.account("dora@foco.test")];
   const workspaceId = await s.workspace("PER", owner.id, [[person.id, "member"]]);
   const board = await addBoard(s.db, {
@@ -103,12 +110,20 @@ test("notifications.access-rechecked-on-send: perder el acceso con el email ya p
     onNotificationEmail: async (handler: typeof run) => void (run = handler),
   } as unknown as Jobs;
   const asked: boolean[] = [];
+  const titles: string[] = [];
   await handleJobs(jobs, {
     db: s.db,
     log: createLogger({ service: "worker", level: "silent" }),
     appUrl: APP_URL,
     mailer: {
-      notification: async (_params, stillDue) => {
+      notification: async ({ resource }, stillDue) => {
+        if (resource.type === "task") titles.push(resource.title);
+        // La primera vez cambia lo que dice: se prepara otra vez, con lo de ahora.
+        if (titles.length === 1) {
+          await updateTask(s.db, { actor: owner.actor, taskId, changes: { title: "Otro título" } });
+          asked.push(await stillDue());
+          return;
+        }
         asked.push(await stillDue());
         await removeMember(s.db, { actor: owner.actor, workspaceId, userId: person.id });
         asked.push(await stillDue());
@@ -116,5 +131,7 @@ test("notifications.access-rechecked-on-send: perder el acceso con el email ya p
     },
   });
   await run!({ notificationId: (await notificationId())! });
-  expect(asked).toEqual([true, false]);
+  expect(asked).toEqual([false, true, false]);
+  expect(titles).toHaveLength(2);
+  expect(titles[1]).toBe("Otro título");
 });

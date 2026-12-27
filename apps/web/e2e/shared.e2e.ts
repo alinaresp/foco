@@ -113,7 +113,11 @@ test("un guest entra, ve lo compartido y nada más", async ({ page, browser }) =
   // En el móvil, su navegación inferior; el proyecto lleva a su tablero, sin gestión de columnas.
   await guest.setViewportSize({ width: 375, height: 740 });
   const sections = guest.getByRole("navigation", { name: "Secciones" });
-  await expect(sections.getByRole("link")).toHaveText(["Compartido", "Foco"]);
+  await expect(sections.getByRole("link")).toHaveText([
+    /^Compartido$/,
+    /^Foco$/,
+    /^Avisos, \d+ sin leer/,
+  ]);
   await check(guest, "/compartido en el móvil");
   await main.getByRole("link", { name: /Reforma/ }).click();
   await main.getByRole("link", { name: "Obra" }).click();

@@ -3,7 +3,7 @@
 // Navegación inferior en móvil (DESIGN-SYSTEM §5): Tablero, Lista, Foco y Yo; Buscar llega en
 // F3. Tablero y Lista llevan al tablero abierto o, fuera de uno, al último que se abrió. Va al final de
 // la página y se queda pegada abajo: nada queda detrás de ella. La de un
-// guest tiene Compartido y Foco; Buscar y Avisos llegan en F3.
+// guest tiene Compartido, Foco y Avisos.
 import type { WorkspaceStructure } from "@foco/core";
 import { CircleUserRound, Columns3, List, Timer, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -11,6 +11,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useLastBoard } from "../board/last-board";
 import { boardLinks } from "./boards";
+import { NotificationLink } from "../notifications/notification-link";
 import { homePath } from "./paths";
 
 const itemClass =
@@ -104,6 +105,9 @@ export function GuestBottomNav() {
             </Link>
           </li>
         ))}
+        <li className="flex-1">
+          <NotificationLink place="bottom" className={itemClass} />
+        </li>
       </ul>
     </nav>
   );

@@ -27,8 +27,16 @@ test("mobile.touch-targets-min-size y a11y.axe-pages a 375, 412 y 768 px", async
       for (const small of await smallTargets(page)) problems.push(`${where}: ${small}`);
     }
     // A su alto completo: así ningún control queda a medias bajo la barra inferior al medirlo.
-    const height = await page.evaluate(() => document.documentElement.scrollHeight);
-    await page.setViewportSize({ width, height: Math.max(height, 800) });
+    // Lo que se lee desde el navegador (los comentarios) llega después y la alarga.
+    await page.waitForLoadState("networkidle");
+    await expect(async () => {
+      const [height, seen] = await page.evaluate(() => [
+        document.documentElement.scrollHeight,
+        window.innerHeight,
+      ]);
+      if (height! > seen!) await page.setViewportSize({ width, height: height! });
+      expect(height).toBeLessThanOrEqual(seen!);
+    }).toPass({ timeout: 10_000 });
     for (const colorScheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme });
       await expect(page.locator("html")).toHaveClass(new RegExp(colorScheme));
@@ -84,6 +92,8 @@ test("mobile.touch-targets-min-size y a11y.axe-pages a 375, 412 y 768 px", async
     { name: "propiedad", path: `/w/${slug}/ajustes/propiedad` },
     { name: "cuenta", path: "/ajustes/cuenta" },
     { name: "atajos", path: "/ajustes/atajos" },
+    { name: "avisos por email", path: "/ajustes/notificaciones" },
+    { name: "notificaciones", path: "/notificaciones" },
     { name: "workspace nuevo", path: "/w/nuevo" },
     { name: "compartido", path: "/compartido" },
   ];

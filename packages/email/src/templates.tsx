@@ -71,6 +71,8 @@ function Layout(props: {
   action: string;
   url: string;
   footer?: string;
+  /** Dónde se elige qué emails llegan. */
+  settings?: { label: string; url: string };
   children: ReactNode;
 }) {
   return (
@@ -92,6 +94,11 @@ function Layout(props: {
           </Link>
           <Hr style={styles.hr} />
           <Text style={styles.small}>{props.footer ?? messages.layout.footer}</Text>
+          {props.settings === undefined ? null : (
+            <Link href={props.settings.url} style={styles.link}>
+              {props.settings.label}
+            </Link>
+          )}
         </Container>
       </Body>
     </Html>
@@ -162,10 +169,17 @@ export function Notification(props: {
   resource: string;
   action: string;
   url: string;
+  settingsUrl: string;
 }) {
-  const { body, resource, action, url } = props;
+  const { body, resource, action, url, settingsUrl } = props;
   return (
-    <Layout preview={resource} action={action} url={url} footer={messages.notification.footer}>
+    <Layout
+      preview={resource}
+      action={action}
+      url={url}
+      footer={messages.notification.footer}
+      settings={{ label: messages.notification.settings, url: settingsUrl }}
+    >
       <Text style={styles.text}>{body}</Text>
       <Text style={{ ...styles.text, fontWeight: 700 }}>{resource}</Text>
     </Layout>

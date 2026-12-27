@@ -412,7 +412,10 @@
     "boardNotEmpty": "El tablero tiene tareas: transfiérelas antes de borrarlo.",
     "projectArchived": "El proyecto está archivado.",
     "failed": "No se ha podido completar. Inténtalo otra vez.",
-    "switchWorkspaceKey": "{key}: cambiar de workspace, ahora {name}"
+    "switchWorkspaceKey": "{key}: cambiar de workspace, ahora {name}",
+    "notifications": "Notificaciones",
+    "notices": "Avisos",
+    "unread": "{name}, {count} sin leer"
   },
   "project": {
     "boards": "Tableros",
@@ -743,14 +746,15 @@
       "deleteWithReplies": "El comentario se borra para todos y sus respuestas se quedan. No se puede deshacer.",
       "deleted": "Comentario borrado.",
       "edited": "Editado",
-      "now": "Ahora",
       "someone": "Alguien que ya no está",
       "mention": "Personas a las que mencionar",
       "suggestion": "Mencionar a {name}, {position} de {count}. Cambia con las flechas y pulsa Intro.",
       "nothingToPreview": "Aún no hay nada que ver.",
       "invalid": "Escribe un comentario de 1 a 5000 caracteres, sin caracteres de control.",
       "readOnly": "Puedes leer los comentarios, pero no escribirlos."
-    }
+    },
+    "watch": "Observar",
+    "unwatch": "Dejar de observar"
   },
   "list": {
     "region": "Lista de tareas",
@@ -915,7 +919,8 @@
     "cuenta": "Cuenta",
     "foco": "Foco",
     "tokens": "Tokens",
-    "atajos": "Atajos"
+    "atajos": "Atajos",
+    "notificaciones": "Notificaciones"
   },
   "ownAccount": {
     "title": "Tu cuenta",
@@ -1012,5 +1017,49 @@
     "cancel": "No, mantener",
     "revoked": "Token «{name}» revocado.",
     "revokeFailed": "No se ha podido revocar. Inténtalo otra vez."
+  },
+  "when": {
+    "now": "Ahora"
+  },
+  "notifications": {
+    "title": "Notificaciones",
+    "empty": "Aún no tienes notificaciones.",
+    "loading": "Cargando notificaciones…",
+    "loadFailed": "No se han podido cargar las notificaciones.",
+    "retry": "Reintentar",
+    "older": "Ver anteriores",
+    "markAll": "Marcar todas como leídas",
+    "markRead": "Marcar como leída",
+    "markReadOf": "Marcar como leída: {name}",
+    "markFailed": "No se han podido marcar como leídas. Inténtalo otra vez.",
+    "isUnread": "Sin leer:",
+    "someone": "Alguien",
+    "settings": "Elegir cuáles llegan por email",
+    "movedTo": "movió una tarea que observas a",
+    "did": {
+      "mention": "te mencionó en un comentario",
+      "assignment": "te asignó una tarea",
+      "reply": "respondió en un hilo en el que escribiste",
+      "comment": "comentó en una tarea que observas",
+      "task_moved": "cambió de columna una tarea que observas",
+      "shared": "te dio acceso"
+    }
+  },
+  "notificationSettings": {
+    "title": "Notificaciones",
+    "intro": "En Foco te avisamos siempre. Aquí eliges qué te llega además por email.",
+    "byEmail": "Avisarme por email cuando…",
+    "kind": {
+      "mention": "Te mencionan en un comentario",
+      "assignment": "Te asignan una tarea",
+      "reply": "Responden en un hilo en el que escribiste",
+      "comment": "Comentan en una tarea que observas",
+      "task_moved": "Cambia de columna una tarea que observas",
+      "shared": "Te comparten un proyecto o una tarea"
+    },
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "saved": "Ajustes guardados.",
+    "failed": "No se han podido guardar. Inténtalo otra vez."
   }
 }

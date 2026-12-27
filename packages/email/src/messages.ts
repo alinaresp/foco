@@ -88,5 +88,6 @@ export const messages = {
     openTask: "Abrir la tarea",
     openProject: "Abrir el proyecto",
     footer: "Recibes este email porque tienes activado este tipo de aviso en Foco.",
+    settings: "Elegir qué avisos te llegan por email",
   },
 } as const;

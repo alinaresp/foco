@@ -242,6 +242,8 @@ describe("xss.email-templates-escape", () => {
     expect(mention.subject).toBe("Eva te mencionó en FOC-7 · Portada");
     expect(mention.idempotencyKey).toBe("notification/0190a000-0000-7000-8000-000000000001");
     expect(mention.text).not.toContain("Si no fuiste tú");
+    // Y a dónde ir para no recibirlos.
+    expect(mention.html).toContain(`href="${new URL("/ajustes/notificaciones", URL_OK).href}"`);
     const moved = await about({ about: "task_moved", columnName: "En curso", actorName: null });
     expect(moved.subject).toBe("Alguien cambió de columna FOC-7 · Portada");
     expect(moved.text).toContain("Alguien movió a «En curso» una tarea que observas:");

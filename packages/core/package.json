@@ -14,6 +14,7 @@
     "./comment-forms": "./src/schemas/comment.ts",
     "./attachment-forms": "./src/schemas/attachment.ts",
     "./markdown-limits": "./src/schemas/markdown-limits.ts",
+    "./notification-forms": "./src/notifications/values.ts",
     "./mentions": "./src/schemas/mention.ts",
     "./mentioned-handles": "./src/schemas/mentioned-handles.ts",
     "./task-list": "./src/schemas/task-list.ts",

@@ -1,0 +1,2 @@
+ALTER TABLE "events" DROP CONSTRAINT "events_account_scope";--> statement-breakpoint
+ALTER TABLE "events" ADD CONSTRAINT "events_account_scope" CHECK ("events"."workspace_id" IS NOT NULL OR "events"."type" = 'workspace.deleted' OR (("events"."type" LIKE 'pomodoro.%' OR "events"."type" IN ('notification.read', 'notification.settings_changed')) AND num_nonnulls("events"."project_id", "events"."board_id", "events"."task_id") = 0));

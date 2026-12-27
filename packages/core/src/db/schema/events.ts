@@ -66,10 +66,10 @@ export const events = pgTable(
       "events_actor_present",
       sql`${table.actorId} IS NOT NULL OR ${table.actorClient} IN ('system', 'automation')`,
     ),
-    // Uno de foco sin workspace no nombra ningún recurso: con él, sobreviviría a su workspace.
+    // Uno de foco o de avisos sin workspace no nombra ningún recurso: con él, sobreviviría a su workspace.
     check(
       "events_account_scope",
-      sql`${table.workspaceId} IS NOT NULL OR ${table.type} = 'workspace.deleted' OR (${table.type} LIKE 'pomodoro.%' AND num_nonnulls(${table.projectId}, ${table.boardId}, ${table.taskId}) = 0)`,
+      sql`${table.workspaceId} IS NOT NULL OR ${table.type} = 'workspace.deleted' OR ((${table.type} LIKE 'pomodoro.%' OR ${table.type} IN ('notification.read', 'notification.settings_changed')) AND num_nonnulls(${table.projectId}, ${table.boardId}, ${table.taskId}) = 0)`,
     ),
     // Va por el canal `user:` de su cuenta: sin ella, también con `system`, no llegaría a nadie.
     check(

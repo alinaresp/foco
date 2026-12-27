@@ -20,7 +20,8 @@ export interface NotificationView {
   resource:
     | { type: "task"; key: string; title: string }
     | { type: "project"; name: string; slug: string; workspaceSlug: string };
-  /** A qué columna pasó, en `task_moved`; `null` si ya no está en el tablero de la tarea. */
+  /** A qué columna pasó, en `task_moved`; `null` si ya no está en el tablero de la tarea, o si quien mira
+   * no abre ese tablero y la tarea ya no sigue en ella. */
   columnName: string | null;
   read: boolean;
   createdAt: string;
@@ -35,6 +36,9 @@ export async function notificationViews(
   const projectGrant = sql`EXISTS (SELECT 1 FROM ${grants} WHERE ${grants.userId} = ${userId}
     AND ${grants.workspaceId} = ${projects.workspaceId}
     AND ${grants.resourceType} = 'project' AND ${grants.resourceId} = ${projects.id})`;
+  const opensBoard = sql`EXISTS (SELECT 1 FROM ${grants} WHERE ${grants.userId} = ${userId}
+    AND ${grants.workspaceId} = ${boards.workspaceId}
+    AND ${grants.resourceType} = 'project' AND ${grants.resourceId} = ${boards.projectId})`;
   const rows = await tx
     .select({
       notificationId: notifications.id,
@@ -47,7 +51,7 @@ export async function notificationViews(
       workspaceSlug: organization.slug,
       columnName: columns.name,
       read: sql<boolean>`${notifications.readAt} IS NOT NULL`,
-      createdAt: notifications.createdAt,
+      createdAt: sql<string>`to_char(${notifications.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`,
     })
     .from(notifications)
     .innerJoin(events, eq(events.id, notifications.eventId))
@@ -70,6 +74,7 @@ export async function notificationViews(
         eq(notifications.kind, "task_moved"),
         eq(columns.boardId, tasks.boardId),
         sql`${columns.id}::text = ${events.payload}->>'toColumnId'`,
+        or(ne(member.role, "guest"), eq(columns.id, tasks.columnId), opensBoard),
       ),
     )
     .where(

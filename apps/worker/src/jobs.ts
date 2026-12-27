@@ -37,15 +37,24 @@ export async function handleJobs(jobs: Jobs, deps: JobsDeps): Promise<void> {
   });
   // Si toca mandarlo, y qué dice, se decide ahora: entre el aviso y el envío pudo perderse el acceso.
   await jobs.onNotificationEmail(async ({ notificationId }) => {
-    const email = await notificationEmail(db, { notificationId });
-    if (email === null) return;
-    const { to, kind, actorName, resource, columnName } = email;
-    const url = linkTo(appUrl, email);
-    await mailer.notification(
-      { to, notificationId, about: kind, actorName, resource, columnName, url },
-      // Otra vez, con lo que haya entonces: mientras se preparaba pudo perder el acceso o leerlo.
-      async () => (await notificationEmail(db, { notificationId })) !== null,
-    );
+    let next = await notificationEmail(db, { notificationId });
+    while (next !== null) {
+      const email: NotificationEmail = next;
+      next = null;
+      const { to, kind, actorName, resource, columnName } = email;
+      const url = linkTo(appUrl, email);
+      await mailer.notification(
+        { to, notificationId, about: kind, actorName, resource, columnName, url },
+        // Otra vez, con lo que haya entonces: mientras se preparaba pudo perder el acceso, leerlo o
+        // cambiar lo que dice; si dice otra cosa, se prepara de nuevo.
+        async () => {
+          const now = await notificationEmail(db, { notificationId });
+          if (JSON.stringify(now) === JSON.stringify(email)) return true;
+          next = now;
+          return false;
+        },
+      );
+    }
   });
   await jobs.onFocusComplete((timer) => completeFocus(db, timer));
 }

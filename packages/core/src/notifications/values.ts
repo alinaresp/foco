@@ -1,4 +1,6 @@
 // De qué se avisa (PRD §11) y qué llega además por email mientras la cuenta no diga otra cosa (TRD §5).
+import { z } from "zod";
+
 export const NOTIFICATION_KINDS = [
   /** Te mencionan en un comentario. */
   "mention",
@@ -21,7 +23,26 @@ export const COMMENT_KINDS = [
   "comment",
 ] as const satisfies readonly NotificationKind[];
 
-export const EMAIL_BY_DEFAULT: Record<NotificationKind, boolean> = {
+/** Avisos por página de la lista. */
+export const NOTIFICATIONS_PER_PAGE = 30;
+/** Hasta dónde se cuentan los que están sin leer. */
+export const MAX_UNREAD = 100;
+
+/** Qué tipos llegan también por email. */
+export type EmailPreferences = Record<NotificationKind, boolean>;
+
+/** Un cambio de preferencias: los tipos que llegan; ninguno más, y nunca de quién son. */
+export const emailPreferencesChange = z.strictObject({
+  mention: z.boolean().optional(),
+  assignment: z.boolean().optional(),
+  reply: z.boolean().optional(),
+  comment: z.boolean().optional(),
+  task_moved: z.boolean().optional(),
+  shared: z.boolean().optional(),
+} satisfies Record<NotificationKind, z.ZodType>);
+export type EmailPreferencesChange = z.infer<typeof emailPreferencesChange>;
+
+export const EMAIL_BY_DEFAULT: EmailPreferences = {
   mention: true,
   assignment: true,
   reply: false,
