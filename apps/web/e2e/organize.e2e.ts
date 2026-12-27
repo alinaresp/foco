@@ -178,6 +178,27 @@ test("a11y.focus-returns: el foco no se pierde al mover, renombrar, cancelar ni 
   await page.keyboard.press("Escape");
   await page.unroute("**/api/trpc/boards.move**");
 
+  // La lista se relee por el cambio de otra sesión mientras se guarda: esa lectura aún no trae el
+  // movimiento, y el foco se sigue esperando hasta la que sí lo trae.
+  const send = Promise.withResolvers<void>();
+  await page.route("**/api/trpc/boards.move**", async (route) => {
+    await send.promise;
+    await route.continue();
+  });
+  await choose("Obra", "Mover a carpeta");
+  await folder.selectOption({ label: "Sin carpeta" });
+  await nav.getByRole("button", { name: "Mover", exact: true }).press("Enter");
+  await mutate(page, "folders.create", { projectId: project.projectId, name: "Azotea" });
+  await expect(actions("Azotea")).toBeVisible();
+  await page.route(/[?&]_rsc=/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.continue();
+  });
+  send.resolve();
+  await expect(inside.getByRole("link", { name: "Obra" })).toHaveCount(0);
+  await expect(actions("Obra")).toBeFocused();
+  await page.unrouteAll({ behavior: "wait" });
+
   // En el panel de un teléfono, Escape cierra solo lo último que se abrió.
   await page.setViewportSize({ width: 390, height: 844 });
   const panel = page.getByRole("button", { name: "Mostrar proyectos" });

@@ -114,9 +114,12 @@ test("la terminal y un asistente trabajan a la vez que la web, y ningún log gua
       expect(listed.tasks.map(({ key }) => key)).toContain("SAL-1");
 
       const sent = new Map<string, number>();
+      /** Lo que tarda cada llamada en responder: si el límite se pasa, dice si fue ella o el aviso. */
+      const calls: number[] = [];
       const timed = async (type: string, tool: string, args: Record<string, unknown>) => {
         const at = performance.now();
         const made = await assistant.call<{ key: string; taskId?: string }>(tool, args);
+        calls.push(performance.now() - at);
         return { ...made, sentAs: (taskId: string) => sent.set(`${type} ${taskId}`, at) };
       };
       for (let n = 1; n <= ROUNDS; n++) {
@@ -134,7 +137,10 @@ test("la terminal y un asistente trabajan a la vez que la web, y ningún log gua
       await expect.poll(missing, { timeout: 15_000 }).toEqual([]);
       const latency = [...sent].map(([name, at]) => events.arrivals.get(name)! - at);
       const p95 = percentile(latency, 95);
-      console.log(`  C2, de la llamada al evento: p95 ${p95.toFixed(0)} ms`);
+      const summary = (values: readonly number[]) =>
+        `p95 ${percentile(values, 95).toFixed(0)} ms, máx. ${Math.max(...values).toFixed(0)} ms`;
+      console.log(`  C2, de la llamada al evento: ${summary(latency)}`);
+      console.log(`  Ida y vuelta de la llamada: ${summary(calls)}`);
       expect(p95).toBeLessThan(500);
       events.close();
       await assistant.client.close();
