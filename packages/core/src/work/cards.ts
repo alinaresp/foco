@@ -2,6 +2,7 @@
 // subtareas hechas / total y checklist hechos / total, para un lote de tareas en pocas consultas.
 // Solo cuenta lo que no está en la papelera.
 import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import type { Actor } from "../auth/can";
 import type { Tx } from "../db/client";
 import {
   checklistItems,
@@ -11,16 +12,20 @@ import {
   tasks,
   taskTags,
 } from "../db/schema/work";
+import { blockersOf } from "./dependencies";
 
 export interface CardExtras {
   assigneeIds: string[];
   tagIds: string[];
   subtasks: { done: number; total: number };
   checklist: { done: number; total: number };
+  /** Las claves de las que la bloquean, de las que se pueden leer; vacío si ya está hecha. */
+  blockedBy: string[];
 }
 
 export async function cardExtras(
   tx: Tx,
+  actor: Actor,
   taskIds: readonly string[],
 ): Promise<Map<string, CardExtras>> {
   const extras = new Map<string, CardExtras>(
@@ -31,6 +36,7 @@ export async function cardExtras(
         tagIds: [],
         subtasks: { done: 0, total: 0 },
         checklist: { done: 0, total: 0 },
+        blockedBy: [],
       },
     ]),
   );
@@ -74,6 +80,9 @@ export async function cardExtras(
     .where(inArray(checklists.taskId, ids))
     .groupBy(checklists.taskId)) {
     extras.get(row.taskId)!.checklist = { done: row.done, total: row.total };
+  }
+  for (const [taskId, keys] of await blockersOf(tx, actor, ids)) {
+    extras.get(taskId)!.blockedBy = keys;
   }
   return extras;
 }

@@ -131,6 +131,13 @@ test("campos personalizados: definirlos, rellenarlos, verlos en la lista y tras 
   await clear.click();
   await expect(clear).toHaveCount(0);
   await expect(urge).toBeFocused();
+  const stored = async () => {
+    const task = await query<{ fields: { name: string; value: unknown }[] }>(page, "tasks.get", {
+      taskId,
+    });
+    return task.fields.map(({ name, value }) => (name === "Fase" ? typeof value : value));
+  };
+  await expect.poll(async () => (await stored())[3]).toBeNull();
   // Cambiar de idea mientras se guarda: queda lo último.
   await page.route("**/api/trpc/fields.set*", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -139,12 +146,6 @@ test("campos personalizados: definirlos, rellenarlos, verlos en la lista y tras 
   await urge.click();
   await urge.click();
   await expect(urge).not.toBeChecked();
-  const stored = async () => {
-    const task = await query<{ fields: { name: string; value: unknown }[] }>(page, "tasks.get", {
-      taskId,
-    });
-    return task.fields.map(({ name, value }) => (name === "Fase" ? typeof value : value));
-  };
   // Antes pasa por «sí», del primer clic.
   await expect.poll(async () => (await stored())[3]).toBe(false);
   await page.unrouteAll({ behavior: "wait" });
@@ -191,5 +192,7 @@ test("campos personalizados: definirlos, rellenarlos, verlos en la lista y tras 
   await expect(fields.getByText("Sí", { exact: true })).toBeVisible();
   await expect(fields.getByRole("textbox")).toHaveCount(0);
   await noImages(page);
+  // La página entera a la vista: un botón cortado por la barra inferior se mediría más pequeño.
+  await page.setViewportSize({ width: 390, height: 3000 });
   await clean(page);
 });

@@ -9,6 +9,7 @@ import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { useTRPC } from "../api/trpc";
+import { useBlockedConfirm } from "../dependencies/blocked";
 import type { Save } from "../task/use-task";
 import { Button } from "../ui/button";
 import { closeModal } from "../ui/exit";
@@ -86,11 +87,14 @@ function Choice({
 
 export function TransferDialog({
   task,
+  blockedBy,
   save,
   onDone,
   onClose,
 }: {
   task: { id: string; key: string };
+  /** Quién la bloquea al enviar: puede haber cambiado desde que se abrió. */
+  blockedBy: () => readonly string[];
   /** Por dónde se envía: tras los cambios que quien lo abre tenga pendientes. */
   save: Save;
   /** Transferida, antes de releer: `board` es el nombre del tablero de destino. */
@@ -102,6 +106,7 @@ export function TransferDialog({
   const queryClient = useQueryClient();
   const id = useId();
   const dialog = useModal(onClose);
+  const { confirm, dialog: blockedDialog } = useBlockedConfirm();
   const transfer = useMutation(trpc.tasks.transfer.mutationOptions());
   const { data, isError, isFetching, refetch } = useQuery({
     ...trpc.tasks.destinations.queryOptions({ taskId: task.id }),
@@ -160,6 +165,7 @@ export function TransferDialog({
       return;
     }
     setProblem(null);
+    if (!(await confirm({ key: task.key, blockedBy: blockedBy() }, column, `${id}-enviar`))) return;
     setSending(true);
     const reason = await save(() =>
       transfer.mutateAsync({
@@ -181,94 +187,97 @@ export function TransferDialog({
   }
 
   return (
-    <dialog ref={dialog} aria-labelledby={`${id}-titulo`} className={sheetClass}>
-      <form method="dialog" noValidate onSubmit={submit} className="flex flex-col gap-4">
-        <h2 id={`${id}-titulo`} className="text-lg font-semibold">
-          {t("title", { key: task.key })}
-        </h2>
-        {data === undefined ? (
-          isError && !isFetching ? (
-            <FormMessage kind="error">{t("loadFailed")}</FormMessage>
+    <>
+      <dialog ref={dialog} aria-labelledby={`${id}-titulo`} className={sheetClass}>
+        <form method="dialog" noValidate onSubmit={submit} className="flex flex-col gap-4">
+          <h2 id={`${id}-titulo`} className="text-lg font-semibold">
+            {t("title", { key: task.key })}
+          </h2>
+          {data === undefined ? (
+            isError && !isFetching ? (
+              <FormMessage kind="error">{t("loadFailed")}</FormMessage>
+            ) : (
+              <p className="text-muted-foreground">{t("loading")}</p>
+            )
+          ) : projects.length === 0 ? (
+            <p>{t("empty")}</p>
           ) : (
-            <p className="text-muted-foreground">{t("loading")}</p>
-          )
-        ) : projects.length === 0 ? (
-          <p>{t("empty")}</p>
-        ) : (
-          <>
-            <Choice
-              label={t("project")}
-              value={project?.projectId ?? ""}
-              options={projects.map((other) => ({ id: other.projectId, name: other.name }))}
-              placeholder={t("chooseProject")}
-              error={missing && project === undefined ? t("required") : undefined}
-              onChange={(next) => {
-                const first = projects.find((other) => other.projectId === next)?.boards[0];
-                if (first !== undefined) setPick(pickBoard(next, first));
-                setProblem(null);
-              }}
-            />
-            {project === undefined ? null : (
+            <>
               <Choice
-                label={t("board")}
-                value={board?.boardId ?? ""}
-                options={project.boards.map((other) => ({ id: other.boardId, name: other.name }))}
-                placeholder={t("chooseBoard")}
-                error={missing && board === undefined ? t("required") : undefined}
+                label={t("project")}
+                value={project?.projectId ?? ""}
+                options={projects.map((other) => ({ id: other.projectId, name: other.name }))}
+                placeholder={t("chooseProject")}
+                error={missing && project === undefined ? t("required") : undefined}
                 onChange={(next) => {
-                  const chosen = project.boards.find((other) => other.boardId === next);
-                  if (chosen !== undefined) setPick(pickBoard(project.projectId, chosen));
+                  const first = projects.find((other) => other.projectId === next)?.boards[0];
+                  if (first !== undefined) setPick(pickBoard(next, first));
                   setProblem(null);
                 }}
               />
-            )}
-            {project === undefined || board === undefined ? null : (
-              <Choice
-                label={t("column")}
-                value={column?.columnId ?? ""}
-                options={board.columns.map((other) => ({ id: other.columnId, name: other.name }))}
-                placeholder={t("chooseColumn")}
-                error={
-                  missing && column === undefined
-                    ? t(board.columnId === null ? "columnRequired" : "required")
-                    : undefined
-                }
-                onChange={(next) => {
-                  setPick({
-                    projectId: project.projectId,
-                    boardId: board.boardId,
-                    columnId: next,
-                  });
-                  setProblem(null);
-                }}
-              />
-            )}
-            <p className="text-muted-foreground text-sm">{t("keeps")}</p>
-          </>
-        )}
-        {problem === "gone" || problem === "failed" ? (
-          <FormMessage kind="error">{t(problem)}</FormMessage>
-        ) : null}
-        <div className="flex flex-wrap gap-2">
-          {projects.length === 0 ? null : (
-            <Button type="submit" aria-disabled={sending}>
-              {t(sending ? "sending" : "submit")}
-            </Button>
+              {project === undefined ? null : (
+                <Choice
+                  label={t("board")}
+                  value={board?.boardId ?? ""}
+                  options={project.boards.map((other) => ({ id: other.boardId, name: other.name }))}
+                  placeholder={t("chooseBoard")}
+                  error={missing && board === undefined ? t("required") : undefined}
+                  onChange={(next) => {
+                    const chosen = project.boards.find((other) => other.boardId === next);
+                    if (chosen !== undefined) setPick(pickBoard(project.projectId, chosen));
+                    setProblem(null);
+                  }}
+                />
+              )}
+              {project === undefined || board === undefined ? null : (
+                <Choice
+                  label={t("column")}
+                  value={column?.columnId ?? ""}
+                  options={board.columns.map((other) => ({ id: other.columnId, name: other.name }))}
+                  placeholder={t("chooseColumn")}
+                  error={
+                    missing && column === undefined
+                      ? t(board.columnId === null ? "columnRequired" : "required")
+                      : undefined
+                  }
+                  onChange={(next) => {
+                    setPick({
+                      projectId: project.projectId,
+                      boardId: board.boardId,
+                      columnId: next,
+                    });
+                    setProblem(null);
+                  }}
+                />
+              )}
+              <p className="text-muted-foreground text-sm">{t("keeps")}</p>
+            </>
           )}
-          {data === undefined && isError && !isFetching ? (
-            <Button onClick={() => void refetch()}>{t("retry")}</Button>
+          {problem === "gone" || problem === "failed" ? (
+            <FormMessage kind="error">{t(problem)}</FormMessage>
           ) : null}
-          <Button
-            variant="ghost"
-            aria-disabled={sending}
-            onClick={() => {
-              if (!sending) closeModal(dialog.current);
-            }}
-          >
-            {t("cancel")}
-          </Button>
-        </div>
-      </form>
-    </dialog>
+          <div className="flex flex-wrap gap-2">
+            {projects.length === 0 ? null : (
+              <Button id={`${id}-enviar`} type="submit" aria-disabled={sending}>
+                {t(sending ? "sending" : "submit")}
+              </Button>
+            )}
+            {data === undefined && isError && !isFetching ? (
+              <Button onClick={() => void refetch()}>{t("retry")}</Button>
+            ) : null}
+            <Button
+              variant="ghost"
+              aria-disabled={sending}
+              onClick={() => {
+                if (!sending) closeModal(dialog.current);
+              }}
+            >
+              {t("cancel")}
+            </Button>
+          </div>
+        </form>
+      </dialog>
+      {blockedDialog}
+    </>
   );
 }

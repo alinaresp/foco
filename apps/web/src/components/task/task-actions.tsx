@@ -20,12 +20,15 @@ const itemClass =
 
 export function TaskActions({
   task,
+  blockedBy,
   save,
   onProblem,
   onTrashing,
   onTrashed,
 }: {
   task: TaskDetail;
+  /** Las que la bloquean ahora. */
+  blockedBy: readonly string[];
   save: Save;
   onProblem: (reason: string) => void;
   /** Mientras se envía a la papelera, la tarea no se edita: lo escrito se perdería sin avisar. */
@@ -175,6 +178,7 @@ export function TaskActions({
       {transferring ? (
         <TransferDialog
           task={{ id: task.taskId, key: task.key }}
+          blockedBy={() => blockedBy}
           save={save}
           onDone={(board) => setMoved({ key: task.key, board })}
           onClose={closeTransfer}

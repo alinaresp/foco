@@ -8,6 +8,7 @@ import type { TaskCard as Card } from "@foco/core";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { BlockedMark } from "../dependencies/blocked";
 import { FocusChip, useFocusOn } from "../focus/focus-chip";
 import { taskPath } from "../shell/paths";
 import { Assignees, type CardPerson, DueChip, PriorityLabel, Progress } from "./task-meta";
@@ -49,6 +50,7 @@ export function TaskCardView({
           </p>
           {/* Junto a la clave, en una fila de alto fijo: al empezar o terminar no desplaza nada. */}
           {focus === null ? null : <FocusChip state={focus} />}
+          <BlockedMark keys={card.blockedBy} />
         </div>
         {/* Por encima del enlace, que ocupa toda la tarjeta. */}
         {actions === null ? null : <div className="relative z-10">{actions}</div>}

@@ -5,12 +5,14 @@
 // vuelve a comprobar. Quitar un campo o una opción borra valores en las tareas: se pregunta antes.
 import type { FieldDef, FieldType } from "@foco/core";
 import { FIELD_TYPES } from "@foco/core/field-forms";
+import { projectChannel } from "@foco/core/realtime-protocol";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { useTRPC } from "../api/trpc";
+import { useChannels } from "../realtime/realtime-provider";
 import { useEscape } from "../shell/use-escape";
 import { AddLine, EditableLine, smallIconButton } from "../task/line-form";
 import { useProblemText } from "../task/problems";
@@ -76,6 +78,15 @@ function Dialog({
     gcTime: 0,
   });
 
+  // Otra persona puede cambiarlos con esto abierto: no se borra uno con el nombre que tenía antes.
+  useChannels([projectChannel(projectId)], {
+    event: ({ type }) => {
+      if (type.startsWith("field.") || type.startsWith("project.")) void refetch();
+    },
+    resync: () => void refetch(),
+    lost: () => void refetch(),
+  });
+
   const save: SaveChange = async (send) => {
     let reason: string | null = null;
     try {
@@ -126,6 +137,8 @@ function Dialog({
 }
 
 type Removal = { fieldId: string; optionId: string | null };
+/** Lo que se pregunta si se borra, con el nombre que se enseñó. */
+type Asked = Removal & { name: string };
 
 function FieldList({
   fields,
@@ -144,11 +157,24 @@ function FieldList({
   const problemText = useProblemText();
   const update = useMutation(trpc.fields.update.mutationOptions());
   const remove = useMutation(trpc.fields.delete.mutationOptions());
-  const [asking, setAsking] = useState<Removal | null>(null);
+  const [asking, setAsking] = useState<Asked | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const focus = useFocusReturn(fields);
   const buttonId = ({ fieldId, optionId }: Removal) => `${headingId}-${optionId ?? fieldId}`;
+
+  // Si entretanto cambia de nombre o deja de estar, lo que se preguntaba ya no es eso.
+  const field = fields.find((other) => other.fieldId === asking?.fieldId);
+  const named =
+    asking === null || asking.optionId === null
+      ? field?.name
+      : field?.options.find((option) => option.optionId === asking.optionId)?.name;
+  const stale = asking !== null && !busy && named !== asking.name;
+  useEffect(() => {
+    if (!stale) return;
+    focus.done(headingId);
+    setAsking(null);
+  }, [focus, headingId, stale]);
 
   async function confirm({ fieldId, optionId }: Removal) {
     if (busy) return;
@@ -175,14 +201,14 @@ function FieldList({
         aria-label={t(target.optionId === null ? "removeField" : "removeOption", { name })}
         onClick={() => {
           setError(null);
-          setAsking(target);
+          setAsking({ ...target, name });
         }}
       >
         <Trash2 aria-hidden="true" className="size-4" />
       </button>
     ),
     question:
-      manage && asking !== null && buttonId(asking) === buttonId(target) ? (
+      manage && asking !== null && !stale && buttonId(asking) === buttonId(target) ? (
         <Confirm
           text={t(target.optionId === null ? "confirmField" : "confirmOption", { name })}
           busy={busy}

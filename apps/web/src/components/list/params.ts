@@ -3,7 +3,6 @@
 // se ignora, valor a valor, y los ids solo valen si quien mira puede elegirlos.
 // Desde `nuqs/server`, que no lleva "use client": lo usan la página y el componente.
 import type { TaskListQuery } from "@foco/core";
-import { FIELD_COLUMNS_MAX } from "@foco/core/task-list";
 import { createLoader, createParser, type inferParserType } from "nuqs/server";
 import { shownFields } from "../fields/columns";
 
@@ -93,7 +92,8 @@ const NO_FIELDS = "ninguno";
 const someFields = several(uuid);
 const fieldColumns = createParser<string[]>({
   parse: (text) =>
-    text === NO_FIELDS ? [] : (someFields.parse(text)?.slice(0, FIELD_COLUMNS_MAX) ?? null),
+    // El tope se aplica después, a los que existen (fields/columns.ts).
+    text === NO_FIELDS ? [] : someFields.parse(text),
   serialize: (ids) => (ids.length === 0 ? NO_FIELDS : someFields.serialize(ids)),
   eq: someFields.eq,
 });

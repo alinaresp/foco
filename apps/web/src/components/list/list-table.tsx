@@ -29,6 +29,7 @@ import {
 } from "react";
 import { CategoryIcon } from "../board/category-icon";
 import { cardLinkId } from "../board/task-card";
+import { BlockedMark } from "../dependencies/blocked";
 import { Assignees, type CardPerson, DueChip, PriorityLabel, Progress } from "../board/task-meta";
 import { moveButtonId } from "../board/use-quick-move";
 import { FieldText } from "../fields/field-value";
@@ -178,6 +179,7 @@ export function ListTable({
               {card.parentId === null ? null : (
                 <span className="text-muted-foreground">{t("subtask")}</span>
               )}
+              <BlockedMark keys={card.blockedBy} />
               <Progress card={card} />
               <div className="contents xl:hidden">
                 {inColumn(card)}

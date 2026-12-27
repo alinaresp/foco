@@ -6,11 +6,18 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTRPC } from "../api/trpc";
+import { useBlockedConfirm } from "../dependencies/blocked";
 import { focusAfterClose } from "../ui/focus-soon";
 import { useToasts } from "../ui/toast";
 import type { MoveChoice } from "./move-dialog";
 import { useSendQueue } from "./send-queue";
 import { useTrash } from "./use-trash";
+
+export interface MoveColumn {
+  id: string;
+  name: string;
+  category: string;
+}
 
 const PREFIX = "mover-";
 
@@ -30,6 +37,7 @@ export function useQuickMove(
   const moveTask = useMutation(trpc.tasks.move.mutationOptions());
   const [moveFor, setMoveFor] = useState<string | null>(null);
   const [transferFor, setTransferFor] = useState<string | null>(null);
+  const { confirm, dialog } = useBlockedConfirm();
   const save = useSendQueue();
   const { send: sendToTrash, trashed, failed } = useTrash();
   const closeMove = useCallback(() => {
@@ -94,11 +102,13 @@ export function useQuickMove(
   }, [trash]);
 
   async function move(
-    task: { id: string; key: string },
-    columns: readonly { id: string; name: string }[],
+    task: { id: string; key: string; columnId: string | null; blockedBy: readonly string[] },
+    columns: readonly MoveColumn[],
     choice: MoveChoice,
   ) {
     const { key } = task;
+    const to = columns.find((column) => column.id === choice.columnId);
+    if (!(await confirm(task, to, moveButtonId(task.id)))) return;
     leaving(task.id);
     const reason = await save(task.id, () =>
       moveTask.mutateAsync({
@@ -137,5 +147,7 @@ export function useQuickMove(
     save,
     trash,
     recoverFocus,
+    /** La pregunta antes de dar por hecha una tarea bloqueada. */
+    dialog,
   };
 }

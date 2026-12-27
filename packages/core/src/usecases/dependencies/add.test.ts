@@ -11,11 +11,13 @@ import type { Actor } from "../../auth/can";
 import { member } from "../../db/schema/auth";
 import { taskDependencies } from "../../db/schema/dependencies";
 import { grants } from "../../db/schema/grants";
+import { tasks } from "../../db/schema/work";
 import { Conflict, Forbidden, Invalid, NotFound } from "../../errors";
 import type { DependencyKind } from "../../schemas/dependency";
 import { archiveProject } from "../projects/archive";
 import { unarchiveProject } from "../projects/unarchive";
 import { getTask } from "../tasks/get";
+import { listTasks } from "../tasks/list";
 import { restoreTask } from "../tasks/restore";
 import { trashTask } from "../tasks/trash";
 import { addDependency } from "./add";
@@ -131,6 +133,34 @@ test("deps.hidden-other-task: hay que poder escribir en las dos; lo que no se ve
     ["blocks", "Texto"],
   ]);
   expect(await seen(portada.id, by("guestEdit"))).toEqual([["blocks", "Texto"]]);
+});
+
+test("un listado dice quién bloquea cada tarea, si se puede leer y sigue abierta", async () => {
+  const { portada, texto, nomina } = world.work.tasks;
+  const { tablero } = world.work.boards;
+  const keys = await db.select({ id: tasks.id, number: tasks.number }).from(tasks);
+  const keyOf = (id: string) => `FOC-${keys.find((task) => task.id === id)!.number}`;
+  const blockers = async (actor = by("member")) =>
+    (await listTasks(db, { actor, boardId: tablero.boardId })).tasks.find(
+      (task) => task.id === portada.id,
+    )!.blockedBy;
+  await add(portada.id, "blocked_by", texto.id);
+  await add(portada.id, "blocked_by", nomina.id);
+  expect(await blockers()).toEqual([keyOf(texto.id), keyOf(nomina.id)]);
+  expect(await blockers(by("guestView"))).toEqual([keyOf(texto.id)]);
+  const place = (taskId: string, columnId: string) =>
+    db.update(tasks).set({ columnId }).where(eq(tasks.id, taskId));
+  await place(texto.id, tablero.columns.done);
+  expect(await blockers()).toEqual([keyOf(nomina.id)]);
+  await place(texto.id, tablero.columns.active);
+  const [was] = await db.select().from(tasks).where(eq(tasks.id, portada.id));
+  // Hecha, ya no está bloqueada.
+  await place(portada.id, tablero.columns.done);
+  expect(await blockers()).toEqual([]);
+  await place(portada.id, was!.columnId!);
+  await trashTask(db, { actor: by("owner"), taskId: texto.id });
+  expect(await blockers()).toEqual([keyOf(nomina.id)]);
+  await restoreTask(db, { actor: by("owner"), taskId: texto.id });
 });
 
 test("en la papelera o en un proyecto archivado no se cambia, y lo de la papelera no se ve ni bloquea", async () => {

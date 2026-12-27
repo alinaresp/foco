@@ -6,6 +6,7 @@
 // envía a la papelera a medias), cada grupo por su id y las
 // tareas padre antes que las subtareas, como quien transfiere o elimina una tarea con las suyas.
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { type Actor, authorize } from "../auth/can";
 import { readerIn } from "../auth/read-access";
 import type { Tx } from "../db/client";
@@ -76,12 +77,12 @@ export async function dependencyPair(
     await resolveTask(tx, found[0].taskId),
     await resolveTask(tx, found[1].taskId),
   ];
+  // Mientras esperaba su turno pudo perder el acceso, también porque la tarea cambió de proyecto.
+  await authorizeBoth([task, other]);
   // Se transfirió entre la resolución y el bloqueo: se reintenta desde fuera.
   if (task.boardId !== found[0].boardId || other.boardId !== found[1].boardId) {
     throw new Conflict("task_changed");
   }
-  // Mientras esperaba su turno pudo perder el acceso.
-  await authorizeBoth([task, other]);
   if (task.trashed || other.trashed) throw new Conflict("task_trashed");
   return { task, other };
 }
@@ -180,4 +181,53 @@ export async function dependenciesOf(
     const other = readable.get(otherOf(row));
     return other === undefined ? [] : [{ relation: viewFrom(taskId, row), ...other }];
   });
+}
+
+/** Quién bloquea cada tarea: las claves de las que el actor puede leer y no están hechas, cerradas ni en
+ * la papelera. Una ya hecha o cerrada no está bloqueada. */
+export async function blockersOf(
+  tx: Tx,
+  actor: Actor,
+  taskIds: readonly string[],
+): Promise<Map<string, string[]>> {
+  const blockers = new Map<string, string[]>();
+  if (taskIds.length === 0) return blockers;
+  const blocked = alias(tasks, "blocked");
+  const blockedColumn = alias(columns, "blocked_column");
+  const open = (column: typeof columns | typeof blockedColumn) =>
+    sql`coalesce(${column.category}, '') NOT IN ('done', 'closed')`;
+  const rows = await tx
+    .select({
+      blockedId: blocked.id,
+      taskId: tasks.id,
+      workspaceId: tasks.workspaceId,
+      projectId: boards.projectId,
+      parentTaskId: tasks.parentId,
+      key: sql<string>`${organization.key} || '-' || ${tasks.number}`,
+    })
+    .from(taskDependencies)
+    .innerJoin(blocked, eq(blocked.id, taskDependencies.toTaskId))
+    .leftJoin(blockedColumn, eq(blockedColumn.id, blocked.columnId))
+    .innerJoin(tasks, eq(tasks.id, taskDependencies.fromTaskId))
+    .leftJoin(columns, eq(columns.id, tasks.columnId))
+    .innerJoin(boards, eq(boards.id, tasks.boardId))
+    .innerJoin(organization, eq(organization.id, tasks.workspaceId))
+    .where(
+      and(
+        inArray(taskDependencies.toTaskId, [...taskIds]),
+        eq(taskDependencies.type, "blocks"),
+        isNull(tasks.deletedAt),
+        open(columns),
+        open(blockedColumn),
+      ),
+    )
+    .orderBy(tasks.number);
+  // Las de un listado son de un solo workspace.
+  if (rows[0] === undefined) return blockers;
+  const reads = await readerIn(tx, actor, rows[0].workspaceId);
+  for (const { blockedId, key, ...place } of rows) {
+    if (!reads({ kind: "task", ...place })) continue;
+    blockers.set(blockedId, [...(blockers.get(blockedId) ?? []), key]);
+  }
+  return blockers;
 }

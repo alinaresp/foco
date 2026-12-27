@@ -19,6 +19,7 @@ import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { FormMessage } from "../account/account-shell";
 import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
+import { asksFirst, useBlockedConfirm } from "../dependencies/blocked";
 import { useServerData } from "../api/use-server-data";
 import { holdRefresh } from "../realtime/refresh";
 import { useLiveTasks, useRefreshTasks } from "../realtime/use-live";
@@ -195,20 +196,30 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
     },
     [announce, listOptions.queryKey, moveTask, prefix, queryClient, t, toast],
   );
+  const { confirm, dialog: blockedDialog } = useBlockedConfirm();
   const moveCard = useCallback(
     (...args: Parameters<typeof runMove>): Promise<void> => {
       queue.current = queue.current.then(async () => {
+        const [taskId, plan, focusId] = args;
+        const now = queryClient.getQueryData<TaskList>(listOptions.queryKey);
+        const card = now?.tasks.find((task) => task.id === taskId);
+        const to = now === undefined || card === undefined ? null : plan(now, card);
+        const column = now?.columns.find((other) => other.id === to?.columnId);
+        // Antes de retener nada: mientras se contesta, el tablero sigue al día.
+        const ask = card !== undefined && asksFirst(card, column);
+        if (ask && !(await confirm(card, column, focusId))) return;
         // Desde antes de pintarlo hasta que se relee: nada ajeno lo deshace en pantalla.
         const release = holdRefresh();
         try {
-          await runMove(...args);
+          // Con el sí dado, va adonde se preguntó aunque el tablero haya cambiado mientras.
+          await runMove(taskId, ask ? () => to : plan, focusId);
         } finally {
           release();
         }
       });
       return queue.current;
     },
-    [runMove],
+    [confirm, listOptions.queryKey, queryClient, runMove],
   );
   useEffect(() => {
     retry.current = (...args) => void moveCard(...args);
@@ -988,6 +999,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
         ) : null}
       </section>
       <ColumnDots scroller={scroller} count={board.columns.length} />
+      {blockedDialog}
       {(() => {
         const card = board.tasks.find((task) => task.id === moveFor);
         return card === undefined || !write ? null : (
@@ -1009,6 +1021,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
           <TransferDialog
             key={card.id}
             task={card}
+            blockedBy={() => card.blockedBy}
             save={(send) => inQueue(card.id, send)}
             onClose={closeTransfer}
             onDone={(name) => {

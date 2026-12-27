@@ -104,6 +104,9 @@ describe("adv.url-filters-tampering", () => {
     expect(shown("")).toEqual(own.slice(0, 3));
     expect(shown("?campos=constructor")).toEqual(own.slice(0, 3));
     expect(shown(`?campos=${own[3]},${FOREIGN},${own[0]}`)).toEqual([own[0]!, own[3]!]);
+    // Los que ya no existen no ocupan el sitio de uno que sí.
+    const gone = own.map((id) => id.replace("0190", "0191"));
+    expect(shown(`?campos=${[...gone, own[2]].join(",")}`)).toEqual([own[2]!]);
     expect(shown(`?campos=${FOREIGN}`)).toBeUndefined();
     expect(shown("?campos=ninguno")).toBeUndefined();
     const serialize = createSerializer(boardParams);

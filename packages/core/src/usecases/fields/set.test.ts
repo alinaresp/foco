@@ -74,7 +74,7 @@ test("fields.type-tampering: un valor de otro tipo u opción inexistente no se g
   const other = await addField(db, { projectId, type: "select", options: ["De otro campo"] });
   const wrong: [FieldType, unknown[]][] = [
     ["text", [3, true, "", "  ", "\u202Eabc", "a\u0000b", "\uD800", "a".repeat(501), ["x"], {}]],
-    ["number", ["3", true, Number.NaN, Number.POSITIVE_INFINITY, 1e300, -1e13, [1]]],
+    ["number", ["3", true, Number.NaN, Number.POSITIVE_INFINITY, 1e300, -1e13, 1e-13, [1]]],
     ["date", ["31/12/2026", "2026-02-30", "0000-01-01", "2026-12-31T10:00", 20261231, true]],
     ["checkbox", ["true", 1, 0, "", {}]],
     ["select", ["Uno", "", other.optionIds[0], crypto.randomUUID(), 0, true]],

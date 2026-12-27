@@ -12,6 +12,8 @@ export const FIELD_NAME_MAX = 40;
 export const FIELD_TEXT_MAX = 500;
 /** Hasta aquí un número de JavaScript conserva los enteros y los céntimos que se escriben. */
 export const FIELD_NUMBER_MAX = 1_000_000_000_000;
+/** Salvo cero, nada más pequeño: se vería como cero. */
+export const FIELD_NUMBER_MIN = 1e-12;
 export const FIELDS_PER_PROJECT = 50;
 export const OPTIONS_PER_FIELD = 50;
 
@@ -40,6 +42,7 @@ export function fieldValue(
         .number()
         .min(-FIELD_NUMBER_MAX)
         .max(FIELD_NUMBER_MAX)
+        .refine((value) => value === 0 || Math.abs(value) >= FIELD_NUMBER_MIN)
         .transform((value) => value + 0);
     case "date":
       return calendarDate;

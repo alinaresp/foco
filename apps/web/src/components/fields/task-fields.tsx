@@ -142,6 +142,8 @@ function Choice({ field, onSave }: { field: TaskField; onSave: SaveValue }) {
   const id = useId();
   const [sending, setSending] = useState<{ value: FieldValue | null } | null>(null);
   const latest = useRef<{ value: FieldValue | null } | null>(null);
+  /** Lo elegido que no se guardó. */
+  const [failed, setFailed] = useState<{ value: FieldValue | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const value = sending === null ? field.value : sending.value;
 
@@ -150,6 +152,7 @@ function Choice({ field, onSave }: { field: TaskField; onSave: SaveValue }) {
     latest.current = { value: next };
     setSending(latest.current);
     setError(null);
+    setFailed(null);
     if (busy) return;
     let reason: string | null;
     let sent: { value: FieldValue | null };
@@ -159,7 +162,9 @@ function Choice({ field, onSave }: { field: TaskField; onSave: SaveValue }) {
     } while (latest.current !== sent);
     latest.current = null;
     setSending(null);
-    if (reason !== null) setError(problemText(reason, t("optionGone")));
+    if (reason === null) return;
+    setError(problemText(reason, t("optionGone")));
+    if (reason === "failed") setFailed(sent);
   }
 
   return (
@@ -213,6 +218,19 @@ function Choice({ field, onSave }: { field: TaskField; onSave: SaveValue }) {
         </>
       )}
       {error === null ? null : <FormMessage kind="error">{error}</FormMessage>}
+      {failed === null ? null : (
+        <Button
+          variant="secondary"
+          className="self-start"
+          onClick={() => {
+            // El botón desaparece: el foco va al control.
+            document.getElementById(id)?.focus();
+            void choose(failed.value);
+          }}
+        >
+          {t("retrySave")}
+        </Button>
+      )}
     </div>
   );
 }

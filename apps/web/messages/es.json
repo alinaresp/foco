@@ -729,7 +729,11 @@
       "fields_limit": "Un proyecto admite hasta 50 campos.",
       "options_required": "Escribe al menos una opción.",
       "option_exists": "Hay dos opciones con el mismo nombre.",
-      "options_limit": "Una lista admite hasta 50 opciones."
+      "options_limit": "Una lista admite hasta 50 opciones.",
+      "dependency_exists": "Ya hay una dependencia entre esas dos tareas: quítala antes de poner otra.",
+      "dependency_cycle": "No se puede: las tareas se bloquearían entre sí.",
+      "dependencies_limit": "Una tarea admite hasta 50 dependencias.",
+      "task_changed": "La tarea ha cambiado de sitio mientras tanto. Inténtalo otra vez."
     },
     "attachments": {
       "title": "Archivos adjuntos",
@@ -867,6 +871,7 @@
     "yes": "Sí",
     "no": "No",
     "noValue": "Sin valor",
+    "retrySave": "Reintentar",
     "clear": "Dejar sin valor",
     "clearOf": "Dejar sin valor {name}",
     "textInvalid": "Escribe hasta 500 caracteres, en una línea.",
@@ -880,6 +885,34 @@
     "discardOf": "Descartar {name}",
     "showPrevious": "Ver campos de otros proyectos ({count})",
     "previousHint": "Se conservan de cuando la tarea estaba en esos proyectos. Aquí no se pueden cambiar."
+  },
+  "dependencies": {
+    "title": "Dependencias",
+    "kinds": {
+      "blocked_by": "Bloqueada por",
+      "blocks": "Bloquea",
+      "relates_to": "Relacionada con",
+      "duplicates": "Duplicada de",
+      "duplicated_by": "Sus duplicados"
+    },
+    "done": "Hecha",
+    "blockedBy": "Bloqueada por {keys}",
+    "add": "Añadir dependencia",
+    "remove": "Quitar {key}",
+    "kindLabel": "Relación",
+    "search": "Tarea",
+    "searchHint": "Su clave o parte del título.",
+    "searching": "Buscando…",
+    "searchFailed": "No se ha podido buscar. Inténtalo otra vez.",
+    "none": "Ninguna tarea que añadir",
+    "found": "Tareas encontradas: {count}",
+    "results": "Tareas encontradas",
+    "forbidden": "No puedes cambiar esa tarea.",
+    "cancel": "Cancelar",
+    "confirmTitle": "{key} está bloqueada",
+    "confirmText": "Falta terminar antes: {keys}. ¿Moverla a hecha de todos modos?",
+    "confirmYes": "Moverla",
+    "confirmNo": "No, dejarla"
   },
   "focus": {
     "title": "Foco",

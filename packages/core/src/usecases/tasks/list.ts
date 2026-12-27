@@ -212,6 +212,7 @@ export const listTasks = readUseCase(
     }
     const extras = await cardExtras(
       tx,
+      input.actor,
       page.map((row) => row.id),
     );
     const people = await peopleOf(

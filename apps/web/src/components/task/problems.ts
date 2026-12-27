@@ -31,6 +31,10 @@ const KNOWN = [
   "options_required",
   "option_exists",
   "options_limit",
+  "dependency_exists",
+  "dependency_cycle",
+  "dependencies_limit",
+  "task_changed",
 ] as const;
 
 /** `invalid`: el texto del formulario para un dato que no vale (`*_invalid`). */
