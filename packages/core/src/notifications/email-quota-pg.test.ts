@@ -27,7 +27,8 @@ beforeAll(async () => {
 });
 afterAll(() => pg.close());
 
-const reserve = (notificationId: string) => reserveNotificationEmail(db, { notificationId });
+const place = (notificationId: string) => reserveNotificationEmail(db, { notificationId });
+const reserve = async (notificationId: string) => (await place(notificationId)) !== "none";
 
 /** Una mención de esa persona a otra, y su aviso. */
 async function mention(from: WorldPerson, to: WorldPerson) {
@@ -88,10 +89,10 @@ test("notifications.email-flood: la limpieza no se lleva el sitio de un reintent
       .set({ reservedAt: sql`now() - interval '61 minutes'` })
       .where(row);
   const kept = async () => (await db.select().from(notificationEmails).where(row)).length;
-  await reserve(notificationId);
+  expect(await place(notificationId)).toBe("new");
   await age();
   // El reintento lo renueva justo antes de llamar al proveedor.
-  expect(await reserve(notificationId)).toBe(true);
+  expect(await place(notificationId)).toBe("kept");
   await purgeNotificationEmails(db);
   expect(await kept()).toBe(1);
   // Ya mandado, su hora no se renueva por repetirlo.

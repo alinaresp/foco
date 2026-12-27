@@ -11,6 +11,7 @@ import { fieldName, type FieldOption } from "../../schemas/field";
 import {
   checkOptions,
   manageField,
+  newOptions,
   optionNames,
   storedValue,
   withUniqueFieldName,
@@ -53,7 +54,7 @@ export const updateField = writeUseCase(
       ...field.options
         .filter(({ optionId }) => !removed.has(optionId))
         .map((option) => ({ ...option, name: renames.get(option.optionId) ?? option.name })),
-      ...added.map((option) => ({ optionId: crypto.randomUUID(), name: option })),
+      ...(await newOptions(tx, added)),
     ];
     if (touchesOptions) checkOptions(options);
     const optionsChanged =

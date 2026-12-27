@@ -15,6 +15,7 @@ import { ActivitySection } from "../activity/activity-section";
 import { useHydrated } from "../account/use-hydrated";
 import { useTRPC } from "../api/trpc";
 import { CategoryIcon } from "../board/category-icon";
+import { TaskFields } from "../fields/task-fields";
 import { useDuration } from "../focus/duration";
 import { FocusOnTask } from "../focus/focus-on-task";
 import { Presence } from "../realtime/presence";
@@ -526,6 +527,8 @@ export function TaskView({
             </CheckPicker>
           ) : null}
         </section>
+
+        <TaskFields key={`${taskId}-campos`} task={task} save={save} />
 
         <Description
           value={task.descriptionMd}

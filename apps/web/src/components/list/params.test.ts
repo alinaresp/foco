@@ -15,7 +15,7 @@ import {
 const PERSON = "0190b5a0-0000-7000-8000-000000000001";
 const TAG = "0190b5a0-0000-7000-8000-000000000002";
 const FOREIGN = "0190b5a0-0000-7000-8000-0000000000ff";
-const options = { people: [{ userId: PERSON }], tags: [{ tagId: TAG }] };
+const options = { people: [{ userId: PERSON }], tags: [{ tagId: TAG }], fields: [] };
 const read = (search: string) => listQuery(loadBoardParams(search), options);
 
 describe("adv.url-filters-tampering", () => {
@@ -75,6 +75,7 @@ describe("adv.url-filters-tampering", () => {
     const everyone = {
       people: many.map((userId) => ({ userId })),
       tags: many.map((tagId) => ({ tagId })),
+      fields: many.map((fieldId) => ({ fieldId })),
     };
     for (const search of [
       `?asignado=${many.join(",")}&tag=${many.join(",")}`,
@@ -82,6 +83,7 @@ describe("adv.url-filters-tampering", () => {
       `?prioridad=${"alta,".repeat(2_000)}`,
       `?${"orden=titulo&".repeat(800)}`,
       `?asignado=${",".repeat(10_000)}`,
+      `?campos=${many.join(",")}`,
     ]) {
       const query = listQuery(loadBoardParams(search), everyone);
       expect(taskListQuery.safeParse(query).success).toBe(true);
@@ -90,6 +92,22 @@ describe("adv.url-filters-tampering", () => {
     expect(
       loadBoardParams({ orden: ["titulo", "prioridad"], vista: ["lista", "x"] }),
     ).toMatchObject({ orden: "title", vista: "list" });
+  });
+
+  test("las columnas de campos: las primeras, las elegidas que existan, o ninguna", () => {
+    const own = ["1", "2", "3", "4"].map((n) => `0190b5a0-0000-7000-8000-00000000010${n}`);
+    const shown = (search: string) =>
+      listQuery(loadBoardParams(search), {
+        ...options,
+        fields: own.map((fieldId) => ({ fieldId })),
+      }).fieldIds;
+    expect(shown("")).toEqual(own.slice(0, 3));
+    expect(shown("?campos=constructor")).toEqual(own.slice(0, 3));
+    expect(shown(`?campos=${own[3]},${FOREIGN},${own[0]}`)).toEqual([own[0]!, own[3]!]);
+    expect(shown(`?campos=${FOREIGN}`)).toBeUndefined();
+    expect(shown("?campos=ninguno")).toBeUndefined();
+    const serialize = createSerializer(boardParams);
+    expect(loadBoardParams(serialize({ campos: [] })).campos).toEqual([]);
   });
 
   test("cada valor de la API tiene su nombre en la URL, y se lee como se escribe", () => {
@@ -104,6 +122,7 @@ describe("adv.url-filters-tampering", () => {
       categoria: Object.values(CHOICES.categoria),
       vence: Object.values(CHOICES.vence),
       subtareas: true,
+      campos: [TAG],
       orden: "created",
       sentido: "desc",
     } satisfies BoardParams;

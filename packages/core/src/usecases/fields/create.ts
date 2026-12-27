@@ -8,6 +8,7 @@ import {
   checkOptions,
   fieldsOf,
   manageFieldsOf,
+  newOptions,
   optionNames,
   withUniqueFieldName,
 } from "../../work/fields";
@@ -31,10 +32,7 @@ export const createField = writeUseCase(
     if (!name.success) throw new Invalid("name_invalid", ["name"]);
     const type = fieldType.safeParse(input.type);
     if (!type.success) throw new Invalid("field_type_invalid", ["type"]);
-    const options = optionNames(input.options ?? [], "option_invalid").map((option) => ({
-      optionId: crypto.randomUUID(),
-      name: option,
-    }));
+    const options = await newOptions(tx, optionNames(input.options ?? [], "option_invalid"));
     if (type.data === "select") checkOptions(options);
     else if (options.length > 0) throw new Invalid("options_not_allowed", ["options"]);
     if ((await fieldsOf(tx, project.projectId)).length >= FIELDS_PER_PROJECT) {

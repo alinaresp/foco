@@ -41,8 +41,8 @@ export async function handleJobs(jobs: Jobs, deps: JobsDeps): Promise<void> {
   // Si toca mandarlo, y qué dice, se decide ahora: entre el aviso y el envío pudo perderse el acceso.
   await jobs.onNotificationEmail(async ({ notificationId }) => {
     let next = await notificationEmail(db, { notificationId });
-    // Puede ser un reintento: el intento anterior dejó su sitio cogido.
-    if (next === null) await releaseNotificationEmail(db, { notificationId });
+    // Si un intento anterior falló pudo salir igualmente: su sitio en el cupo no se devuelve aquí.
+    let taken = false;
     while (next !== null) {
       const email: NotificationEmail = next;
       next = null;
@@ -56,7 +56,9 @@ export async function handleJobs(jobs: Jobs, deps: JobsDeps): Promise<void> {
         // cambiar lo que dice; si dice otra cosa, se prepara de nuevo.
         async () => {
           due = false;
-          if (!(await reserveNotificationEmail(db, { notificationId }))) return false;
+          const place = await reserveNotificationEmail(db, { notificationId });
+          if (place === "none") return false;
+          taken ||= place === "new";
           const now = await notificationEmail(db, { notificationId });
           due = JSON.stringify(now) === JSON.stringify(email);
           if (due) return true;
@@ -65,7 +67,7 @@ export async function handleJobs(jobs: Jobs, deps: JobsDeps): Promise<void> {
         },
       );
       if (due) await confirmNotificationEmail(db, { notificationId });
-      else if (next === null) await releaseNotificationEmail(db, { notificationId });
+      else if (next === null && taken) await releaseNotificationEmail(db, { notificationId });
     }
   });
   await jobs.onFocusComplete((timer) => completeFocus(db, timer));

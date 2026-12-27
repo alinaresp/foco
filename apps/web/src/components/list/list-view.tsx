@@ -44,6 +44,8 @@ export function ListView(props: ListViewProps) {
 
 const CLEAR_ID = "quitar-filtros";
 const FALLBACK = [CLEAR_ID, VIEW_REGION_ID];
+/** Cómo se ve la lista, no qué tareas salen. */
+const NOT_FILTERS = new Set(["sort", "direction", "fieldIds"]);
 const sameQuery = (a: TaskListQuery, b: TaskListQuery) => JSON.stringify(a) === JSON.stringify(b);
 
 function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewProps) {
@@ -63,6 +65,10 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
   useServerData(optionsQuery.queryKey, initialOptions);
   const options = loadedOptions ?? initialOptions;
   const query = useMemo(() => listQuery(params, options), [params, options]);
+  const shown = useMemo(
+    () => options.fields.filter((field) => query.fieldIds?.includes(field.fieldId) === true),
+    [options.fields, query.fieldIds],
+  );
   useLiveTasks([boardChannel(boardId)]);
 
   // Lo del servidor es de cuando se cargó: al volver mucho después al mismo filtro se relee.
@@ -111,7 +117,7 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
     return () => element.removeEventListener("keydown", onKey);
   }, [openMove, prefs, router, tasks, trash, write]);
 
-  const filtered = Object.keys(query).some((name) => name !== "sort" && name !== "direction");
+  const filtered = Object.keys(query).some((name) => !NOT_FILTERS.has(name));
   const clear = () =>
     void setParams({
       asignado: null,
@@ -176,6 +182,7 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
         <ListTable
           list={data}
           tags={options.tags}
+          fields={shown}
           sort={query.sort ?? "position"}
           direction={query.direction ?? "asc"}
           onSort={(orden, sentido) => void setParams({ orden, sentido })}

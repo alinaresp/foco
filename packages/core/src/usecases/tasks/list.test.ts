@@ -3,7 +3,8 @@ import { eq } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
 import { addChecklist } from "../../../test/checklists";
 import { createTestDb, type TestDb } from "../../../test/db";
-import { createWorld, type World } from "../../../test/fixtures/world";
+import { createWorld, SPARE_RESOURCES, type World } from "../../../test/fixtures/world";
+import { addField, addFieldValue } from "../../../test/fields";
 import { session } from "../../../test/invitations";
 import { addBoard, addTask } from "../../../test/work";
 import { organization } from "../../db/schema/auth";
@@ -277,5 +278,27 @@ describe("task.list-large-board", () => {
       ...first("done", 298),
     ]);
     expect(result.columns.map((c) => c.hidden)).toEqual([0, 0, 302, 0]);
+  });
+});
+
+describe("campos personalizados en la lista", () => {
+  test("solo vienen los pedidos y del proyecto del tablero, tal como se guardaron", async () => {
+    const { project } = world.resources;
+    const text = await addField(db, { projectId: project, name: "Nota" });
+    const number = await addField(db, { projectId: project, name: "Coste", type: "number" });
+    const foreign = await addField(db, { projectId: SPARE_RESOURCES.focProject, name: "Ajeno" });
+    const taskId = ids["Bravo"]!;
+    await addFieldValue(db, { taskId, fieldId: text.fieldId, value: "123" });
+    await addFieldValue(db, { taskId, fieldId: number.fieldId, value: 7 });
+    // De cuando la tarea estuvo en el otro proyecto.
+    await addFieldValue(db, { taskId, fieldId: foreign.fieldId, value: "secreto" });
+    expect((await list()).fieldValues).toEqual({});
+    expect(
+      (await list({ fieldIds: [text.fieldId, foreign.fieldId, crypto.randomUUID()] })).fieldValues,
+    ).toEqual({ [taskId]: { [text.fieldId]: "123" } });
+    // No filtra: salen también las tareas sin valor.
+    expect(await titles({ fieldIds: [number.fieldId] })).toEqual(await titles());
+    const many = Array.from({ length: 4 }, () => crypto.randomUUID());
+    await expect(list({ fieldIds: many })).rejects.toThrow(Invalid);
   });
 });

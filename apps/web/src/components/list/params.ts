@@ -3,7 +3,9 @@
 // se ignora, valor a valor, y los ids solo valen si quien mira puede elegirlos.
 // Desde `nuqs/server`, que no lleva "use client": lo usan la página y el componente.
 import type { TaskListQuery } from "@foco/core";
+import { FIELD_COLUMNS_MAX } from "@foco/core/task-list";
 import { createLoader, createParser, type inferParserType } from "nuqs/server";
+import { shownFields } from "../fields/columns";
 
 type Allowed<K extends keyof TaskListQuery> =
   NonNullable<TaskListQuery[K]> extends readonly (infer Item)[]
@@ -86,6 +88,16 @@ function several<T>(item: Item<T>) {
   });
 }
 
+/** Qué campos personalizados se ven como columnas; `ninguno` los quita todos. Sin él, los primeros. */
+const NO_FIELDS = "ninguno";
+const someFields = several(uuid);
+const fieldColumns = createParser<string[]>({
+  parse: (text) =>
+    text === NO_FIELDS ? [] : (someFields.parse(text)?.slice(0, FIELD_COLUMNS_MAX) ?? null),
+  serialize: (ids) => (ids.length === 0 ? NO_FIELDS : someFields.serialize(ids)),
+  eq: someFields.eq,
+});
+
 export const boardParams = {
   vista: createParser(named({ lista: "list" })),
   asignado: several(uuid),
@@ -97,6 +109,7 @@ export const boardParams = {
     parse: (text) => (text === "si" ? true : null),
     serialize: () => "si",
   }),
+  campos: fieldColumns,
   orden: createParser(named(CHOICES.orden)),
   sentido: createParser(named({ asc: "asc", desc: "desc" })),
 };
@@ -104,10 +117,11 @@ export type BoardParams = inferParserType<typeof boardParams>;
 
 export const loadBoardParams = createLoader(boardParams);
 
-/** Lo que se puede elegir como asignado y como tag. */
+/** Lo que se puede elegir como asignado, como tag y como columna. */
 export interface Selectable {
   people: readonly { userId: string }[];
   tags: readonly { tagId: string }[];
+  fields: readonly { fieldId: string }[];
 }
 
 /** La consulta de la API: sin lo que está vacío ni los ids que no se ofrecen a quien mira. */
@@ -115,6 +129,7 @@ export function listQuery(params: BoardParams, options: Selectable): TaskListQue
   const people = new Set(options.people.map((person) => person.userId));
   const tags = new Set(options.tags.map((tag) => tag.tagId));
   const assigneeIds = (params.asignado ?? []).filter((id) => people.has(id));
+  const fieldIds = shownFields(params.campos, options.fields).map((field) => field.fieldId);
   const tagIds = (params.tag ?? []).filter((id) => tags.has(id));
   return {
     ...(assigneeIds.length === 0 ? {} : { assigneeIds }),
@@ -123,6 +138,7 @@ export function listQuery(params: BoardParams, options: Selectable): TaskListQue
     ...(params.categoria === null ? {} : { categories: params.categoria }),
     ...(params.vence === null ? {} : { due: params.vence }),
     ...(params.subtareas === null ? {} : { includeSubtasks: true }),
+    ...(fieldIds.length === 0 ? {} : { fieldIds }),
     ...(params.orden === null ? {} : { sort: params.orden }),
     ...(params.sentido === null ? {} : { direction: params.sentido }),
   };

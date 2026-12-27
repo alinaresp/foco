@@ -2,8 +2,9 @@
 // `structure.manage` (owner y admin, nunca con un token), en un proyecto sin archivar y con él en
 // `FOR NO KEY UPDATE`: los cambios de campos de un proyecto van de uno en uno y esperan a quien escribe
 // en una de sus tareas, que lo tiene en `FOR SHARE`. Así nadie guarda una opción que se está quitando.
-import { asc, eq, sql } from "drizzle-orm";
-import { type Actor, authorize, can } from "../auth/can";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { type Actor, authorize } from "../auth/can";
+import { loadReadAccess } from "../auth/read-access";
 import type { Tx } from "../db/client";
 import { uniqueViolation } from "../db/pg-errors";
 import { customFieldDefs, customFieldValues } from "../db/schema/fields";
@@ -34,6 +35,8 @@ export interface TaskField extends FieldDef {
 export interface PreviousField extends TaskField {
   value: FieldValue;
   projectName: string;
+  /** Dos proyectos pueden llamarse igual. */
+  projectSlug: string;
 }
 
 const defFields = {
@@ -98,6 +101,15 @@ export function optionNames(names: readonly string[], problem: string): string[]
   });
 }
 
+/** Ids para las opciones nuevas, como los de cualquier fila (ESTANDARES §2). */
+export async function newOptions(tx: Tx, names: readonly string[]): Promise<FieldOption[]> {
+  if (names.length === 0) return [];
+  const { rows } = (await tx.execute(
+    sql`SELECT uuidv7() AS id FROM generate_series(1, ${names.length}::int)`,
+  )) as unknown as { rows: { id: string }[] };
+  return names.map((name, i) => ({ optionId: rows[i]!.id, name }));
+}
+
 /** Una lista tiene entre 1 y 50 opciones, todas distintas. */
 export function checkOptions(options: readonly FieldOption[]): void {
   if (options.length === 0) throw new Invalid("options_required", ["options"]);
@@ -117,12 +129,41 @@ export async function withUniqueFieldName<T>(tx: Tx, write: (tx: Tx) => Promise<
   }
 }
 
+/** Los valores de varias tareas en algunos campos de un proyecto; uno de otro proyecto no cuenta. */
+export async function fieldValuesOf(
+  tx: Tx,
+  projectId: string,
+  taskIds: readonly string[],
+  fieldIds: readonly string[],
+): Promise<Record<string, Record<string, FieldValue>>> {
+  const values: Record<string, Record<string, FieldValue>> = {};
+  if (taskIds.length === 0 || fieldIds.length === 0) return values;
+  for (const { taskId, fieldId, value } of await tx
+    .select({
+      taskId: customFieldValues.taskId,
+      fieldId: customFieldValues.fieldId,
+      value: storedValue,
+    })
+    .from(customFieldValues)
+    .innerJoin(customFieldDefs, eq(customFieldDefs.id, customFieldValues.fieldId))
+    .where(
+      and(
+        eq(customFieldDefs.projectId, projectId),
+        inArray(customFieldValues.fieldId, [...fieldIds]),
+        inArray(customFieldValues.taskId, [...taskIds]),
+      ),
+    )) {
+    (values[taskId] ??= {})[fieldId] = value;
+  }
+  return values;
+}
+
 /** Los campos de una tarea: los de su proyecto, con o sin valor, y los que conserva de otros por los
  * que pasó, solo de los que el actor puede leer. Quien llama ya ha autorizado leer la tarea. */
 export async function taskFieldsOf(
   tx: Tx,
   actor: Actor,
-  task: { taskId: string; projectId: string },
+  task: { taskId: string; projectId: string; workspaceId: string },
 ): Promise<{ fields: TaskField[]; previousFields: PreviousField[] }> {
   const defs = await fieldsOf(tx, task.projectId);
   const stored = await tx
@@ -131,24 +172,27 @@ export async function taskFieldsOf(
       value: storedValue,
       projectId: projects.id,
       projectName: projects.name,
+      projectSlug: projects.slug,
     })
     .from(customFieldValues)
     .innerJoin(customFieldDefs, eq(customFieldDefs.id, customFieldValues.fieldId))
     .innerJoin(projects, eq(projects.id, customFieldDefs.projectId))
     .where(eq(customFieldValues.taskId, task.taskId))
-    .orderBy(asc(projects.name), asc(customFieldDefs.id));
+    .orderBy(asc(projects.name), asc(projects.id), asc(customFieldDefs.id));
   const values = new Map(stored.map(({ fieldId, value }) => [fieldId, value]));
   const elsewhere = stored.filter(({ projectId }) => projectId !== task.projectId);
-  const readable = new Set<string>();
-  for (const projectId of new Set(elsewhere.map((field) => field.projectId))) {
-    if (await can(tx, actor, "project.read", await resolveProject(tx, projectId))) {
-      readable.add(projectId);
-    }
-  }
+  // El sistema lee todo; una cuenta, lo que decide `can()`, mirado de una vez.
+  const access =
+    elsewhere.length === 0 || actor.via === "system"
+      ? null
+      : { userId: actor.userId, ...(await loadReadAccess(tx, [actor.userId], [task.workspaceId])) };
+  const readable = (projectId: string) =>
+    access === null ||
+    access.reads(access.userId, { kind: "project", workspaceId: task.workspaceId, projectId });
   return {
     fields: defs.map((def) => ({ ...def, value: values.get(def.fieldId) ?? null })),
     previousFields: elsewhere
-      .filter(({ projectId }) => readable.has(projectId))
+      .filter(({ projectId }) => readable(projectId))
       .map(({ projectId: _hidden, ...field }) => field),
   };
 }

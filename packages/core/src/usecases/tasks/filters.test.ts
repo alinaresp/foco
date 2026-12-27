@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { createTestDb, type TestDb } from "../../../test/db";
 import { createWorld, type World } from "../../../test/fixtures/world";
+import { addField } from "../../../test/fields";
 import { session } from "../../../test/invitations";
 import { member } from "../../db/schema/auth";
 import { tags, taskAssignees, taskTags } from "../../db/schema/work";
@@ -73,4 +74,12 @@ describe("adv.url-filters-tampering (núcleo): solo se ofrece lo que quien mira 
       filters(world.people.member, world.work.boards.ajeno.boardId),
     ).rejects.toBeInstanceOf(NotFound);
   });
+});
+
+test("los campos personalizados son los del proyecto del tablero", async () => {
+  const projectId = world.resources.project;
+  const { fieldId } = await addField(db, { projectId, name: "Coste", type: "number" });
+  expect((await filters(world.people.guestView)).fields).toEqual([
+    { fieldId, name: "Coste", type: "number", options: [] },
+  ]);
 });

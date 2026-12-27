@@ -1,4 +1,4 @@
-// Personas y tags por los que se puede filtrar un tablero (PRD §7.5): quien puede leer el proyecto,
+// Personas y tags por los que se puede filtrar un tablero, y sus campos personalizados (PRD §7.5): quien puede leer el proyecto,
 // quien sigue asignado en él aunque ya no lo lea, y los tags que ve el actor. Quien filtra solo
 // elige de aquí: un id que no está (ajeno, inventado o borrado) se descarta sin decir cuál de las
 // tres cosas es (adv.url-filters-tampering). Exige leer el proyecto, como la lista.
@@ -6,6 +6,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { type Actor, authorize } from "../../auth/can";
 import { user } from "../../db/schema/auth";
 import { taskAssignees, tasks } from "../../db/schema/work";
+import { type FieldDef, fieldsOf } from "../../work/fields";
 import { personFields, readersOf, type TaskPerson } from "../../work/people";
 import { resolveBoard, resolveProject } from "../../work/resolve";
 import { visibleTags } from "../../work/tag-visibility";
@@ -16,6 +17,8 @@ export interface TaskFilterOptions {
   /** De ellas, quienes leen el proyecto: a las que se puede asignar una tarea nueva. */
   readerIds: string[];
   tags: { tagId: string; name: string }[];
+  /** Los del proyecto, que la lista puede mostrar como columnas. */
+  fields: FieldDef[];
 }
 
 export const taskFilters = readUseCase(
@@ -37,6 +40,7 @@ export const taskFilters = readUseCase(
       people: [...people.values()],
       readerIds: readers.map(({ userId }) => userId),
       tags: await visibleTags(tx, input.actor, project.workspaceId),
+      fields: await fieldsOf(tx, project.projectId),
     };
   },
 );

@@ -177,6 +177,10 @@ test("fields.kept-on-transfer: al cambiar de proyecto se conservan aparte, y al 
 
   await transferTask(db, { actor, taskId, boardId: away.boardId });
   const moved = await getTask(db, { actor, taskId });
+  const [origin] = await db
+    .select({ slug: projects.slug })
+    .from(projects)
+    .where(eq(projects.name, "Origen"));
   const ids = moved.fields.map((field) => field.fieldId);
   expect(ids).toContain(there.fieldId);
   expect(ids).not.toContain(kept.fieldId);
@@ -188,6 +192,7 @@ test("fields.kept-on-transfer: al cambiar de proyecto se conservan aparte, y al 
       options: [],
       value: "Librería Sol",
       projectName: "Origen",
+      projectSlug: origin!.slug,
     },
   ]);
   // Allí ya no se cambia.

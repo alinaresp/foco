@@ -191,6 +191,11 @@ export async function lockColumnPositions(tx: Tx, columnId: string): Promise<voi
   await requireReadCommitted(tx);
 }
 
+/** Se le puede decir que lo guardado ya era eso. A un token que solo escribe, no: averiguaría lo que hay
+ * probando valores. */
+export const maySeeStored = (actor: Actor): boolean =>
+  actor.via !== "token" || actor.scopes.includes("read");
+
 /** `HH:MM:SS` de Postgres a `HH:MM`, el formato de entrada y de los eventos. */
 export function shortTime(value: string | null): string | null {
   return value === null ? null : value.slice(0, 5);

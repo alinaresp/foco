@@ -3,8 +3,9 @@
 // Tabla de la lista: TanStack Table define columnas y orden (lo aplica el servidor) y TanStack
 // Virtual pinta solo las filas a la vista, con el scroll de la página. Sigue siendo una <table>: el
 // sitio de las filas que faltan lo ocupan filas vacías, y `aria-rowcount`/`aria-rowindex` dicen
-// cuántas hay. Por debajo de 1280 px los metadatos van bajo el título.
-import type { TaskCard, TaskList } from "@foco/core";
+// cuántas hay. Por debajo de 1280 px los metadatos van bajo el título; los campos personalizados, por
+// debajo de 1536. Con campos, los tags van siempre bajo el título, que si no se quedaría sin sitio.
+import type { FieldDef, TaskCard, TaskList } from "@foco/core";
 import {
   createColumnHelper,
   FlexRender,
@@ -18,6 +19,7 @@ import { useTranslations } from "next-intl";
 import Link from "next/link";
 import {
   Fragment,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -29,6 +31,7 @@ import { CategoryIcon } from "../board/category-icon";
 import { cardLinkId } from "../board/task-card";
 import { Assignees, type CardPerson, DueChip, PriorityLabel, Progress } from "../board/task-meta";
 import { moveButtonId } from "../board/use-quick-move";
+import { FieldText } from "../fields/field-value";
 import { taskPath } from "../shell/paths";
 import type { BoardParams } from "./params";
 
@@ -38,6 +41,8 @@ type Direction = NonNullable<BoardParams["sentido"]>;
 const ROW_HEIGHT = 64;
 const features = tableFeatures({ rowSortingFeature });
 const helper = createColumnHelper<typeof features, TaskCard>();
+
+const FIELD_PREFIX = "field:";
 
 /** Ancho y desde qué ancho de pantalla se ve cada columna; el título ocupa el resto. */
 const COLUMN_CLASS: Record<string, string> = {
@@ -50,10 +55,34 @@ const COLUMN_CLASS: Record<string, string> = {
   assignees: "hidden w-24 md:table-cell",
   actions: "w-14",
 };
+const FIELD_CLASS = "hidden w-28 2xl:table-cell";
+const columnClass = (id: string) =>
+  id.startsWith(FIELD_PREFIX) ? FIELD_CLASS : (COLUMN_CLASS[id] ?? "");
+
+/** Los campos con valor de una tarea, bajo su título mientras no tienen columna. */
+function FieldLines({
+  fields,
+}: {
+  fields: readonly { fieldId: string; name: ReactNode; value: ReactNode }[];
+}) {
+  const filled = fields.filter(({ value }) => value !== null);
+  if (filled.length === 0) return null;
+  return (
+    <dl className="flex min-w-0 flex-col gap-1 text-xs 2xl:hidden">
+      {filled.map(({ fieldId, name, value }) => (
+        <div key={fieldId} className="flex min-w-0 gap-2">
+          <dt className="text-muted-foreground max-w-1/2 shrink-0">{name}</dt>
+          <dd className="line-clamp-2 min-w-0">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 export function ListTable({
   list,
   tags,
+  fields,
   sort,
   direction,
   onSort,
@@ -61,6 +90,8 @@ export function ListTable({
 }: {
   list: TaskList;
   tags: readonly { tagId: string; name: string }[];
+  /** Los campos personalizados que se ven como columnas. */
+  fields: readonly FieldDef[];
   sort: Sort;
   direction: Direction;
   onSort: (sort: Sort, direction: Direction) => void;
@@ -108,6 +139,15 @@ export function ListTable({
         </ul>
       );
     };
+    const valueOf = (card: TaskCard, field: FieldDef) => {
+      const value = list.fieldValues[card.id]?.[field.fieldId];
+      return value === undefined ? null : <FieldText field={field} value={value} />;
+    };
+    const nameOf = (field: FieldDef) => (
+      <span dir="auto" className="line-clamp-2 wrap-anywhere" data-user-content>
+        {field.name}
+      </span>
+    );
     return helper.columns([
       helper.accessor("key", {
         header: () => t("key"),
@@ -144,11 +184,20 @@ export function ListTable({
                 <DueChip card={card} />
                 <PriorityLabel priority={card.priority} />
               </div>
-              <div className="contents 2xl:hidden">{tagged(card)}</div>
+              <div className={fields.length > 0 ? "contents" : "contents 2xl:hidden"}>
+                {tagged(card)}
+              </div>
               <div className="contents md:hidden">
                 <Assignees ids={card.assigneeIds} people={people} />
               </div>
             </div>
+            <FieldLines
+              fields={fields.map((field) => ({
+                fieldId: field.fieldId,
+                name: nameOf(field),
+                value: valueOf(card, field),
+              }))}
+            />
           </div>
         ),
       }),
@@ -165,11 +214,21 @@ export function ListTable({
         header: () => t("filters.due"),
         cell: ({ row }) => <DueChip card={row.original} />,
       }),
-      helper.display({
-        id: "tags",
-        header: () => t("filters.tag"),
-        cell: ({ row }) => tagged(row.original),
-      }),
+      ...(fields.length > 0
+        ? fields.map((field) =>
+            helper.display({
+              id: `${FIELD_PREFIX}${field.fieldId}`,
+              header: () => nameOf(field),
+              cell: ({ row }) => valueOf(row.original, field),
+            }),
+          )
+        : [
+            helper.display({
+              id: "tags",
+              header: () => t("filters.tag"),
+              cell: ({ row }) => tagged(row.original),
+            }),
+          ]),
       helper.display({
         id: "assignees",
         header: () => board("assignees"),
@@ -196,7 +255,7 @@ export function ListTable({
             }),
           ]),
     ]);
-  }, [board, columnsById, onMove, people, t, tagNames]);
+  }, [board, columnsById, fields, list.fieldValues, onMove, people, t, tagNames]);
 
   const table = useTable({
     features,
@@ -288,7 +347,7 @@ export function ListTable({
                 <th
                   key={header.id}
                   scope="col"
-                  className={`px-2 text-left font-semibold ${COLUMN_CLASS[header.column.id] ?? ""}`}
+                  className={`px-2 text-left font-semibold ${columnClass(header.column.id)}`}
                   {...(sorted === false
                     ? {}
                     : { "aria-sort": sorted === "asc" ? "ascending" : "descending" })}
@@ -334,7 +393,7 @@ export function ListTable({
                 {row.getAllCells().map((cell) => (
                   <td
                     key={cell.id}
-                    className={`px-2 py-2 align-middle ${COLUMN_CLASS[cell.column.id] ?? ""}`}
+                    className={`px-2 py-2 align-middle ${columnClass(cell.column.id)}`}
                   >
                     <FlexRender cell={cell} />
                   </td>

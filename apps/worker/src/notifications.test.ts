@@ -158,7 +158,8 @@ test("notifications.access-rechecked-on-send: cambiar lo que dice o perder el ac
   expect(titles).toHaveLength(2);
   expect(titles[1]).toBe("Otro título");
 
-  // Un reintento que ya no tiene nada que mandar devuelve el sitio del intento anterior; si llegó a salir, no.
+  // Un reintento que ya no tiene nada que mandar no devuelve el sitio del intento anterior: aunque no
+  // conste, aquel email pudo salir.
   for (const sent of [false, true]) {
     await s.db.execute(sql`DELETE FROM notification_emails`);
     await s.db
@@ -166,7 +167,7 @@ test("notifications.access-rechecked-on-send: cambiar lo que dice o perder el ac
       SELECT id, ${person.id}, ${owner.id}, CASE WHEN ${sent} THEN now() END
       FROM notifications WHERE user_id = ${person.id}`);
     await run!({ notificationId: (await notificationId())! });
-    expect(await reserved()).toHaveLength(sent ? 1 : 0);
+    expect(await reserved()).toHaveLength(1);
   }
   expect(titles).toHaveLength(2);
 });
@@ -190,8 +191,9 @@ test("notifications.email-flood: la hora cuenta desde que sale, no desde el prim
         sql`SELECT * FROM ${sql.identifier(table)} WHERE user_id = ${person.id}`,
       )
     ).rows;
-  // Que el worker de la prueba acabe con el suyo.
+  // Que el worker de la prueba acabe con el suyo, también de apuntarlo.
   await until(async () => (await s.mailbox.list({ to: "hugo@foco.test" })).length === 1);
+  await until(async () => (await found("notification_emails"))[0]?.["sent_at"] != null);
   const [notification] = await found<{ id: string }>("notifications");
   let run: ((data: { notificationId: string }) => Promise<void>) | undefined;
   let refuse = true;
@@ -216,8 +218,13 @@ test("notifications.email-flood: la hora cuenta desde que sale, no desde el prim
   const data = { notificationId: notification!.id };
   await s.db.execute(sql`DELETE FROM notification_emails WHERE user_id = ${person.id}`);
   await expect(run!(data)).rejects.toThrow("el proveedor lo rechaza");
-  // Sigue con su sitio mientras se reintenta.
+  // Sigue con su sitio mientras se reintenta, y también si para entonces ya no hay nada que mandar: el
+  // intento que falló pudo salir.
   expect(await found("notification_emails")).toHaveLength(1);
+  await s.db.execute(sql`UPDATE notifications SET read_at = now() WHERE user_id = ${person.id}`);
+  await run!(data);
+  expect(await found("notification_emails")).toHaveLength(1);
+  await s.db.execute(sql`UPDATE notifications SET read_at = NULL WHERE user_id = ${person.id}`);
   await s.db.execute(sql`UPDATE notification_emails SET reserved_at = now() - interval '50 minutes'
     WHERE user_id = ${person.id}`);
   refuse = false;

@@ -8,13 +8,13 @@ import { notificationEmails, notifications } from "../db/schema/notifications";
 import { withTransaction } from "../usecases/define";
 import { EMAILS_PER_ACTOR_HOUR } from "./values";
 
-/** Le guarda sitio a ese email; `false` si no lo hay o el aviso ya no existe. Uno que ya lo tiene lo
- * conserva, y se renueva si aún no ha salido: repetir el envío no gasta otro, y la limpieza no se lo
+/** Le guarda sitio a ese email (`new`); `none` si no lo hay o el aviso ya no existe. Uno que ya lo tiene lo
+ * conserva (`kept`), y se renueva si aún no ha salido: repetir el envío no gasta otro, y la limpieza no se lo
  * lleva a mitad. */
 export function reserveNotificationEmail(
   db: Db,
   input: { notificationId: string },
-): Promise<boolean> {
+): Promise<"new" | "kept" | "none"> {
   const { notificationId } = input;
   return withTransaction(db, async (tx) => {
     const [row] = await tx
@@ -22,9 +22,9 @@ export function reserveNotificationEmail(
       .from(notifications)
       .innerJoin(events, eq(events.id, notifications.eventId))
       .where(eq(notifications.id, notificationId));
-    if (row === undefined) return false;
+    if (row === undefined) return "none";
     const { userId, actorId } = row;
-    if (actorId === null) return true;
+    if (actorId === null) return "kept";
     // De uno en uno por pareja: dos envíos a la vez no se quedan con el último sitio.
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${`notification-email ${userId} ${actorId}`}, 0))`,
@@ -49,7 +49,7 @@ export function reserveNotificationEmail(
             isNull(notificationEmails.sentAt),
           ),
         );
-      return true;
+      return "kept";
     }
     // Los viejos ya no cuentan: así la tabla no crece sin fin.
     await tx
@@ -61,11 +61,11 @@ export function reserveNotificationEmail(
         ),
       );
     const [used] = await tx.select({ emails: count() }).from(notificationEmails).where(pair);
-    if (used!.emails >= EMAILS_PER_ACTOR_HOUR) return false;
+    if (used!.emails >= EMAILS_PER_ACTOR_HOUR) return "none";
     await tx
       .insert(notificationEmails)
       .values({ notificationId, userId, actorId, reservedAt: sql`statement_timestamp()` });
-    return true;
+    return "new";
   });
 }
 
@@ -80,8 +80,8 @@ export async function confirmNotificationEmail(
     .where(eq(notificationEmails.notificationId, input.notificationId));
 }
 
-/** Al final no se manda (lo leyó, perdió el acceso): su sitio queda libre, salvo que ya
- * saliera antes. */
+/** Al final no se manda (lo leyó, perdió el acceso): su sitio queda libre. Solo para uno tomado en este
+ * mismo intento: el de otro que falló pudo salir sin que se supiera, y se queda su hora. */
 export async function releaseNotificationEmail(
   db: Db,
   input: { notificationId: string },

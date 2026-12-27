@@ -10,9 +10,11 @@ import { boards, columns, projects, taskAssignees, tasks, taskTags } from "../..
 import { Invalid, NotFound } from "../../errors";
 import { accountCalendar, dueGroup, dueSql } from "../../work/calendar";
 import { cardExtras } from "../../work/cards";
+import { fieldValuesOf } from "../../work/fields";
 import { peopleOf, type TaskPerson } from "../../work/people";
 import { resolveBoard, resolveProject } from "../../work/resolve";
 import { cardFields, type TaskCard } from "../../work/task-card";
+import type { FieldValue } from "../../schemas/field";
 import { LIST_LIMIT, type TaskListQuery, taskListQuery } from "../../schemas/task-list";
 import { readUseCase } from "../define";
 
@@ -37,6 +39,8 @@ export interface TaskList {
     hidden: number;
   }[];
   tasks: TaskCard[];
+  /** Tarea → campo → valor, de los campos pedidos en `fieldIds`; sin valor, no está. */
+  fieldValues: Record<string, Record<string, FieldValue>>;
   /** Falta alguna: la suma de `hidden` no es cero. */
   truncated: boolean;
   today: string;
@@ -234,6 +238,12 @@ export const listTasks = readUseCase(
         ...extras.get(row.id)!,
         dueGroup: dueGroup(row.dueDate, calendar),
       })),
+      fieldValues: await fieldValuesOf(
+        tx,
+        board.projectId,
+        page.map((row) => row.id),
+        query.fieldIds ?? [],
+      ),
       truncated,
       today: calendar.today.toString(),
     };

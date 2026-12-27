@@ -17,6 +17,7 @@
     "./notification-forms": "./src/notifications/values.ts",
     "./mentions": "./src/schemas/mention.ts",
     "./mentioned-handles": "./src/schemas/mentioned-handles.ts",
+    "./field-forms": "./src/schemas/field.ts",
     "./search-forms": "./src/schemas/search.ts",
     "./task-list": "./src/schemas/task-list.ts",
     "./realtime-protocol": "./src/realtime/protocol.ts"

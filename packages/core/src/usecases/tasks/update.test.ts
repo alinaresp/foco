@@ -3,7 +3,8 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { createTestDb, type TestDb } from "../../../test/db";
 import { eventState, expectEmits } from "../../../test/events";
 import { createWorld, type World } from "../../../test/fixtures/world";
-import { session } from "../../../test/invitations";
+import { session, token } from "../../../test/invitations";
+import type { Actor } from "../../auth/can";
 import { events } from "../../db/schema/events";
 import { tasks } from "../../db/schema/work";
 import { Conflict, Forbidden, Invalid, NotFound } from "../../errors";
@@ -69,6 +70,11 @@ describe("editar tarea", () => {
     expect(await update(taskId, { priority: "medium", estimateMinutes: 30 })).toEqual({
       changed: false,
     });
+    // Un token que solo escribe no averigua lo que hay probando valores.
+    const blind = { ...token(world.people.member), scopes: ["write"] } as Actor;
+    expect(await updateTask(db, { actor: blind, taskId, changes: { priority: "medium" } })).toEqual(
+      { changed: true },
+    );
     expect(await eventState(db)).toEqual(before);
     await update(taskId, { priority: "medium", estimateMinutes: 45 });
     const [last] = await db

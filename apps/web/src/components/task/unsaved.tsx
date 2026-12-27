@@ -138,7 +138,7 @@ export function useLeave(): (go: Go) => void {
 }
 
 /** La pregunta, a la vista por encima de la tarea; el foco va a lo que no pierde nada. */
-export function UnsavedNotice() {
+export function UnsavedNotice({ text }: { text?: string }) {
   const t = useTranslations("task");
   const { asking, answer } = useUnsavedContext();
   const keep = useRef<HTMLButtonElement>(null);
@@ -148,7 +148,7 @@ export function UnsavedNotice() {
   if (!asking) return null;
   return (
     <div className="bg-card border-border sticky top-0 z-20 flex flex-col gap-2 rounded-surface border p-2">
-      <FormMessage kind="error">{t("unsaved")}</FormMessage>
+      <FormMessage kind="error">{text ?? t("unsaved")}</FormMessage>
       <div className="flex flex-wrap gap-2">
         <Button ref={keep} variant="secondary" onClick={() => answer(false)}>
           {t("keepEditing")}

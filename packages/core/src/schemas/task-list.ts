@@ -16,6 +16,9 @@ export const TRASH_LIMIT = 50;
  * cuántas faltan (`hidden`). */
 export const LIST_LIMIT = 1000;
 
+/** Campos personalizados que la lista enseña a la vez como columnas. */
+export const FIELD_COLUMNS_MAX = 3;
+
 export const TASK_SORTS = ["position", "due", "priority", "created", "title"] as const;
 
 export const taskListQuery = z.strictObject({
@@ -27,6 +30,8 @@ export const taskListQuery = z.strictObject({
   due: z.array(z.enum(DUE_GROUPS)).max(DUE_GROUPS.length).optional(),
   /** La vista de tablero no las quiere (son parte de su padre); la lista puede mostrarlas. */
   includeSubtasks: z.boolean().optional(),
+  /** De qué campos personalizados del proyecto traer el valor de cada tarea. No filtra. */
+  fieldIds: z.array(z.uuid()).max(FIELD_COLUMNS_MAX).optional(),
   sort: z.enum(TASK_SORTS).optional(),
   direction: z.enum(["asc", "desc"]).optional(),
 });
