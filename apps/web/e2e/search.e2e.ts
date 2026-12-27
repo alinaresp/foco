@@ -142,6 +142,8 @@ test("la paleta busca, lleva a una clave y ejecuta acciones, todo con el teclado
     await field(page).fill("iniciar");
     await page.keyboard.press("Enter");
     await page.waitForURL("**/foco");
+    // La dirección cambia antes que la página: el atajo abriría la paleta de la que se va.
+    await expect(page.getByRole("heading", { level: 1, name: "Foco" })).toBeVisible();
     await page.keyboard.press("Control+k");
     await expect(options(page).first()).toBeVisible();
     await expect(options(page).filter({ hasText: "Iniciar foco" })).toHaveCount(0);
