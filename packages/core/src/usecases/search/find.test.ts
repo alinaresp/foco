@@ -156,6 +156,7 @@ describe("qué encuentra", () => {
           key: "FOC-1",
           title: "Portada",
           authorName: "member",
+          automated: false,
           excerpt: "El **zafiro** va aquí",
         },
       ],

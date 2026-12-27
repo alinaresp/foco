@@ -46,6 +46,8 @@ const commentRef = {
   parentId: uuid.nullable(),
 };
 
+const automationRef = z.strictObject({ automationId: uuid, name: z.string().min(1) });
+
 /** Sin emails: los eventos del workspace llegan también a quien no puede verlos (PRD DP-06). */
 export const eventPayloads = {
   "workspace.created": z.strictObject({ key: workspaceKeyValue, name: z.string().min(1) }),
@@ -108,6 +110,18 @@ export const eventPayloads = {
     optionsChanged: z.literal(true).optional(),
   }),
   "field.deleted": z.strictObject({ fieldId: uuid, name: z.string().min(1) }),
+  // Reglas de un proyecto (F4, D118). Solo las ve quien las gestiona. `paused`, se paró sola.
+  "automation.created": automationRef,
+  "automation.updated": automationRef.extend({ enabled: z.boolean() }),
+  "automation.deleted": automationRef,
+  "automation.paused": automationRef,
+  /** Se ejecutó por un evento de esa tarea; `reason`, por qué no pudo hacer nada. */
+  "automation.ran": automationRef.extend({
+    title: z.string().min(1),
+    reason: z.string().min(1).nullable(),
+  }),
+  /** Lo que hace la acción de notificar: a quién avisar de esa tarea. */
+  "automation.notified": z.strictObject({ title: z.string().min(1), userIds: z.array(uuid) }),
   "column.created": z.strictObject({
     columnId: uuid,
     name: z.string().min(1),

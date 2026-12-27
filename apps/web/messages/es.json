@@ -776,6 +776,7 @@
       "deleted": "Comentario borrado.",
       "edited": "Editado",
       "someone": "Alguien que ya no está",
+      "automation": "Automatización",
       "mention": "Personas a las que mencionar",
       "suggestion": "Mencionar a {name}, {position} de {count}. Cambia con las flechas y pulsa Intro.",
       "nothingToPreview": "Aún no hay nada que ver.",
@@ -912,7 +913,7 @@
     "cancel": "Cancelar",
     "confirmTitle": "{key} está bloqueada",
     "confirmText": "Falta terminar antes: {keys}. ¿Moverla a hecha de todos modos?",
-    "confirmSubtasks": "Alguna de sus subtareas está bloqueada por tareas sin terminar. ¿Moverla a hecha de todos modos?",
+    "confirmUnknown": "Hay tareas sin terminar que la bloquean. ¿Moverla a hecha de todos modos?",
     "confirmYes": "Moverla",
     "confirmNo": "No, dejarla"
   },
@@ -1193,6 +1194,7 @@
     "comments": "Comentarios",
     "actions": "Acciones",
     "someone": "Alguien",
+    "automation": "Automatización",
     "in": "en",
     "action": {
       "myTasks": "Ir a Mis tareas",
@@ -1277,6 +1279,12 @@
         "created": "creó un campo personalizado",
         "updated": "cambió un campo personalizado",
         "deleted": "borró un campo personalizado"
+      },
+      "automation": {
+        "created": "creó una automatización",
+        "updated": "cambió una automatización",
+        "deleted": "borró una automatización",
+        "paused": "pausó una automatización"
       },
       "column": {
         "created": "creó una columna",

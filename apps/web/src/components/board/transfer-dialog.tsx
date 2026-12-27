@@ -9,8 +9,7 @@ import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { useTRPC } from "../api/trpc";
-import { useBlockedConfirm } from "../dependencies/blocked";
-import { DECLINED } from "../dependencies/declined";
+import { DECLINED, useBlockedConfirm } from "../dependencies/blocked";
 import type { Save } from "../task/use-task";
 import { Button } from "../ui/button";
 import { closeModal } from "../ui/exit";
@@ -104,7 +103,7 @@ export function TransferDialog({
   const queryClient = useQueryClient();
   const id = useId();
   const dialog = useModal(onClose);
-  const { guard, dialog: blockedDialog } = useBlockedConfirm();
+  const { sendAsking, dialog: blockedDialog } = useBlockedConfirm();
   const transfer = useMutation(trpc.tasks.transfer.mutationOptions());
   const { data, isError, isFetching, refetch } = useQuery({
     ...trpc.tasks.destinations.queryOptions({ taskId: task.id }),
@@ -164,18 +163,18 @@ export function TransferDialog({
     }
     setProblem(null);
     setSending(true);
-    const reason = await save(() =>
-      guard(
-        task,
-        (check) =>
+    const reason = await sendAsking(
+      task,
+      (check) =>
+        save(() =>
           transfer.mutateAsync({
             taskId: task.id,
             boardId: board.boardId,
             columnId: column.columnId,
             ...check,
           }),
-        `${id}-enviar`,
-      ),
+        ),
+      `${id}-enviar`,
     );
     setSending(false);
     if (reason === DECLINED) return;

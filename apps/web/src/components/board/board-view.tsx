@@ -19,8 +19,7 @@ import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { FormMessage } from "../account/account-shell";
 import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
-import { type BlockedCheck, useBlockedConfirm } from "../dependencies/blocked";
-import { Declined } from "../dependencies/declined";
+import { type BlockedCheck, TASK_BLOCKED, useBlockedConfirm } from "../dependencies/blocked";
 import { useServerData } from "../api/use-server-data";
 import { holdRefresh } from "../realtime/refresh";
 import { useLiveTasks, useRefreshTasks } from "../realtime/use-live";
@@ -51,6 +50,19 @@ type MovePlan = (
   current: TaskList,
   card: TaskList["tasks"][number],
 ) => { columnId: string; afterTaskId: string | null | undefined } | null;
+/** El mismo movimiento, ya confirmado: a esa columna aunque el tablero haya cambiado, y donde diga el plan
+ * si la vecina sigue en ella; si no, al final. */
+const inColumn =
+  (columnId: string, plan: MovePlan): MovePlan =>
+  (now, card) => {
+    const again = plan(now, card);
+    if (again === null && card.columnId === columnId) return null;
+    const after = again?.columnId === columnId ? again.afterTaskId : undefined;
+    const there =
+      typeof after !== "string" ||
+      now.tasks.some((task) => task.id === after && task.columnId === columnId);
+    return { columnId, afterTaskId: there ? after : undefined };
+  };
 type Category = "not_started" | "active" | "done" | "closed";
 const CATEGORIES: readonly Category[] = ["not_started", "active", "done", "closed"];
 
@@ -102,7 +114,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
     focusAfter.current = null;
   }, [board.tasks]);
 
-  const { guard, dialog: blockedDialog } = useBlockedConfirm();
+  const { confirm, dialog: blockedDialog } = useBlockedConfirm();
   /** Mueve en la caché, llama al servidor y, si falla, deshace y avisa con «Reintentar». */
   const runMove = useCallback(
     async (
@@ -111,14 +123,16 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
       plan: MovePlan,
       /** Control que recupera el foco tras pintar el movimiento (la tarjeta cambia de lista). */
       focusId?: string,
-    ) => {
+      check: BlockedCheck = {},
+      /** Adónde iba, si se rechazó porque está bloqueada; `null` en cualquier otro caso. */
+    ): Promise<{ columnId: string; key: string } | null> => {
       const key = listOptions.queryKey;
       await queryClient.cancelQueries({ queryKey: key });
       const before = queryClient.getQueryData<TaskList>(key);
       const card = before?.tasks.find((task) => task.id === taskId);
-      if (before === undefined || card === undefined) return;
+      if (before === undefined || card === undefined) return null;
       const target = plan(before, card);
-      if (target === null) return;
+      if (target === null) return null;
       const { columnId, afterTaskId } = target;
       const rest = before.tasks.filter((task) => task.id !== taskId);
       const inColumn = rest.filter((task) => task.columnId === columnId);
@@ -138,25 +152,13 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
       queryClient.setQueryData<TaskList>(key, { ...before, tasks });
       if (focusId !== undefined) focusAfter.current = focusId;
       try {
-        let placed = true;
-        const send = (place: { afterTaskId?: string | null }, check: BlockedCheck) =>
-          moveTask.mutateAsync({ taskId, columnId, ...place, ...check });
-        const place = afterTaskId === undefined ? {} : { afterTaskId };
         await sendInTurn(taskId, () =>
-          guard(
-            card,
-            (check) =>
-              send(place, check).catch((error: unknown) => {
-                // Mientras se preguntaba, la vecina pudo irse: va igual a su columna, al final.
-                const gone = apiError(error).code === "NOT_FOUND";
-                if (check.ifBlocked !== undefined || typeof afterTaskId !== "string" || !gone) {
-                  throw error;
-                }
-                placed = false;
-                return send({}, check);
-              }),
-            focusId,
-          ),
+          moveTask.mutateAsync({
+            taskId,
+            columnId,
+            ...(afterTaskId === undefined ? {} : { afterTaskId }),
+            ...check,
+          }),
         );
         // Al releer puede quedar más allá de lo que se enseña y llevarse el foco: va a su columna, a un
         // control que no es otra tarjeta, para que repetir el atajo no mueva la que ocupa su sitio.
@@ -165,7 +167,7 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
         const siblings = tasks.filter((task) => task.columnId === columnId);
         // Con tarjetas suyas sin mostrar, la posición no se conoce.
         announce(
-          (column?.hidden ?? 0) > 0 || !placed
+          (column?.hidden ?? 0) > 0
             ? t("movedShort", { key: card.key, column: column?.name ?? "" })
             : t("moved", {
                 key: card.key,
@@ -178,9 +180,8 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
         queryClient.setQueryData<TaskList>(key, before);
         if (focusId !== undefined) focusAfter.current = focusId;
         const { code } = apiError(error);
-        if (error instanceof Declined) {
-          // Se deja donde estaba.
-        } else if (code === "NOT_FOUND") {
+        if (reasonOf(error) === TASK_BLOCKED) return { ...target, key: card.key };
+        if (code === "NOT_FOUND") {
           // La tarea, la columna o la tarjeta de referencia ya no están: reintentar lo mismo no
           // sirve; si había referencia, se suelta de nuevo con el tablero al día.
           toast({
@@ -210,23 +211,31 @@ export function BoardView({ boardId, initial }: { boardId: string; initial: Task
         const kept = now?.data?.tasks.some((task) => task.id === taskId) === true;
         if (kept && !now.isInvalidated) focusAfter.current = null;
       }
+      return null;
     },
-    [announce, guard, listOptions.queryKey, moveTask, prefix, queryClient, t, toast],
+    [announce, listOptions.queryKey, moveTask, prefix, queryClient, t, toast],
   );
   const moveCard = useCallback(
-    (...args: Parameters<typeof runMove>): Promise<void> => {
-      queue.current = queue.current.then(async () => {
-        // Desde antes de pintarlo hasta que se relee: nada ajeno lo deshace en pantalla.
-        const release = holdRefresh();
-        try {
-          await runMove(...args);
-        } finally {
-          release();
-        }
-      });
-      return queue.current;
+    async (taskId: string, plan: MovePlan, focusId?: string): Promise<void> => {
+      const inTurn = (...args: Parameters<typeof runMove>) => {
+        const job = queue.current.then(async () => {
+          // Desde antes de pintarlo hasta que se relee: nada ajeno lo deshace en pantalla.
+          const release = holdRefresh();
+          try {
+            return await runMove(...args);
+          } finally {
+            release();
+          }
+        });
+        queue.current = job.then(() => undefined);
+        return job;
+      };
+      const blocked = await inTurn(taskId, plan, focusId, { ifBlocked: "reject" });
+      // Fuera de la cola: mientras se contesta, el tablero sigue vivo.
+      if (blocked === null || !(await confirm({ id: taskId, key: blocked.key }, focusId))) return;
+      await inTurn(taskId, inColumn(blocked.columnId, plan), focusId);
     },
-    [runMove],
+    [confirm, runMove],
   );
   useEffect(() => {
     retry.current = (...args) => void moveCard(...args);

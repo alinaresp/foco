@@ -264,7 +264,7 @@ export function SearchMenu({
                 </span>
                 <span className="text-sm wrap-anywhere">
                   {comment.authorName === null ? (
-                    <span>{t("someone")}</span>
+                    <span>{t(comment.automated ? "automation" : "someone")}</span>
                   ) : (
                     <bdi data-user-content>{comment.authorName}</bdi>
                   )}{" "}

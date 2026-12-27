@@ -1,8 +1,9 @@
 // La bitácora (PRD §15, TRD §7): quién hizo qué, cuándo y desde qué cliente, leído de `events` con los
 // permisos de hoy. De la tarea se da el título de entonces, que es lo que queda tras purgarla.
 // - Los `pomodoro.*` y los avisos no salen nunca: son de su cuenta.
+// - Cada ejecución de una regla, tampoco: salen los cambios que hizo, y ella, en su propia lista.
 // - Los de un adjunto sin publicar, solo a quien lo subió (D104).
-// - Los de invitaciones, grants y roles, solo a quien gestiona personas (DP-06), y nunca un email.
+// - Los de invitaciones, grants, roles y reglas, solo a quien gestiona personas (DP-06), y nunca un email.
 // - Los de una tarea purgada, solo en la del workspace, que un guest no tiene.
 import { and, desc, eq, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -183,7 +184,8 @@ export async function activityOf(
               sql`(SELECT seq FROM ${events} last
                 WHERE last.id = ${before} AND last.workspace_id = ${scope.workspaceId})`,
             ),
-        sql`${events.type} NOT LIKE 'pomodoro.%' AND ${events.type} NOT LIKE 'notification.%'`,
+        sql`${events.type} NOT LIKE 'pomodoro.%' AND ${events.type} NOT LIKE 'notification.%'
+          AND ${events.type} NOT IN ('automation.ran', 'automation.notified')`,
         or(sql`${events.type} NOT LIKE 'attachment.%'`, eq(events.actorId, userId)),
         manages ? undefined : notInArray(events.type, [...MANAGERS_ONLY]),
         scope.kind === "workspace" ? undefined : or(isNull(events.taskId), isNotNull(tasks.id)),

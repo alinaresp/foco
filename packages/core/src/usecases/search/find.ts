@@ -31,6 +31,8 @@ export interface FoundComment {
   title: string;
   /** `null` si la cuenta ya no existe. */
   authorName: string | null;
+  /** Lo escribió una regla de automatización. */
+  automated: boolean;
   /** Un trozo del comentario, sin saltos de línea: contenido de otra persona, Markdown sin limpiar. */
   excerpt: string;
 }
@@ -148,6 +150,7 @@ export const find = readUseCase(
         number: tasks.number,
         title: tasks.title,
         authorName: user.name,
+        automated: comments.automated,
         bodyMd: comments.bodyMd,
       })
       .from(comments)

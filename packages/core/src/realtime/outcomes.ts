@@ -59,7 +59,7 @@ export type Outcome =
   /** Ya no puede leer el canal: el worker lo da de baja con `unsubscribed`. */
   | { kind: "lost" };
 
-/** Eventos con datos que solo ve quien gestiona personas (DP-06), en vivo y en la bitácora. */
+/** Eventos con datos que solo ve quien gestiona personas (DP-06) o automatizaciones, en vivo y en la bitácora. */
 export const MANAGERS_ONLY: ReadonlySet<string> = new Set<string>([
   "invitation.created",
   "invitation.canceled",
@@ -69,6 +69,12 @@ export const MANAGERS_ONLY: ReadonlySet<string> = new Set<string>([
   "grant.revoked",
   "member.role_changed",
   "workspace.ownership_transferred",
+  "automation.created",
+  "automation.updated",
+  "automation.deleted",
+  "automation.paused",
+  "automation.ran",
+  "automation.notified",
 ]);
 
 /** Eventos que un member sí recibe, sin el rol de la otra persona. */

@@ -12,7 +12,7 @@ import { useCallback, useState } from "react";
 import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
 import { useServerData } from "../api/use-server-data";
-import { Declined, DECLINED } from "../dependencies/declined";
+import { TASK_BLOCKED } from "../dependencies/blocked";
 import { holdRefresh } from "../realtime/refresh";
 import { useLiveTasks } from "../realtime/use-live";
 
@@ -25,7 +25,7 @@ export type Send = () => Promise<unknown>;
 /** `null` si se guardó; si no, la razón de `core`, `gone` (ya no existe para quien mira) o `failed`. */
 export type Save = (send: Send) => Promise<string | null>;
 /** `patch` se aplica más de una vez (pintado y, al confirmarse, en la caché): ha de ser idempotente. */
-export type Change = (patch: Patch, send: Send) => void;
+export type Change = (patch: Patch, send: Send) => Promise<string | null>;
 
 /** Una cola por tarea, fuera del componente: cerrar y reabrir el panel no adelanta un cambio a otro
  * que aún viaja. Se olvida al vaciarse. */
@@ -61,7 +61,6 @@ export function sendInTurn<T>(taskId: string, send: () => Promise<T>): Promise<T
 
 /** La razón de `core` para un cambio rechazado, `gone` o `failed`. */
 export function reasonOf(error: unknown): string {
-  if (error instanceof Declined) return DECLINED;
   const { code, reason } = apiError(error);
   return reason ?? (code === "NOT_FOUND" ? "gone" : "failed");
 }
@@ -133,15 +132,16 @@ export function useTask(initial: TaskDetail) {
     return reason;
   };
 
-  const change: Change = (patch, send) => {
+  const change: Change = async (patch, send) => {
     setPainted((current) => [...current, patch]);
-    void enqueue(send, patch).then((reason) => {
-      if (reason !== null) {
-        setPainted((current) => current.filter((other) => other !== patch));
-        if (reason !== DECLINED) setProblem(reason);
-      }
-      return settle();
-    });
+    const reason = await enqueue(send, patch);
+    if (reason !== null) {
+      setPainted((current) => current.filter((other) => other !== patch));
+      // Quien lo mandó con `ifBlocked` pregunta y lo repite: no es un problema que contar.
+      if (reason !== TASK_BLOCKED) setProblem(reason);
+    }
+    await settle();
+    return reason;
   };
 
   const clearProblem = useCallback(() => setProblem(null), []);

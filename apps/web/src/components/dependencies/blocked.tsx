@@ -12,7 +12,6 @@ import { Button } from "../ui/button";
 import { closeModal } from "../ui/exit";
 import { focusAfterClose } from "../ui/focus-soon";
 import { sheetClass, useModal } from "../ui/use-modal";
-import { Declined } from "./declined";
 
 /** El candado y la primera que la bloquea, con cuántas más. */
 export function BlockedMark({ keys }: { keys: readonly string[] }) {
@@ -34,79 +33,83 @@ interface Blocked {
   blockedBy: readonly string[];
 }
 
+/** Se preguntó y se dejó donde estaba: no es un fallo. */
+export const DECLINED = "declined";
+
 /** Va con el cambio para que el servidor lo rechace si antes hay que preguntar. */
 export type BlockedCheck = { ifBlocked?: "reject" };
+/** La razón con la que lo rechaza. */
+export const TASK_BLOCKED = "task_blocked";
 
 /** Pregunta antes de pasar una tarea bloqueada a una columna de hechas. Si hace falta lo dice el
  * servidor al recibir el cambio: lo que se ve aquí puede estar atrasado. */
 export function useBlockedConfirm(): {
-  /** Envía el cambio y, si está bloqueada y se confirma, otra vez sin `ifBlocked`. Si se deja donde
-   * está, lanza `Declined`. `returnTo`: el control que recupera el foco tras contestar. */
-  guard: <T>(
+  /** Tras rechazarse: `true` si se manda otra vez, sin `ifBlocked`. Nada espera en ninguna cola mientras
+   * se contesta. `returnTo`: el control que recupera el foco. */
+  confirm: (task: { id: string; key: string }, returnTo?: string) => Promise<boolean>;
+  /** Envía el cambio, preguntando si hace falta. La razón, como en `Save`; `DECLINED` si se deja. */
+  sendAsking: (
     task: { id: string; key: string },
-    send: (check: BlockedCheck) => Promise<T>,
+    send: (check: BlockedCheck) => Promise<string | null>,
     returnTo?: string,
-  ) => Promise<T>;
+  ) => Promise<string | null>;
   dialog: ReactNode;
 } {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState<(Blocked & { answer: (yes: boolean) => void }) | null>(null);
-  // Sin pantalla no hay quien conteste, se vaya con la pregunta abierta o antes de hacerla: se deja
-  // donde está, y lo que espera en la cola sigue.
+  // Sin pantalla no hay quien conteste: se deja donde está.
   const alive = useRef(false);
-  const pending = useRef<((yes: boolean) => void) | null>(null);
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
-      pending.current?.(false);
     };
   }, []);
-  const ask = useCallback(({ key, blockedBy }: Blocked, returnTo?: string) => {
-    if (!alive.current) return Promise.resolve(false);
-    return new Promise<boolean>((resolve) => {
-      pending.current = resolve;
-      const answer = (yes: boolean) => {
-        pending.current = null;
-        setAsking(null);
-        if (returnTo !== undefined) focusAfterClose(returnTo);
-        resolve(yes);
-      };
-      setAsking({ key, blockedBy, answer });
-    });
-  }, []);
-  const guard = useCallback(
-    async <T,>(
-      task: { id: string; key: string },
-      send: (check: BlockedCheck) => Promise<T>,
-      returnTo?: string,
-    ): Promise<T> => {
+  const confirm = useCallback(
+    async (task: { id: string; key: string }, returnTo?: string) => {
+      let blockedBy: string[] = [];
       try {
-        return await send({ ifBlocked: "reject" });
+        const { dependencies } = await queryClient.fetchQuery({
+          ...trpc.tasks.get.queryOptions({ taskId: task.id }),
+          staleTime: 0,
+        });
+        blockedBy = dependencies
+          .filter((other) => other.relation === "blocked_by" && !other.done)
+          .map((other) => other.key);
       } catch (error) {
-        if (apiError(error).reason !== "task_blocked") throw error;
+        // Ya no existe para quien mira: no hay nada que preguntar, y el envío lo dirá.
+        if (apiError(error).code === "NOT_FOUND") return true;
       }
-      // Quién la bloquea; vacío si es a una subtarea suya, o si no se puede saber.
-      const blockedBy = await queryClient
-        .fetchQuery({ ...trpc.tasks.get.queryOptions({ taskId: task.id }), staleTime: 0 })
-        .then(
-          ({ dependencies }) =>
-            dependencies
-              .filter((other) => other.relation === "blocked_by" && !other.done)
-              .map((other) => other.key),
-          () => [],
-        );
-      if (!(await ask({ key: task.key, blockedBy }, returnTo))) throw new Declined();
-      return send({});
+      if (!alive.current) return false;
+      return new Promise<boolean>((resolve) => {
+        const answer = (yes: boolean) => {
+          setAsking(null);
+          if (returnTo !== undefined) focusAfterClose(returnTo);
+          resolve(yes);
+        };
+        setAsking({ key: task.key, blockedBy, answer });
+      });
     },
-    [ask, queryClient, trpc],
+    [queryClient, trpc],
+  );
+  const sendAsking = useCallback(
+    async (
+      task: { id: string; key: string },
+      send: (check: BlockedCheck) => Promise<string | null>,
+      returnTo?: string,
+    ) => {
+      const reason = await send({ ifBlocked: "reject" });
+      if (reason !== TASK_BLOCKED) return reason;
+      return (await confirm(task, returnTo)) ? send({}) : DECLINED;
+    },
+    [confirm],
   );
   const dialog = useMemo(
     () => (asking === null ? null : <BlockedDialog task={asking} onAnswer={asking.answer} />),
     [asking],
   );
-  return { guard, dialog };
+  return { confirm, sendAsking, dialog };
 }
 
 function BlockedDialog({ task, onAnswer }: { task: Blocked; onAnswer: (yes: boolean) => void }) {
@@ -131,7 +134,7 @@ function BlockedDialog({ task, onAnswer }: { task: Blocked; onAnswer: (yes: bool
         </h2>
         <p id={`${id}-aviso`}>
           {task.blockedBy.length === 0
-            ? t("confirmSubtasks")
+            ? t("confirmUnknown")
             : t("confirmText", { keys: task.blockedBy.join(", ") })}
         </p>
         <div className="flex flex-wrap gap-2">

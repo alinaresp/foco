@@ -135,7 +135,7 @@ export function TaskView({
   const id = useId();
   const { task: loaded, gone, problem, clearProblem, report, save, change } = useTask(initial);
   const [trashing, setTrashing] = useState(false);
-  const { guard, dialog: blockedDialog } = useBlockedConfirm();
+  const { sendAsking, dialog: blockedDialog } = useBlockedConfirm();
   const task = useMemo(
     () => (trashing ? { ...loaded, allowed: NOTHING } : loaded),
     [loaded, trashing],
@@ -362,15 +362,14 @@ export function TaskView({
                   const column = options.columns.find((c) => c.columnId === event.target.value);
                   if (column === undefined) return;
                   // Tras lo pendiente: la dependencia que se acaba de añadir también cuenta.
-                  change(
-                    (current) => ({ ...current, column }),
-                    () =>
-                      guard(
-                        { id: taskId, key: task.key },
-                        (check) =>
-                          move.mutateAsync({ taskId, columnId: column.columnId, ...check }),
-                        `${id}-columna`,
+                  void sendAsking(
+                    { id: taskId, key: task.key },
+                    (check) =>
+                      change(
+                        (current) => ({ ...current, column }),
+                        () => move.mutateAsync({ taskId, columnId: column.columnId, ...check }),
                       ),
+                    `${id}-columna`,
                   );
                 }}
               >
