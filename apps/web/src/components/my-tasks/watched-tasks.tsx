@@ -11,6 +11,7 @@ import { useTRPC } from "../api/trpc";
 import { useChannels } from "../realtime/realtime-provider";
 import { refreshQueries } from "../realtime/refresh-queries";
 import { taskPath } from "../shell/paths";
+import { Foldable } from "./foldable";
 import { When } from "../ui/when";
 
 export function WatchedTasks({ workspaceId }: { workspaceId: string }) {
@@ -35,36 +36,37 @@ export function WatchedTasks({ workspaceId }: { workspaceId: string }) {
   if (data === undefined || data.tasks.length === 0) return null;
   return (
     <section aria-label={t("watched")} className="appear flex flex-col gap-2">
-      <h2 className="text-base font-semibold">{t("watched")}</h2>
-      <ul className="border-border bg-card divide-border divide-y rounded-surface border">
-        {data.tasks.map(({ taskId, key, title, last }) => (
-          <li key={taskId}>
-            <Link
-              href={taskPath(key)}
-              prefetch={false}
-              className="hover:bg-muted flex min-h-12 flex-col justify-center gap-1 px-3 py-2"
-            >
-              <span className="flex min-w-0 items-center gap-3">
-                <span className="text-muted-foreground font-mono text-xs" data-user-content>
-                  {key}
+      <Foldable title={t("watched")}>
+        <ul className="w-full border-border bg-card divide-border divide-y rounded-surface border">
+          {data.tasks.map(({ taskId, key, title, last }) => (
+            <li key={taskId}>
+              <Link
+                href={taskPath(key)}
+                prefetch={false}
+                className="hover:bg-muted flex min-h-12 flex-col justify-center gap-1 px-3 py-2"
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <span className="text-muted-foreground font-mono text-xs" data-user-content>
+                    {key}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate" dir="auto" data-user-content>
+                    {title}
+                  </span>
                 </span>
-                <span className="min-w-0 flex-1 truncate" dir="auto" data-user-content>
-                  {title}
+                <span className="text-sm wrap-anywhere">
+                  {last.actorName === null ? (
+                    <span>{activity(last.automatic ? "foco" : "someone")}</span>
+                  ) : (
+                    <bdi data-user-content>{last.actorName}</bdi>
+                  )}{" "}
+                  <span>{activity(`did.${last.kind}`)}</span>{" "}
+                  <When at={last.at} timeZone={data.timeZone} />
                 </span>
-              </span>
-              <span className="text-sm wrap-anywhere">
-                {last.actorName === null ? (
-                  <span>{activity(last.automatic ? "foco" : "someone")}</span>
-                ) : (
-                  <bdi data-user-content>{last.actorName}</bdi>
-                )}{" "}
-                <span>{activity(`did.${last.kind}`)}</span>{" "}
-                <When at={last.at} timeZone={data.timeZone} />
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Foldable>
     </section>
   );
 }

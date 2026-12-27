@@ -7,10 +7,10 @@ import type { DueGroup, MyTask, MyTasks } from "@foco/core";
 import { wsChannel } from "@foco/core/realtime-protocol";
 import { DUE_GROUPS, GROUP_LIMIT } from "@foco/core/task-list";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { ArrowRightLeft, ChevronDown } from "lucide-react";
+import { ArrowRightLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { useTRPC } from "../api/trpc";
 import { useServerData } from "../api/use-server-data";
@@ -21,6 +21,7 @@ import type { CardPerson } from "../board/task-meta";
 import { TransferDialog } from "../board/transfer-dialog";
 import { moveButtonId, useQuickMove } from "../board/use-quick-move";
 import { useLiveTasks } from "../realtime/use-live";
+import { Foldable } from "./foldable";
 import { FirstProject } from "./first-project";
 import { useToasts } from "../ui/toast";
 import { Button, buttonClass } from "../ui/button";
@@ -137,8 +138,6 @@ function Group({
   const names = useTranslations("list.dueGroup");
   const board = useTranslations("board");
   const trpc = useTRPC();
-  const id = useId();
-  const [open, setOpen] = useState(true);
   // Más allá de la primera página, se piden de una en una con «Ver más».
   const [extra, setExtra] = useState(0);
   const pages = useQueries({
@@ -174,33 +173,20 @@ function Group({
 
   return (
     <div className="flex flex-col gap-2">
-      <h2 className="text-base font-semibold">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={id}
-          onClick={() => setOpen(!open)}
-          className="hover:bg-muted -ml-2 inline-flex min-h-11 items-center gap-2 rounded-control px-2"
-        >
-          <ChevronDown
-            aria-hidden="true"
-            className={`size-5 transition-transform duration-150 ${open ? "" : "-rotate-90"}`}
-          />
-          {names(group)}
-          <span className="text-muted-foreground text-sm font-normal">
-            <span aria-hidden="true" data-user-content>
-              {more ? `${tasks.length}+` : tasks.length}
+      <Foldable
+        title={
+          <>
+            {names(group)}
+            <span className="text-muted-foreground text-sm font-normal">
+              <span aria-hidden="true" data-user-content>
+                {more ? `${tasks.length}+` : tasks.length}
+              </span>
+              <span className="sr-only">
+                {t(more ? "countMore" : "count", { count: tasks.length })}
+              </span>
             </span>
-            <span className="sr-only">
-              {t(more ? "countMore" : "count", { count: tasks.length })}
-            </span>
-          </span>
-        </button>
-      </h2>
-      <div
-        id={id}
-        hidden={!open}
-        className="appear flex flex-col items-start gap-3 [&[hidden]]:hidden"
+          </>
+        }
       >
         <ul className="grid w-full grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
           {tasks.map((task) => (
@@ -240,7 +226,7 @@ function Group({
             {t(loading ? "loadingMore" : "showMore")}
           </Button>
         ) : null}
-      </div>
+      </Foldable>
     </div>
   );
 }

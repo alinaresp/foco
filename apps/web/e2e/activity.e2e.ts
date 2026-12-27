@@ -66,6 +66,12 @@ test("la actividad llega en vivo, y un guest solo ve la de lo suyo", async ({ pa
   await expect(watched).toContainText("ruperta cambió la tarea");
   await mutate(guest, "comments.create", { taskId: task.taskId, bodyMd: "Listo" });
   await expect(watched).toContainText("ruperta comentó");
+  const fold = watched.getByRole("button", { name: "Observadas con actividad reciente" });
+  await fold.press("Enter");
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await expect(watched.getByRole("listitem")).toHaveCount(0);
+  await fold.press("Enter");
+  await expect(watched.getByRole("listitem")).toHaveCount(1);
   expect(await violations(page)).toEqual([]);
   expect(await textOutsideCatalog(page)).toEqual([]);
 

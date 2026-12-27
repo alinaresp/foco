@@ -63,12 +63,15 @@ export function TrashView({ workspaceId, initial }: { workspaceId: string; initi
 
   const purge = useMutation(trpc.tasks.purge.mutationOptions());
   const [purging, setPurging] = useState<TrashedTask | null>(null);
-  /** Su respuesta dirá qué pasó, aunque la fila ya se haya ido. */
+  const gone = purging !== null && !tasks.some((task) => sameTask(task, purging));
+  /** Si ya se había enviado, lo que pasó lo dirá su respuesta. */
   const [sending, setSending] = useState(false);
-  const gone = purging !== null && !sending && !tasks.some((task) => sameTask(task, purging));
+  const goneUnsent = gone && !sending;
   useEffect(() => {
-    if (gone) toast({ message: t("purgeGone") });
-  }, [gone, toast, t]);
+    if (goneUnsent) toast({ message: t("purgeGone") });
+  }, [goneUnsent, toast, t]);
+  /** La tarea de la confirmación abierta. */
+  const asked = useRef<string | null>(null);
   const opener = useRef<{ button: HTMLElement; taskId: string } | null>(null);
   const restore = useMutation(trpc.tasks.restore.mutationOptions());
   const [restoring, setRestoring] = useState<ReadonlySet<string>>(new Set());
@@ -139,6 +142,8 @@ export function TrashView({ workspaceId, initial }: { workspaceId: string; initi
       await purge.mutateAsync({ taskId: task.taskId, trashedAt: task.mark });
     } catch (error) {
       const reason = reasonOf(error);
+      // Sin confirmación a la vista en la que decirlo, y sin nombrarla.
+      if (reason === "gone" || asked.current !== task.taskId) toast({ message: t("purgeGone") });
       if (reason === "failed") {
         setSending(false);
         next.current = null;
@@ -156,6 +161,7 @@ export function TrashView({ workspaceId, initial }: { workspaceId: string; initi
   const closePurge = useCallback(() => {
     setPurging(null);
     setSending(false);
+    asked.current = null;
     // Si la fila sigue, a su botón; cuando se vaya, el efecto de arriba lo lleva a la siguiente.
     // Y si se fue y ha vuelto (la restauraron y la enviaron otra vez), a su enlace.
     const from = opener.current;
@@ -270,6 +276,7 @@ export function TrashView({ workspaceId, initial }: { workspaceId: string; initi
                       aria-label={t("purgeTask", { key: task.key })}
                       onClick={(event) => {
                         opener.current = { button: event.currentTarget, taskId: task.taskId };
+                        asked.current = task.taskId;
                         setPurging(task);
                       }}
                     >

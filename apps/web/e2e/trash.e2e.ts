@@ -514,6 +514,8 @@ test("la vista de papelera lista lo enviado, restaura y sigue con «Ver más»",
     const first = await create("Para siempre");
     const second = await create("Se queda");
     const third = await create("La elimina otra persona");
+    const fourth = await create("La eliminan dos a la vez");
+    const raced = await trash(fourth.taskId);
     const other = await trash(third.taskId);
     const sent = await trash(second.taskId);
     await trash(first.taskId);
@@ -529,6 +531,22 @@ test("la vista de papelera lista lo enviado, restaura y sigue con «Ver más»",
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByText("esa tarea ya no aparece en ella")).toBeVisible();
     await expect(list).toBeFocused();
+    // Lo mismo si ya se había confirmado: se cierra sin esperar a la respuesta, que lo dice después.
+    const answered = Promise.withResolvers<void>();
+    await page.route("**/api/trpc/tasks.purge*", async (route) => {
+      await answered.promise;
+      await route.continue();
+    });
+    await page.getByRole("button", { name: `Eliminar para siempre ${fourth.key}` }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Eliminar para siempre" }).click();
+    await mutate(page, "tasks.purge", { taskId: fourth.taskId, trashedAt: raced.trashedAt });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText(`${fourth.key} eliminada para siempre`)).toHaveCount(0);
+    const refused = page.waitForResponse("**/api/trpc/tasks.purge*");
+    answered.resolve();
+    expect((await refused).status()).toBe(404);
+    await expect(page.getByText("esa tarea ya no aparece en ella").last()).toBeVisible();
+    await expect(page.getByText(`${fourth.key} eliminada para siempre`)).toHaveCount(0);
     await purge.click();
     const dialog = page.getByRole("dialog", { name: `¿Eliminar ${first.key} para siempre?` });
     await expect(dialog).toContainText("Para siempre");
@@ -552,7 +570,10 @@ test("la vista de papelera lista lo enviado, restaura y sigue con «Ver más»",
     await trash(first.taskId);
     await confirm.click();
     await expect(dialog).toContainText("Ha cambiado mientras lo confirmabas");
+    // La marca nueva viene en la lista releída: sin ella, se confirmaría otra vez la antigua.
+    const reread = page.waitForResponse("**/api/trpc/trash.list*");
     back.resolve();
+    await (await reread).finished();
     await cancel.click();
     await expect(dialog).toHaveCount(0);
     await purge.click();
