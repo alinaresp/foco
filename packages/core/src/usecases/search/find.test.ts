@@ -79,6 +79,30 @@ describe("qué encuentra", () => {
     }
   });
 
+  test("la raíz, con o sin tildes en los dos lados, y cualquier signo separa palabras", async () => {
+    await written("Organización del almacén");
+    await written("Documento de paginacion");
+    await written("Enviar facturas");
+    for (const [query, title] of [
+      ["organizaciones", "Organización del almacén"],
+      ["organizacion", "Organización del almacén"],
+      ["almacenes", "Organización del almacén"],
+      ["enviaría", "Enviar facturas"],
+      ["ENVIARÍAN facturas", "Enviar facturas"],
+      ["paginación", "Documento de paginacion"],
+      ["doc—pag", "Documento de paginacion"],
+      ["doc：pag", "Documento de paginacion"],
+      ["doc→pag", "Documento de paginacion"],
+      ["«documento»…", "Documento de paginacion"],
+    ] as const) {
+      expect([query, await titles(query)]).toEqual([query, [title]]);
+    }
+    await written("Muro—medianero «norte»");
+    for (const query of ["medianero", "norte", "muro norte"]) {
+      expect([query, await titles(query)]).toEqual([query, ["Muro—medianero «norte»"]]);
+    }
+  });
+
   test("el título antes que la descripción; editar cambia lo que se encuentra", async () => {
     const second = await written("Otra cosa", { descriptionMd: "Va del pergamino" });
     await written("Pergamino");
