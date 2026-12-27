@@ -176,15 +176,15 @@ function FieldList({
     setAsking(null);
   }, [focus, headingId, stale]);
 
-  async function confirm({ fieldId, optionId }: Removal) {
+  async function confirm({ fieldId, optionId, name }: Asked) {
     if (busy) return;
     setBusy(true);
     setError(null);
     focus.done(headingId);
     const reason = await save(() =>
       optionId === null
-        ? remove.mutateAsync({ fieldId })
-        : update.mutateAsync({ fieldId, removeOptions: [optionId] }),
+        ? remove.mutateAsync({ fieldId, name })
+        : update.mutateAsync({ fieldId, removeOptions: [{ optionId, name }] }),
     );
     setBusy(false);
     setAsking(null);
@@ -212,7 +212,7 @@ function FieldList({
         <Confirm
           text={t(target.optionId === null ? "confirmField" : "confirmOption", { name })}
           busy={busy}
-          onYes={() => void confirm(target)}
+          onYes={() => void confirm(asking)}
           onNo={() => {
             focus.cancelled(buttonId(target));
             setAsking(null);

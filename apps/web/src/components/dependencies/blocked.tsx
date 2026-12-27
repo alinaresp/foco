@@ -2,13 +2,17 @@
 
 // Una tarea bloqueada (FLUJO §23): el candado con quién la bloquea, y la pregunta antes de darla por
 // hecha. Solo se nombran las que quien mira puede leer. Es un aviso: nada impide moverla.
+import { useQueryClient } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type ReactNode, useCallback, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { apiError } from "../api/errors";
+import { useTRPC } from "../api/trpc";
 import { Button } from "../ui/button";
 import { closeModal } from "../ui/exit";
 import { focusAfterClose } from "../ui/focus-soon";
 import { sheetClass, useModal } from "../ui/use-modal";
+import { Declined } from "./declined";
 
 /** El candado y la primera que la bloquea, con cuántas más. */
 export function BlockedMark({ keys }: { keys: readonly string[] }) {
@@ -30,42 +34,79 @@ interface Blocked {
   blockedBy: readonly string[];
 }
 
-/** ¿Se pregunta antes de pasarla a esa columna? */
-export const asksFirst = (
-  task: { blockedBy: readonly string[] },
-  column: { category: string } | undefined,
-): boolean => column?.category === "done" && task.blockedBy.length > 0;
+/** Va con el cambio para que el servidor lo rechace si antes hay que preguntar. */
+export type BlockedCheck = { ifBlocked?: "reject" };
 
-/** Pregunta antes de pasar una tarea bloqueada a una columna de hechas. */
+/** Pregunta antes de pasar una tarea bloqueada a una columna de hechas. Si hace falta lo dice el
+ * servidor al recibir el cambio: lo que se ve aquí puede estar atrasado. */
 export function useBlockedConfirm(): {
-  /** `false` si se deja donde está. `returnTo`: el control que recupera el foco tras contestar. */
-  confirm: (
-    task: Blocked,
-    column: { category: string } | undefined,
+  /** Envía el cambio y, si está bloqueada y se confirma, otra vez sin `ifBlocked`. Si se deja donde
+   * está, lanza `Declined`. `returnTo`: el control que recupera el foco tras contestar. */
+  guard: <T>(
+    task: { id: string; key: string },
+    send: (check: BlockedCheck) => Promise<T>,
     returnTo?: string,
-  ) => Promise<boolean>;
+  ) => Promise<T>;
   dialog: ReactNode;
 } {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const [asking, setAsking] = useState<(Blocked & { answer: (yes: boolean) => void }) | null>(null);
-  const confirm = useCallback(
-    (task: Blocked, column: { category: string } | undefined, returnTo?: string) =>
-      !asksFirst(task, column)
-        ? Promise.resolve(true)
-        : new Promise<boolean>((resolve) => {
-            const answer = (yes: boolean) => {
-              setAsking(null);
-              if (returnTo !== undefined) focusAfterClose(returnTo);
-              resolve(yes);
-            };
-            setAsking({ key: task.key, blockedBy: task.blockedBy, answer });
-          }),
-    [],
+  // Sin pantalla no hay quien conteste, se vaya con la pregunta abierta o antes de hacerla: se deja
+  // donde está, y lo que espera en la cola sigue.
+  const alive = useRef(false);
+  const pending = useRef<((yes: boolean) => void) | null>(null);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      pending.current?.(false);
+    };
+  }, []);
+  const ask = useCallback(({ key, blockedBy }: Blocked, returnTo?: string) => {
+    if (!alive.current) return Promise.resolve(false);
+    return new Promise<boolean>((resolve) => {
+      pending.current = resolve;
+      const answer = (yes: boolean) => {
+        pending.current = null;
+        setAsking(null);
+        if (returnTo !== undefined) focusAfterClose(returnTo);
+        resolve(yes);
+      };
+      setAsking({ key, blockedBy, answer });
+    });
+  }, []);
+  const guard = useCallback(
+    async <T,>(
+      task: { id: string; key: string },
+      send: (check: BlockedCheck) => Promise<T>,
+      returnTo?: string,
+    ): Promise<T> => {
+      try {
+        return await send({ ifBlocked: "reject" });
+      } catch (error) {
+        if (apiError(error).reason !== "task_blocked") throw error;
+      }
+      // Quién la bloquea; vacío si es a una subtarea suya, o si no se puede saber.
+      const blockedBy = await queryClient
+        .fetchQuery({ ...trpc.tasks.get.queryOptions({ taskId: task.id }), staleTime: 0 })
+        .then(
+          ({ dependencies }) =>
+            dependencies
+              .filter((other) => other.relation === "blocked_by" && !other.done)
+              .map((other) => other.key),
+          () => [],
+        );
+      if (!(await ask({ key: task.key, blockedBy }, returnTo))) throw new Declined();
+      return send({});
+    },
+    [ask, queryClient, trpc],
   );
   const dialog = useMemo(
     () => (asking === null ? null : <BlockedDialog task={asking} onAnswer={asking.answer} />),
     [asking],
   );
-  return { confirm, dialog };
+  return { guard, dialog };
 }
 
 function BlockedDialog({ task, onAnswer }: { task: Blocked; onAnswer: (yes: boolean) => void }) {
@@ -88,7 +129,11 @@ function BlockedDialog({ task, onAnswer }: { task: Blocked; onAnswer: (yes: bool
         <h2 id={`${id}-titulo`} className="text-lg font-semibold">
           {t("confirmTitle", { key: task.key })}
         </h2>
-        <p id={`${id}-aviso`}>{t("confirmText", { keys: task.blockedBy.join(", ") })}</p>
+        <p id={`${id}-aviso`}>
+          {task.blockedBy.length === 0
+            ? t("confirmSubtasks")
+            : t("confirmText", { keys: task.blockedBy.join(", ") })}
+        </p>
         <div className="flex flex-wrap gap-2">
           <Button
             onClick={() => {

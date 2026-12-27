@@ -192,7 +192,6 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
       {data === undefined || moving === undefined || !write ? null : quick.transferring ? (
         <TransferDialog
           task={moving}
-          blockedBy={() => moving.blockedBy}
           save={(send) => quick.save(moving.id, send)}
           onClose={closeMove}
           onDone={(name) => quick.transferred(moving, name)}

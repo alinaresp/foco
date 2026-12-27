@@ -1,24 +1,26 @@
 // Dependencias entre tareas: quién las pone, cómo se ven desde cada lado y que `blocks` no se cierra.
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import * as fc from "fast-check";
 import { createTestDb, pgFailure, SQLSTATE, type TestDb } from "../../../test/db";
 import { eventState, expectEmits } from "../../../test/events";
 import { createWorld, SPARE_RESOURCES, type World } from "../../../test/fixtures/world";
 import { session, token } from "../../../test/invitations";
-import { addTask } from "../../../test/work";
+import { addBoard, addTask } from "../../../test/work";
 import type { Actor } from "../../auth/can";
 import { member } from "../../db/schema/auth";
 import { taskDependencies } from "../../db/schema/dependencies";
 import { grants } from "../../db/schema/grants";
-import { tasks } from "../../db/schema/work";
+import { columns, tasks } from "../../db/schema/work";
 import { Conflict, Forbidden, Invalid, NotFound } from "../../errors";
 import type { DependencyKind } from "../../schemas/dependency";
 import { archiveProject } from "../projects/archive";
 import { unarchiveProject } from "../projects/unarchive";
 import { getTask } from "../tasks/get";
 import { listTasks } from "../tasks/list";
+import { moveTask } from "../tasks/move";
 import { restoreTask } from "../tasks/restore";
+import { transferTask } from "../tasks/transfer";
 import { trashTask } from "../tasks/trash";
 import { addDependency } from "./add";
 
@@ -161,6 +163,56 @@ test("un listado dice quién bloquea cada tarea, si se puede leer y sigue abiert
   await trashTask(db, { actor: by("owner"), taskId: texto.id });
   expect(await blockers()).toEqual([keyOf(nomina.id)]);
   await restoreTask(db, { actor: by("owner"), taskId: texto.id });
+});
+
+test("pasar a hechas una tarea bloqueada se rechaza solo si se pide", async () => {
+  const { portada, texto, nomina, boceto } = world.work.tasks;
+  const { tablero } = world.work.boards;
+  const move = (columnId: string, actor = by("member"), ifBlocked?: "reject") =>
+    moveTask(db, { actor, taskId: portada.id, columnId, ...(ifBlocked ? { ifBlocked } : {}) });
+  const { done, active } = tablero.columns;
+  await add(portada.id, "blocked_by", nomina.id);
+  const before = await eventState(db);
+  const attempt = move(done, by("member"), "reject");
+  await expect(attempt).rejects.toBeInstanceOf(Conflict);
+  await expect(attempt).rejects.toMatchObject({ reason: "task_blocked" });
+  expect(await eventState(db)).toEqual(before);
+  // Un token que no lee no puede preguntarlo; moverla sin más, sí.
+  const writer = { ...token(world.people.member), scopes: ["write"] } as Actor;
+  await expect(move(done, writer, "reject")).rejects.toBeInstanceOf(NotFound);
+  await move(done, writer);
+  await move(active, by("member"), "reject");
+  // Quien no ve la que la bloquea no se entera: se mueve.
+  await move(done, by("guestEdit"), "reject");
+  await move(active);
+  await move(done);
+  await move(active);
+  // Al transferirla cuentan las subtareas que acaban en una columna de hechas.
+  await db.delete(taskDependencies);
+  const other = await addBoard(db, {
+    workspaceId: world.workspaces.foc,
+    projectId: world.resources.project,
+    name: "Solo hechas",
+  });
+  const only = other.columns.done;
+  await add(boceto.id, "blocked_by", texto.id);
+  const transfer = (ifBlocked?: "reject") =>
+    transferTask(db, {
+      actor: by("member"),
+      taskId: portada.id,
+      boardId: other.boardId,
+      columnId: only,
+      ...(ifBlocked ? { ifBlocked } : {}),
+    });
+  await db.delete(columns).where(and(eq(columns.boardId, other.boardId), ne(columns.id, only)));
+  await expect(transfer("reject")).rejects.toMatchObject({ reason: "task_blocked" });
+  await transfer();
+  await transferTask(db, {
+    actor: by("member"),
+    taskId: portada.id,
+    boardId: tablero.boardId,
+    columnId: active,
+  });
 });
 
 test("en la papelera o en un proyecto archivado no se cambia, y lo de la papelera no se ve ni bloquea", async () => {

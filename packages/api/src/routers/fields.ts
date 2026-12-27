@@ -30,14 +30,14 @@ export const fieldsRouter = router({
         name: shortText.optional(),
         addOptions: several(shortText).optional(),
         renameOptions: several(z.strictObject({ optionId: id, name: shortText })).optional(),
-        removeOptions: several(id).optional(),
+        removeOptions: several(z.strictObject({ optionId: id, name: shortText })).optional(),
       }),
     )
     .mutation(({ ctx, input }) =>
       updateField(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),
   delete: sessionProcedure
-    .input(field)
+    .input(field.extend({ name: shortText }))
     .mutation(({ ctx, input }) =>
       deleteField(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),

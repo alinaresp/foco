@@ -10,6 +10,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { useTRPC } from "../api/trpc";
 import { useBlockedConfirm } from "../dependencies/blocked";
+import { DECLINED } from "../dependencies/declined";
 import type { Save } from "../task/use-task";
 import { Button } from "../ui/button";
 import { closeModal } from "../ui/exit";
@@ -87,14 +88,11 @@ function Choice({
 
 export function TransferDialog({
   task,
-  blockedBy,
   save,
   onDone,
   onClose,
 }: {
   task: { id: string; key: string };
-  /** Quién la bloquea al enviar: puede haber cambiado desde que se abrió. */
-  blockedBy: () => readonly string[];
   /** Por dónde se envía: tras los cambios que quien lo abre tenga pendientes. */
   save: Save;
   /** Transferida, antes de releer: `board` es el nombre del tablero de destino. */
@@ -106,7 +104,7 @@ export function TransferDialog({
   const queryClient = useQueryClient();
   const id = useId();
   const dialog = useModal(onClose);
-  const { confirm, dialog: blockedDialog } = useBlockedConfirm();
+  const { guard, dialog: blockedDialog } = useBlockedConfirm();
   const transfer = useMutation(trpc.tasks.transfer.mutationOptions());
   const { data, isError, isFetching, refetch } = useQuery({
     ...trpc.tasks.destinations.queryOptions({ taskId: task.id }),
@@ -165,16 +163,22 @@ export function TransferDialog({
       return;
     }
     setProblem(null);
-    if (!(await confirm({ key: task.key, blockedBy: blockedBy() }, column, `${id}-enviar`))) return;
     setSending(true);
     const reason = await save(() =>
-      transfer.mutateAsync({
-        taskId: task.id,
-        boardId: board.boardId,
-        columnId: column.columnId,
-      }),
+      guard(
+        task,
+        (check) =>
+          transfer.mutateAsync({
+            taskId: task.id,
+            boardId: board.boardId,
+            columnId: column.columnId,
+            ...check,
+          }),
+        `${id}-enviar`,
+      ),
     );
     setSending(false);
+    if (reason === DECLINED) return;
     if (reason !== null) {
       setProblem(reason === "gone" ? "gone" : "failed");
       // Lo que se ofrecía puede haber dejado de valer.

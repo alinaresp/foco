@@ -3,11 +3,13 @@
 import { find } from "@foco/core";
 import { z } from "zod";
 import { router, sessionProcedure } from "../trpc";
-import { id } from "./inputs";
+import { given, id } from "./inputs";
 
 export const searchRouter = router({
   find: sessionProcedure
     // Un texto que no vale lo dice el caso de uso, con su razón.
-    .input(z.strictObject({ workspaceId: id, text: z.string().max(1000) }))
-    .query(({ ctx, input }) => find(ctx.services.db, { actor: ctx.actor, ...input })),
+    .input(
+      z.strictObject({ workspaceId: id, text: z.string().max(1000), linkableTo: id.optional() }),
+    )
+    .query(({ ctx, input }) => find(ctx.services.db, { actor: ctx.actor, ...given(input) })),
 });

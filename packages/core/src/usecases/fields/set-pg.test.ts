@@ -35,7 +35,8 @@ test("race.option-removed-while-chosen: nadie se queda con una opción borrada",
       options: ["Uno", "Dos"],
     });
     const value = optionIds[0]!;
-    const remove = () => updateField(db, { actor, fieldId, removeOptions: [value] });
+    const remove = () =>
+      updateField(db, { actor, fieldId, removeOptions: [{ optionId: value, name: "Uno" }] });
     const choose = () =>
       setField(db, { actor, taskId: world.work.tasks.portada.id, fieldId, value });
     const one = first === "quita" ? remove() : choose();

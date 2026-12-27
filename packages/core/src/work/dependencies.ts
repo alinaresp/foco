@@ -32,6 +32,8 @@ export interface TaskDependency {
   done: boolean;
 }
 
+export type IfBlocked = "reject";
+
 const sorted = (ids: Iterable<string>) => [...new Set(ids)].toSorted();
 
 /** Las dos tareas, que el actor puede cambiar, y los cambios de dependencias del workspace en espera. */
@@ -181,6 +183,22 @@ export async function dependenciesOf(
     const other = readable.get(otherOf(row));
     return other === undefined ? [] : [{ relation: viewFrom(taskId, row), ...other }];
   });
+}
+
+/** Al pasar tareas a una columna: con `reject`, si es de hechas y algo que el actor puede leer bloquea a
+ * alguna, se dice en vez de moverlas. Quien no lo pide las mueve igual (TRD D117). */
+export async function checkBlocked(
+  tx: Tx,
+  actor: Actor,
+  ifBlocked: IfBlocked | undefined,
+  task: ResolvedTask,
+  moves: readonly { taskId: string; category: string | null }[],
+): Promise<void> {
+  if (ifBlocked === undefined) return;
+  // La respuesta dice algo de sus dependencias: un token que solo escribe no puede pedirla.
+  await authorize(tx, actor, "task.read", task);
+  const done = moves.filter((move) => move.category === "done").map((move) => move.taskId);
+  if ((await blockersOf(tx, actor, done)).size > 0) throw new Conflict("task_blocked");
 }
 
 /** Quién bloquea cada tarea: las claves de las que el actor puede leer y no están hechas, cerradas ni en

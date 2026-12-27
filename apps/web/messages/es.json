@@ -726,6 +726,7 @@
       "attachments_quota": "No queda espacio para adjuntos en este workspace.",
       "field_gone": "Ese campo o esa opción ya no existe.",
       "field_exists": "Ya hay un campo con ese nombre en el proyecto.",
+      "field_renamed": "Le han cambiado el nombre mientras tanto y no se ha borrado. Compruébalo e inténtalo otra vez.",
       "fields_limit": "Un proyecto admite hasta 50 campos.",
       "options_required": "Escribe al menos una opción.",
       "option_exists": "Hay dos opciones con el mismo nombre.",
@@ -911,6 +912,7 @@
     "cancel": "Cancelar",
     "confirmTitle": "{key} está bloqueada",
     "confirmText": "Falta terminar antes: {keys}. ¿Moverla a hecha de todos modos?",
+    "confirmSubtasks": "Alguna de sus subtareas está bloqueada por tareas sin terminar. ¿Moverla a hecha de todos modos?",
     "confirmYes": "Moverla",
     "confirmNo": "No, dejarla"
   },

@@ -8,7 +8,7 @@ import type { FieldType, FieldValue } from "../src/schemas/field";
 export async function addField(
   db: Db,
   input: { projectId: string; name?: string; type?: FieldType; options?: string[] },
-): Promise<{ fieldId: string; optionIds: string[] }> {
+): Promise<{ fieldId: string; name: string; optionIds: string[] }> {
   const [project] = await db
     .select({ workspaceId: projects.workspaceId })
     .from(projects)
@@ -23,8 +23,8 @@ export async function addField(
       type: input.type ?? "text",
       options,
     })
-    .returning({ id: customFieldDefs.id });
-  return { fieldId: row!.id, optionIds: options.map(({ optionId }) => optionId) };
+    .returning({ id: customFieldDefs.id, name: customFieldDefs.name });
+  return { fieldId: row!.id, name: row!.name, optionIds: options.map(({ optionId }) => optionId) };
 }
 
 export async function addFieldValue(

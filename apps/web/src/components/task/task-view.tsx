@@ -135,7 +135,7 @@ export function TaskView({
   const id = useId();
   const { task: loaded, gone, problem, clearProblem, report, save, change } = useTask(initial);
   const [trashing, setTrashing] = useState(false);
-  const { confirm, dialog: blockedDialog } = useBlockedConfirm();
+  const { guard, dialog: blockedDialog } = useBlockedConfirm();
   const task = useMemo(
     () => (trashing ? { ...loaded, allowed: NOTHING } : loaded),
     [loaded, trashing],
@@ -207,11 +207,6 @@ export function TaskView({
 
   // Una ya hecha o cerrada no está bloqueada.
   const settled = task.column?.category === "done" || task.column?.category === "closed";
-  const blockedBy = settled
-    ? []
-    : task.dependencies
-        .filter((other) => other.relation === "blocked_by" && !other.done)
-        .map((other) => other.key);
   const priority = isPriority(task.priority) ? task.priority : "none";
   const priorityName = (value: Priority) =>
     value === "none" ? t("noPriority") : tBoard(`priority.${value}`);
@@ -258,7 +253,6 @@ export function TaskView({
             <CopyButtons taskKey={task.key} />
             <TaskActions
               task={task}
-              blockedBy={blockedBy}
               save={save}
               onProblem={report}
               onTrashing={setTrashing}
@@ -367,14 +361,16 @@ export function TaskView({
                 onChange={(event) => {
                   const column = options.columns.find((c) => c.columnId === event.target.value);
                   if (column === undefined) return;
-                  void confirm({ key: task.key, blockedBy }, column, event.target.id).then(
-                    (yes) => {
-                      if (!yes) return;
-                      change(
-                        (current) => ({ ...current, column }),
-                        () => move.mutateAsync({ taskId, columnId: column.columnId }),
-                      );
-                    },
+                  // Tras lo pendiente: la dependencia que se acaba de añadir también cuenta.
+                  change(
+                    (current) => ({ ...current, column }),
+                    () =>
+                      guard(
+                        { id: taskId, key: task.key },
+                        (check) =>
+                          move.mutateAsync({ taskId, columnId: column.columnId, ...check }),
+                        `${id}-columna`,
+                      ),
                   );
                 }}
               >

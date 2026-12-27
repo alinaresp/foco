@@ -27,6 +27,7 @@ const KNOWN = [
   "attachments_quota",
   "field_gone",
   "field_exists",
+  "field_renamed",
   "fields_limit",
   "options_required",
   "option_exists",

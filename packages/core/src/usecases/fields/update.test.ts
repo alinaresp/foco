@@ -45,7 +45,7 @@ test("cambia el nombre y las opciones; quitar una borra ese valor y no los demá
       name: "Fase",
       addOptions: ["Cuatro"],
       renameOptions: [{ optionId: three, name: "Final" }],
-      removeOptions: [one],
+      removeOptions: [{ optionId: one, name: "Uno" }],
     },
     ["field.updated"],
   );
@@ -115,7 +115,24 @@ test("fields.type-tampering: opciones que no valen, inventadas o en un campo que
     [text.fieldId, { addOptions: ["Uno"] }, Invalid, "options_not_allowed"],
     [list.fieldId, { addOptions: ["dos"] }, Conflict, "option_exists"],
     [list.fieldId, { addOptions: [""] }, Invalid, "option_invalid"],
-    [list.fieldId, { removeOptions: list.optionIds }, Invalid, "options_required"],
+    [
+      list.fieldId,
+      {
+        removeOptions: list.optionIds.map((optionId, i) => ({
+          optionId,
+          name: ["Uno", "Dos"][i]!,
+        })),
+      },
+      Invalid,
+      "options_required",
+    ],
+    // Con otro nombre ya no es la que se confirmó.
+    [
+      list.fieldId,
+      { removeOptions: [{ optionId: list.optionIds[0]!, name: "Una" }] },
+      Conflict,
+      "field_renamed",
+    ],
     [list.fieldId, { name: "texto" }, Conflict, "field_exists"],
   ] as const) {
     const attempt = updateField(db, { actor, fieldId, ...structuredClone(changes) } as never);
@@ -124,7 +141,7 @@ test("fields.type-tampering: opciones que no valen, inventadas o en un campo que
   }
   for (const optionId of [other.optionIds[0]!, crypto.randomUUID()]) {
     for (const changes of [
-      { removeOptions: [optionId] },
+      { removeOptions: [{ optionId, name: "X" }] },
       { renameOptions: [{ optionId, name: "X" }] },
     ]) {
       await expect(

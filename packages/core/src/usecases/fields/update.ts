@@ -5,7 +5,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import type { Actor } from "../../auth/can";
 import { customFieldDefs, customFieldValues } from "../../db/schema/fields";
-import { Invalid, NotFound } from "../../errors";
+import { Conflict, Invalid, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { fieldName, type FieldOption } from "../../schemas/field";
 import {
@@ -28,7 +28,8 @@ export const updateField = writeUseCase(
       name?: string;
       addOptions?: string[];
       renameOptions?: FieldOption[];
-      removeOptions?: string[];
+      /** Con el nombre que se confirmó. */
+      removeOptions?: FieldOption[];
     },
   ): Promise<{ changed: boolean }> => {
     const { project, field } = await manageField(tx, input.actor, input.fieldId);
@@ -40,7 +41,7 @@ export const updateField = writeUseCase(
       renamed.map((option) => option.name),
       "option_invalid",
     );
-    const removed = new Set(input.removeOptions ?? []);
+    const removed = new Set((input.removeOptions ?? []).map((option) => option.optionId));
     const touchesOptions = added.length + renamed.length + removed.size > 0;
     if (touchesOptions && field.type !== "select") {
       throw new Invalid("options_not_allowed", ["options"]);
@@ -48,6 +49,10 @@ export const updateField = writeUseCase(
     const known = new Set(field.options.map(({ optionId }) => optionId));
     for (const optionId of [...removed, ...renamed.map((option) => option.optionId)]) {
       if (!known.has(optionId)) throw new NotFound("option");
+    }
+    const names = new Map(field.options.map((option) => [option.optionId, option.name]));
+    if ((input.removeOptions ?? []).some(({ optionId, name }) => names.get(optionId) !== name)) {
+      throw new Conflict("field_renamed");
     }
     const renames = new Map(renamed.map(({ optionId }, i) => [optionId, newNames[i]!]));
     const options = [

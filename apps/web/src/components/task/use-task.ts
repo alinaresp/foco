@@ -12,8 +12,12 @@ import { useCallback, useState } from "react";
 import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
 import { useServerData } from "../api/use-server-data";
+import { Declined, DECLINED } from "../dependencies/declined";
 import { holdRefresh } from "../realtime/refresh";
 import { useLiveTasks } from "../realtime/use-live";
+
+/** Los canales de una conexión son 50 (`MAX_CHANNELS`), para toda la página. */
+const BLOCKERS_HEARD = 20;
 
 type Patch = (current: TaskDetail) => TaskDetail;
 /** Envía un cambio. */
@@ -57,6 +61,7 @@ export function sendInTurn<T>(taskId: string, send: () => Promise<T>): Promise<T
 
 /** La razón de `core` para un cambio rechazado, `gone` o `failed`. */
 export function reasonOf(error: unknown): string {
+  if (error instanceof Declined) return DECLINED;
   const { code, reason } = apiError(error);
   return reason ?? (code === "NOT_FOUND" ? "gone" : "failed");
 }
@@ -67,11 +72,18 @@ export function useTask(initial: TaskDetail) {
   const options = trpc.tasks.get.queryOptions({ taskId: initial.taskId });
   const { data, error } = useQuery({ ...options, initialData: initial });
   useServerData(options.queryKey, initial);
-  const { place } = data ?? initial;
+  const { place, dependencies } = data ?? initial;
+  // De quien la bloquea depende el candado, y puede estar en un tablero que no se oye.
+  // Primero las que faltan por terminar: al terminar una, entra la siguiente.
+  const blockers = dependencies
+    .filter((other) => other.relation === "blocked_by")
+    .sort((a, b) => Number(a.done) - Number(b.done))
+    .slice(0, BLOCKERS_HEARD);
   useLiveTasks([
     taskChannel(initial.taskId),
     // Sus subtareas cambian por el tablero en el que está ahora.
     ...(place === null ? [] : [boardChannel(place.board.boardId)]),
+    ...blockers.map((other) => taskChannel(other.taskId)),
   ]);
 
   /** Se queda hasta que se lee («Entendido»): otro cambio no puede tapar que uno se rechazó. */
@@ -126,7 +138,7 @@ export function useTask(initial: TaskDetail) {
     void enqueue(send, patch).then((reason) => {
       if (reason !== null) {
         setPainted((current) => current.filter((other) => other !== patch));
-        setProblem(reason);
+        if (reason !== DECLINED) setProblem(reason);
       }
       return settle();
     });

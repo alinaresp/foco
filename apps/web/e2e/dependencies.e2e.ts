@@ -146,9 +146,6 @@ test("dependencias: por clave, con candado y preguntando antes de darla por hech
     columnId: columnId("Cerrada"),
     afterColumnId: columnId("En progreso"),
   });
-  await expect(page.getByRole("region", { name: /^Columna / }).nth(2)).toHaveAccessibleName(
-    "Columna Cerrada",
-  );
   await dialog.getByRole("button", { name: "Moverla" }).click();
   await expect(page.getByRole("region", { name: "Columna Hecho" })).toContainText("Pintar");
   // Hecha, ya no está bloqueada.
@@ -215,6 +212,50 @@ test("dependencias: por clave, con candado y preguntando antes de darla por hech
   await mover.getByRole("button", { name: "Mover", exact: true }).click();
   await ask.getByRole("button", { name: "No, dejarla" }).click();
   await expect(page.getByRole("button", { name: `Mover ${third.key}` })).toBeFocused();
+
+  // Reintentar tras un fallo cuenta con lo que la bloquea ahora, aunque al fallar no hubiera nada.
+  await mutate(page, "dependencies.remove", { taskId: third.taskId, otherTaskId: plaster.taskId });
+  await expect(page.getByText(`Bloqueada por ${plaster.key}`)).toHaveCount(0);
+  await page.route("**/api/trpc/tasks.move**", (route) => route.abort());
+  await page.getByRole("button", { name: `Mover ${third.key}` }).click();
+  await mover.getByRole("radio", { name: "Hecho" }).check();
+  await mover.getByRole("button", { name: "Mover", exact: true }).click();
+  const again = page.getByRole("button", { name: "Reintentar" });
+  await expect(again).toBeVisible();
+  await page.unrouteAll({ behavior: "wait" });
+  await mutate(page, "dependencies.add", {
+    taskId: third.taskId,
+    otherTaskId: plaster.taskId,
+    relation: "blocked_by",
+  });
+  await again.click();
+  await expect(ask.getByText(plaster.key)).toBeVisible();
+  await ask.getByRole("button", { name: "No, dejarla" }).click();
+  await expect(ask).toHaveCount(0);
+
+  // Salir con el cambio en vuelo: no queda nada esperando una respuesta que ya nadie puede dar.
+  let arrived = () => {};
+  const inFlight = new Promise<void>((resolve) => (arrived = resolve));
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/trpc/tasks.move**", async (route) => {
+    arrived();
+    await held;
+    await route.continue();
+  });
+  await page.goto(`${here.url}?vista=lista`);
+  await row.getByRole("button", { name: `Mover ${third.key}` }).click();
+  await mover.getByRole("radio", { name: "Hecho" }).check();
+  await mover.getByRole("button", { name: "Mover", exact: true }).click();
+  await inFlight;
+  await page.getByRole("link", { name: "Mis tareas" }).first().click();
+  await page.waitForURL(/\/me(\?|$)/);
+  release();
+  await page.unrouteAll({ behavior: "wait" });
+  await page.getByRole("link", { name: "Recoger" }).click();
+  await page.getByLabel("Columna", { exact: true }).selectOption({ label: "Hecho" });
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button", { name: "No, dejarla" }).click();
 
   // Quitarla.
   await page.goto(`/t/${third.key}`);

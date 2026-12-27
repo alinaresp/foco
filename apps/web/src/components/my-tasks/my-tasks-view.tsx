@@ -6,7 +6,7 @@
 import type { DueGroup, MyTask, MyTasks } from "@foco/core";
 import { wsChannel } from "@foco/core/realtime-protocol";
 import { DUE_GROUPS, GROUP_LIMIT } from "@foco/core/task-list";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowRightLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
@@ -19,7 +19,7 @@ import { type MoveChoice, MoveDialog } from "../board/move-dialog";
 import { cardLinkId, TaskCardView } from "../board/task-card";
 import type { CardPerson } from "../board/task-meta";
 import { TransferDialog } from "../board/transfer-dialog";
-import { type MoveColumn, moveButtonId, useQuickMove } from "../board/use-quick-move";
+import { moveButtonId, useQuickMove } from "../board/use-quick-move";
 import { useLiveTasks } from "../realtime/use-live";
 import { Foldable } from "./foldable";
 import { FirstProject } from "./first-project";
@@ -46,7 +46,6 @@ export function MyTasksView({
 }) {
   const t = useTranslations("myTasks");
   const trpc = useTRPC();
-  const queryClient = useQueryClient();
   // Solo se llega aquí con un workspace propio (nunca como guest), así que su canal se puede oír.
   const options = trpc.tasks.mine.queryOptions({ workspaceId });
   const { data } = useQuery({
@@ -61,12 +60,6 @@ export function MyTasksView({
   const quick = useQuickMove(mine, FALLBACK);
   const { moveFor, openMove, closeMove, move, recoverFocus } = quick;
   const [moving, setMoving] = useState<MyTask | null>(null);
-  /** Como está al enviar: con el diálogo abierto, la lista sigue al día, también las páginas de cada grupo. */
-  const fresh = (task: MyTask): MyTask =>
-    queryClient
-      .getQueriesData<MyTasks>({ ...trpc.tasks.mine.pathFilter(), type: "active" })
-      .flatMap(([, page]) => (page === undefined ? [] : DUE_GROUPS.flatMap((g) => page.groups[g])))
-      .find((other) => other.id === task.id) ?? task;
   const shown = DUE_GROUPS.filter((group) => mine.groups[group].length > 0);
   const lastBoard = useLastBoard(slug, boards);
 
@@ -109,7 +102,6 @@ export function MyTasksView({
       {moving === null || moveFor !== moving.id ? null : quick.transferring ? (
         <TransferDialog
           task={moving}
-          blockedBy={() => fresh(moving).blockedBy}
           save={(send) => quick.save(moving.id, send)}
           onClose={closeMove}
           onDone={(name) => quick.transferred(moving, name)}
@@ -119,7 +111,7 @@ export function MyTasksView({
           key={moving.id}
           task={moving}
           onClose={closeMove}
-          onMove={(columns, choice) => void move(fresh(moving), columns, choice)}
+          onMove={(columns, choice) => void move(moving, columns, choice)}
           onTransfer={quick.openTransfer}
         />
       )}
@@ -249,7 +241,7 @@ function MoveFromHome({
 }: {
   task: MyTask;
   onClose: () => void;
-  onMove: (columns: readonly MoveColumn[], choice: MoveChoice) => void;
+  onMove: (columns: readonly { id: string; name: string }[], choice: MoveChoice) => void;
   onTransfer: () => void;
 }) {
   const board = useTranslations("board");

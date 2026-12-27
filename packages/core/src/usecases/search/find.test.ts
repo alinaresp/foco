@@ -14,6 +14,7 @@ import { comments } from "../../db/schema/comments";
 import { projects, tasks } from "../../db/schema/work";
 import { Invalid, NotFound } from "../../errors";
 import { SEARCH_LIMIT } from "../../schemas/search";
+import { addDependency } from "../dependencies/add";
 import { trashTask } from "../tasks/trash";
 import { find } from "./find";
 
@@ -421,4 +422,29 @@ test("search.no-leak-property: búsquedas al azar con actores al azar, lo mismo 
       made.map((one) => one.taskId),
     ),
   );
+});
+
+test("para unir una tarea: sin ella ni las ya unidas, aunque llenen la primera página", async () => {
+  const actor = session(world.people.owner);
+  const own = await written("Zarzamora");
+  const free = await written("Zarzamora");
+  for (let i = 0; i < SEARCH_LIMIT; i += 1) {
+    const other = await written("Zarzamora");
+    await addDependency(db, {
+      actor,
+      taskId: own.id,
+      otherTaskId: other.id,
+      relation: i % 2 === 0 ? "blocks" : "blocked_by",
+    });
+  }
+  const ask = (linkableTo: string, who: WorldPerson = "owner") =>
+    find(db, {
+      actor: session(world.people[who]),
+      workspaceId: world.workspaces.foc,
+      text: "Zarzamora",
+      linkableTo,
+    });
+  expect((await ask(own.id)).tasks.map((task) => task.taskId)).toEqual([free.id]);
+  // Lo que falta en la respuesta diría con qué está unida: solo para quien la lee.
+  await expect(ask(world.work.tasks.nomina.id, "guestView")).rejects.toBeInstanceOf(NotFound);
 });

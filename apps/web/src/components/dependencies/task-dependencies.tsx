@@ -173,7 +173,11 @@ function AddDependency({
     return () => clearTimeout(timer);
   }, [wanted]);
   const query = useQuery({
-    ...trpc.search.find.queryOptions({ workspaceId: task.workspace.workspaceId, text: asked }),
+    ...trpc.search.find.queryOptions({
+      workspaceId: task.workspace.workspaceId,
+      text: asked,
+      linkableTo: task.taskId,
+    }),
     enabled: asked !== "",
     staleTime: 0,
     gcTime: 0,
