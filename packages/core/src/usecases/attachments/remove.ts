@@ -2,6 +2,7 @@
 // para nadie más existe. Vale también si ya no puede comentar o la tarea está en la papelera.
 import { and, eq, isNull } from "drizzle-orm";
 import { type Actor, authorize } from "../../auth/can";
+import { lockWorkspaceForWrite } from "../../auth/resolve";
 import { attachments } from "../../db/schema/attachments";
 import { Forbidden, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
@@ -25,6 +26,8 @@ export const removeAttachment = writeUseCase(
     if (found === undefined) throw new NotFound("attachment");
     const task = await resolveTask(tx, found.taskId, undefined, actor);
     await authorize(tx, actor, "task.read", task);
+    // Antes que la fila, como quien borra el workspace.
+    await lockWorkspaceForWrite(tx, task.workspaceId, "accept");
     // Si se está publicando a la vez, espera y ya no lo encuentra.
     const gone = await tx.delete(attachments).where(draft).returning({ id: attachments.id });
     if (gone.length === 0) throw new NotFound("attachment");

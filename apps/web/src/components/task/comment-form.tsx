@@ -56,7 +56,7 @@ export function CommentForm({
   // guardar otra vez sustituye lo que se enseñó con el aviso, y no otro cambio posterior.
   const [base, setBase] = useState(initial);
   const [warned, setWarned] = useState(false);
-  if (warned && initial !== base) {
+  if (warned && initial !== base && initial !== "") {
     setWarned(false);
     setBase(initial);
   }
@@ -145,6 +145,12 @@ export function CommentForm({
           )}
         </div>
       ) : null}
+      {base === opened ? null : (
+        <div className="border-border flex flex-col gap-1 rounded-control border p-3">
+          <p className="text-muted-foreground text-sm">{t("comments.savedNow")}</p>
+          <Markdown source={base} labels={labels} />
+        </div>
+      )}
       <UploadList
         uploads={uploads}
         locked={busy}

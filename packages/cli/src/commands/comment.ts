@@ -15,7 +15,7 @@ export function commentCommands(program: Command, io: Io, asJson: () => boolean)
     .description("Muestra los comentarios de una tarea, con sus respuestas")
     .argument("<tarea>", REF)
     .action(async (ref: string) => {
-      const { list, timeZone } = await commentRows(await openSession(io), ref, THREADS);
+      const { list, timeZone } = await commentRows(await openSession(io), ref, { most: THREADS });
       print(list, () =>
         list.comments.length === 0 ? "No hay comentarios.\n" : commentLines(list, timeZone),
       );

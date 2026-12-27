@@ -71,6 +71,8 @@ export function UnsavedProvider({ children }: { children: ReactNode }) {
       if (link === null || link.target === "_blank" || link.origin !== window.location.origin) {
         return;
       }
+      // Una descarga no sale de la página.
+      if (link.hasAttribute("download")) return;
       // Un ancla de la misma página (una nota al pie) no sale de ella.
       if (link.hash !== "" && link.pathname === window.location.pathname) return;
       event.preventDefault();

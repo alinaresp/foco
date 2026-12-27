@@ -1,6 +1,7 @@
 // `foco mcp` con el cliente del SDK de MCP: las tools de lectura (TRD §10), que lo escrito por personas
 // llega siempre como dato (adv.mcp.prompt-injection-*) y que nada de lo que entre lo tira.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { addComment } from "../../core/test/comments";
 import { assistant } from "../test/mcp";
 import { CLOSE, inside, OPEN } from "../test/reply";
 import { setUp } from "../test/support";
@@ -306,6 +307,64 @@ describe("adv.mcp.prompt-injection-comment", () => {
     });
     await foco("task", "trash", key);
   });
+});
+
+test("list_comments cabe siempre, y con `before` se llega a todo sin repetir nada", async () => {
+  const { foco, call } = await connected();
+  const key = await create(foco, "--title", "Muy comentada", "--board", "campana");
+  const { data: task } = await call("get_task", { task: key });
+  const { taskId } = task as { taskId: string };
+  const authorId = s.world.people.owner;
+  const expected: string[] = [];
+  for (let i = 0; i < 25; i += 1) {
+    const add = (bodyMd: string, parentId?: string) =>
+      addComment(s.db, { taskId, authorId, bodyMd, ...(parentId ? { parentId } : {}) });
+    const root = await add(`Hilo ${i}`);
+    expected.push(root);
+    // Uno en medio y el último, con más de lo que cabe en una respuesta.
+    const long = i === 12 || i === 24;
+    for (let n = 0; n < (long ? 30 : 1); n += 1) {
+      expected.push(await add(long ? "x".repeat(4_000) : "Corta", root));
+    }
+  }
+  interface Page {
+    comments: { commentId: string; replies: { commentId: string }[] }[];
+    truncated: boolean;
+    before: string | null;
+  }
+  const seen = new Set<string>();
+  let repeated = 0;
+  let before: string | null = null;
+  let pages = 0;
+  do {
+    const { text, data, isError } = await call("list_comments", {
+      task: key,
+      ...(before === null ? {} : { before }),
+    });
+    expect(isError).toBe(false);
+    expect(text.length).toBeLessThan(60_000);
+    const page = data as Page;
+    expect(page.truncated).toBe(page.before !== null);
+    for (const { commentId, replies } of page.comments) {
+      // El primero del hilo acompaña a sus respuestas cada vez.
+      seen.add(commentId);
+      for (const reply of replies) {
+        if (seen.has(reply.commentId)) repeated += 1;
+        seen.add(reply.commentId);
+      }
+    }
+    before = page.before;
+    pages += 1;
+  } while (before !== null && pages < 50);
+  expect(before).toBeNull();
+  expect([...seen].toSorted()).toEqual(expected.toSorted());
+  expect([repeated, pages > 5]).toEqual([0, true]);
+  for (const wrong of ["x", "a/b/c", `${expected[0]}/x`]) {
+    expect((await call("list_comments", { task: key, before: wrong })).data).toMatchObject({
+      error: { reason: "usage" },
+    });
+  }
+  await foco("task", "trash", key);
 });
 
 test("adv.mcp.unknown-tool: una tool que no existe es un error, y el servidor sigue", async () => {

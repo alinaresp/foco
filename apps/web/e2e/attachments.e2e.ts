@@ -151,9 +151,12 @@ test("adjunta a un comentario con progreso, también en el móvil", async ({ pag
   // El SVG no se enseña: se descarga.
   const file = attached.getByRole("link", { name: /dibujo\.svg/ });
   await expect(file.locator("img")).toHaveCount(0);
+  // Con algo a medio escribir tampoco pregunta: no se sale de la página.
+  await section.getByLabel("Escribe un comentario").fill("A medias");
   const download = page.waitForEvent("download");
   await file.click();
   expect((await download).suggestedFilename()).toBe("dibujo.svg");
+  await expect(page.getByText("Hay cambios sin guardar en la tarea.")).toHaveCount(0);
   expect(await smallTargets(page)).toEqual([]);
   expect(await overflow(page)).toBe(0);
   expect(await textOutsideCatalog(page)).toEqual([]);

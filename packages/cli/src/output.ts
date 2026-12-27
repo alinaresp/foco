@@ -30,7 +30,9 @@ export const plain = (text: string): string =>
 /** Texto de varias líneas, sangrado: ninguna puede hacerse pasar por una línea del CLI. */
 export const block = (text: string, indent = "  "): string =>
   withoutTokens(text)
-    .trim()
+    // Las líneas vacías del principio, sin la sangría de la primera: puede ser código.
+    .replace(/^(?:[^\S\r\n]*[\r\n])+/, "")
+    .trimEnd()
     .split(/\r\n|[\r\n\u2028\u2029]/u)
     .map((line) => `${indent}${harmless(line)}`.trimEnd())
     .join("\n");

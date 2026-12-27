@@ -203,6 +203,9 @@ test("los anteriores, por páginas; quien solo mira los lee sin formulario", asy
   await expect(
     section(page).getByText("ha cambiado en otra sesión", { exact: false }),
   ).toBeVisible();
+  // Se enseña lo que se va a sustituir.
+  await expect(section(page).getByText("Lo que hay guardado ahora:")).toBeVisible();
+  await expect(section(page).getByText("Desde otra pestaña")).toBeVisible();
   await section(page).getByRole("button", { name: "Guardar" }).click();
   await expect(section(page).getByText("Lo mío")).toBeVisible();
 

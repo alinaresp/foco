@@ -1,7 +1,7 @@
 // La limpieza de adjuntos (TRD D41, D104): qué se va, qué se queda y que no sale de su directorio.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
-import { mkdir, readdir, symlink, utimes, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { addAttachment, bytes, publishAttachment, tempStorage } from "../../test/attachments";
 import { addComment } from "../../test/comments";
@@ -89,6 +89,27 @@ test("un apunte cuyo archivo ya no está se retira igual", async () => {
                        VALUES (${crypto.randomUUID()}, ${world.workspaces.foc}, 5, now() - interval '2 days')`);
   expect(await cleanAttachments(db, temp.storage)).toMatchObject({ removed: 1 });
   expect(await db.select().from(attachmentRemovals)).toEqual([]);
+});
+
+test("un archivo que no se puede borrar no detiene a los demás, y sigue apuntado", async () => {
+  const stuck = crypto.randomUUID();
+  const fine = [crypto.randomUUID(), crypto.randomUUID()];
+  await mkdir(join(root, stuck));
+  for (const key of fine) await loose(key, 30);
+  const orphan = await loose(crypto.randomUUID(), 30);
+  for (const [i, key] of [stuck, ...fine].entries()) {
+    await db.execute(sql`INSERT INTO attachment_removals (storage_key, workspace_id, size_bytes, removed_at)
+                         VALUES (${key}, ${world.workspaces.foc}, 5, now() - make_interval(days => ${9 - i}))`);
+  }
+  await expect(cleanAttachments(db, temp.storage, { batch: 1 })).rejects.toThrow(
+    "1 archivos sin borrar",
+  );
+  const left = await temp.files();
+  for (const key of [...fine, orphan]) expect(left).not.toContain(key);
+  const pending = await db.select({ key: attachmentRemovals.storageKey }).from(attachmentRemovals);
+  expect(pending).toEqual([{ key: stuck }]);
+  await rm(join(root, stuck), { recursive: true });
+  expect(await cleanAttachments(db, temp.storage)).toMatchObject({ removed: 1 });
 });
 
 test("attachments.path-outside-dir: la limpieza no sale del directorio ni toca lo que no es suyo", async () => {

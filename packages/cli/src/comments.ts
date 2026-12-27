@@ -1,6 +1,8 @@
 // Los comentarios de una tarea en la terminal y en el MCP (TRD §10): leerlos por hilos y escribir uno.
 // Editar y borrar, solo en la web: un token no puede (PRD §16).
+import { CliError, EXIT } from "./errors";
 import { block, plain } from "./output";
+import { isId } from "./refs";
 import type { Outputs, Session } from "./session";
 import { forTask, noTask } from "./task-ref";
 
@@ -9,6 +11,8 @@ type Written = Page["threads"][number]["replies"][number];
 
 /** Hilos que enseña la terminal. */
 export const THREADS = 200;
+/** Lo que cabe en una respuesta para un asistente. */
+export const ANSWER_SIZE = 40_000;
 export const OLDER = "Aviso: hay comentarios anteriores que no se muestran.\n";
 
 const row = ({ commentId, author, attachments, ...comment }: Written) => ({
@@ -27,29 +31,75 @@ const row = ({ commentId, author, attachments, ...comment }: Written) => ({
 });
 type Row = ReturnType<typeof row>;
 
-/** Los últimos `most` hilos con sus respuestas, del más antiguo al más reciente. */
-export async function commentRows(opened: Session, ref: string, most: number) {
+type Thread = Row & { replies: Row[] };
+
+/** Desde dónde seguir hacia atrás: un hilo, o una respuesta dentro de él (`hilo/respuesta`). */
+function parseBefore(typed: string): { thread: string; reply: string | null } {
+  const [thread, reply, ...rest] = typed
+    .toLowerCase()
+    .split("/")
+    .map((id) => id.trim());
+  if (rest.length > 0 || ![thread, reply ?? thread].every((id) => isId(id ?? ""))) {
+    throw new CliError(EXIT.usage, "`before` no vale: usa el de la respuesta anterior.", "usage");
+  }
+  return { thread: thread!, reply: reply ?? null };
+}
+/** El id siguiente: la API da los hilos anteriores a uno, y para seguir dentro de él hace falta él. */
+const following = (id: string): string =>
+  (BigInt(`0x${id.replaceAll("-", "")}`) + 1n)
+    .toString(16)
+    .padStart(32, "0")
+    .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+
+const sizeOf = (value: unknown) => JSON.stringify(value).length;
+
+/** Los últimos `most` hilos con sus respuestas, del más antiguo al más reciente. Con `size`, solo los que
+ * caben en esos caracteres: del hilo que no cabe entero, sus últimas respuestas; siempre al menos algo. El
+ * `before` que devuelve sigue desde ahí. */
+export async function commentRows(
+  opened: Session,
+  ref: string,
+  { most, size = Infinity, before }: { most: number; size?: number; before?: string | undefined },
+) {
   const session = forTask(opened, ref);
+  const from = before === undefined ? null : parseBefore(before);
   const read = (cursor: string | null): Promise<Page> =>
     session.read((api) => api.comments.list.query({ taskId: ref, cursor }), noTask(ref));
-  let page = await read(null);
+  let page = await read(
+    from === null ? null : from.reply === null ? from.thread : following(from.thread),
+  );
   const { total, timeZone } = page;
-  let threads = page.threads;
-  while (page.before !== null && threads.length < most) {
-    page = await read(page.before);
-    threads = [...page.threads, ...threads];
-  }
-  return {
+  const comments: Thread[] = [];
+  let left = size;
+  const done = (next: string | null) => ({
     timeZone,
-    list: {
-      comments: threads.slice(-most).map((thread) => ({
-        ...row(thread),
-        replies: thread.replies.map(row),
-      })),
-      total,
-      truncated: page.before !== null || threads.length > most,
-    },
-  };
+    list: { comments: comments.toReversed(), total, truncated: next !== null, before: next },
+  });
+  for (;;) {
+    for (const thread of page.threads.toReversed()) {
+      const last = comments.at(-1)?.commentId;
+      if (last !== undefined && comments.length === most) return done(last);
+      const root = row(thread);
+      const inside = from?.reply != null && thread.commentId === from.thread ? from.reply : null;
+      const all = thread.replies
+        .filter(({ commentId }) => inside === null || commentId < inside)
+        .map(row);
+      left -= sizeOf(root);
+      const replies: Row[] = [];
+      for (const reply of all.toReversed()) {
+        left -= sizeOf(reply);
+        if (left < 0 && (last !== undefined || replies.length > 0)) break;
+        replies.unshift(reply);
+      }
+      const whole = replies.length === all.length;
+      if (last !== undefined && (left < 0 || !whole) && replies.length === 0) return done(last);
+      comments.push({ ...root, replies });
+      if (!whole) return done(`${thread.commentId}/${replies[0]!.commentId}`);
+    }
+    if (page.before === null) return done(null);
+    if (comments.length >= most) return done(comments.at(-1)!.commentId);
+    page = await read(page.before);
+  }
 }
 
 /** Sin `editable`: comentar no exige poder cambiar la tarea. */
@@ -61,10 +111,7 @@ export async function addComment(session: Session, ref: string, bodyMd: string) 
 }
 
 /** El texto va tras una barra: ninguna línea suya puede pasar por otro comentario. */
-export function commentLines(
-  { comments }: { comments: (Row & { replies: Row[] })[] },
-  timeZone: string,
-): string {
+export function commentLines({ comments }: { comments: Thread[] }, timeZone: string): string {
   const at = (instant: string) =>
     Temporal.Instant.from(instant)
       .toZonedDateTimeISO(timeZone)

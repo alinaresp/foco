@@ -722,6 +722,7 @@
     "restore": "Restaurar",
     "dedicated": "Tiempo dedicado: {time}",
     "comments": {
+      "savedNow": "Lo que hay guardado ahora:",
       "title": "Comentarios",
       "count": "· {count}",
       "empty": "Aún no hay comentarios.",

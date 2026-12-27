@@ -351,7 +351,12 @@ export function Comments({ task }: { task: TaskDetail }) {
       const reason = reasonOf(caught);
       // Para que se vea con qué choca.
       if (reason === "comment_changed") {
-        await queryClient.invalidateQueries(trpc.comments.pathFilter());
+        try {
+          await queryClient.invalidateQueries(trpc.comments.pathFilter(), { throwOnError: true });
+        } catch {
+          // Sin haberlo visto no se puede sustituir: la próxima vez vuelve a chocar.
+          return "failed";
+        }
       }
       return reason;
     } finally {

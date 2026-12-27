@@ -107,7 +107,7 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
         print(found, () => described(found));
         return;
       }
-      const { list, timeZone } = await commentRows(session, ref, THREADS);
+      const { list, timeZone } = await commentRows(session, ref, { most: THREADS });
       print({ ...found, activity: list }, () =>
         [
           described(found),

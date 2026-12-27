@@ -1,19 +1,42 @@
 // Lo que se subió y nadie publicó en un día (TRD D104) deja de existir. Lo hace el sistema, por tandas.
-import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { inUuids } from "../../db/in-uuids";
 import { attachments } from "../../db/schema/attachments";
+import { organization } from "../../db/schema/auth";
 import { boards, tasks } from "../../db/schema/work";
 import { NothingChanged, writeUseCase } from "../define";
 
 export const expireAttachments = writeUseCase(
   "attachments.expire",
   async ({ tx, emitAll }, input: { olderThanHours: number; batch: number }): Promise<number> => {
+    const stale = and(
+      isNull(attachments.commentId),
+      lt(attachments.createdAt, sql`now() - make_interval(hours => ${input.olderThanHours})`),
+    );
+    // Primero el workspace, como quien lo borra: al revés se esperarían en círculo. El que se está
+    // borrando se salta: sus adjuntos se van con él.
+    const workspaces = await tx
+      .select({ id: organization.id })
+      .from(organization)
+      .where(
+        inArray(
+          organization.id,
+          tx.select({ id: attachments.workspaceId }).from(attachments).where(stale),
+        ),
+      )
+      .orderBy(asc(organization.id))
+      .for("key share", { skipLocked: true });
+    if (workspaces.length === 0) throw new NothingChanged(0);
     const drafts = tx
       .select({ id: attachments.id })
       .from(attachments)
       .where(
         and(
-          isNull(attachments.commentId),
-          lt(attachments.createdAt, sql`now() - make_interval(hours => ${input.olderThanHours})`),
+          stale,
+          inUuids(
+            attachments.workspaceId,
+            workspaces.map(({ id }) => id),
+          ),
         ),
       )
       .limit(input.batch)

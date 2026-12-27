@@ -75,6 +75,17 @@ test("todos los hilos, del más antiguo al más reciente, por páginas", async (
   expect([total, truncated]).toEqual([45, false]);
 });
 
+test("la sangría del principio se conserva: es código", async () => {
+  const { foco } = await s.loggedIn("member");
+  const { key } = JSON.parse(
+    (await foco("--json", "task", "create", "--title", "Código", "--board", "campana")).out,
+  ) as { key: string };
+  await foco("comment", "add", key, "    const a = 1;\n    a();");
+  expect((await foco("comment", "list", key)).out).toEndWith(
+    "\n  │     const a = 1;\n  │     a();\n",
+  );
+});
+
 test("lo que no se puede: sin acceso, sin scope, vacío", async () => {
   const { foco } = await s.loggedIn("member");
   for (const argv of [
