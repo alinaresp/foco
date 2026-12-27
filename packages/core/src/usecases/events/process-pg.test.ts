@@ -1,5 +1,5 @@
-// race.notify-while-workspace-deleted y race.notify-while-transferred: avisar mientras el recurso
-// cambia. Con Postgres de verdad: hacen falta dos conexiones.
+// race.notify-while-workspace-deleted, race.notify-while-transferred y
+// race.notify-while-creating-subtask: avisar mientras cambia el recurso. Con Postgres de verdad: hacen falta dos conexiones.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { desc, eq, sql } from "drizzle-orm";
 import { createWorld, type World } from "../../../test/fixtures/world";
@@ -35,6 +35,28 @@ async function mention(): Promise<string> {
     .limit(1);
   return event!.id;
 }
+
+test("race.notify-while-creating-subtask: ninguno de los dos se interbloquea", async () => {
+  const eventId = await mention();
+  let processing: Promise<unknown> | undefined;
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`SET LOCAL statement_timeout = '10s'`);
+    // Como `createTask`: primero el padre y después el contador del workspace.
+    await tx
+      .select()
+      .from(tasks)
+      .where(eq(tasks.id, world.work.tasks.texto.id))
+      .for("no key update");
+    processing = processEvent(db, { eventId });
+    await waitForBlockedBy(db, tx);
+    await tx
+      .update(organization)
+      .set({ nextTaskNumber: sql`${organization.nextTaskNumber} + 1` })
+      .where(eq(organization.id, world.workspaces.foc));
+  });
+  expect(await processing).toBe("processed");
+  expect(await db.delete(notifications).returning()).toHaveLength(1);
+}, 30_000);
 
 test("race.notify-while-transferred: se decide con el proyecto en el que acaba", async () => {
   const eventId = await mention();

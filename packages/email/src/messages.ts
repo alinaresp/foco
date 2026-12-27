@@ -3,9 +3,21 @@
 
 export const PRODUCT_NAME = "Foco";
 
+/** De qué trata un aviso: una tarea con su clave, o un proyecto (`ref` nulo). */
+interface What {
+  ref: string | null;
+  title: string;
+}
+const named = ({ ref, title }: What) => (ref === null ? title : `${ref} · ${title}`);
+
 export const messages = {
   /** Cuando un dato de persona queda vacío tras limpiarlo (solo controles o espacios). */
-  fallback: { greeting: "Hola:", someone: "Alguien", workspace: "un workspace" },
+  fallback: {
+    greeting: "Hola:",
+    someone: "Alguien",
+    workspace: "un workspace",
+    project: "un proyecto",
+  },
   layout: {
     footer:
       "Recibes este email porque alguien usó esta dirección en Foco. Si no fuiste tú, puedes ignorarlo.",
@@ -49,5 +61,32 @@ export const messages = {
     body: (previousOwner: string, workspace: string) =>
       `${previousOwner} te transfirió la propiedad del workspace ${workspace}. Ahora tienes el rol Propietario y ${previousOwner} pasa a Administrador.`,
     action: "Abrir el workspace",
+  },
+  notification: {
+    subject: {
+      mention: (actor: string, what: What) => `${actor} te mencionó en ${named(what)}`,
+      assignment: (actor: string, what: What) => `${actor} te asignó ${named(what)}`,
+      reply: (actor: string, what: What) => `${actor} respondió en ${named(what)}`,
+      comment: (actor: string, what: What) => `${actor} comentó en ${named(what)}`,
+      task_moved: (actor: string, what: What) => `${actor} cambió de columna ${named(what)}`,
+      shared: (actor: string, what: What) => `${actor} te compartió ${named(what)}`,
+    },
+    body: {
+      mention: (actor: string) => `${actor} te mencionó en un comentario de esta tarea:`,
+      assignment: (actor: string) => `${actor} te asignó esta tarea:`,
+      reply: (actor: string) =>
+        `${actor} respondió en un hilo en el que escribiste, en esta tarea:`,
+      comment: (actor: string) => `${actor} comentó en una tarea que observas:`,
+      task_moved: (actor: string, column: string) =>
+        column === ""
+          ? `${actor} cambió de columna una tarea que observas:`
+          : `${actor} movió a «${column}» una tarea que observas:`,
+      shared: (actor: string, _column: string, project: boolean) =>
+        `${actor} te compartió ${project ? "este proyecto" : "esta tarea"}:`,
+    },
+    resource: named,
+    openTask: "Abrir la tarea",
+    openProject: "Abrir el proyecto",
+    footer: "Recibes este email porque tienes activado este tipo de aviso en Foco.",
   },
 } as const;

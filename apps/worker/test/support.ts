@@ -1,7 +1,8 @@
 // Apoyo de los tests del worker: Postgres real (base efímera), pg-boss real sobre ella, Better Auth
 // real, workspaces con sus personas y un cliente WebSocket que guarda lo que recibe.
 import { sql } from "drizzle-orm";
-import { type Actor, createJobs, createLogger, EVENT_PROCESS } from "@foco/core";
+import { type Actor, createDevMailbox, createJobs, createLogger, EVENT_PROCESS } from "@foco/core";
+import { createMailer, mailboxTransport } from "@foco/email";
 import type { ServerMessage } from "@foco/core/realtime-protocol";
 import { tempStorage } from "../../../packages/core/test/attachments";
 import { APP_URL, createTestAuth } from "../../../packages/core/test/auth";
@@ -27,7 +28,10 @@ export async function setUp(options: {
   const log = createLogger({ service: "worker", level: "silent" });
   const jobs = createJobs(db.url, { log });
   await jobs.start();
-  await handleJobs(jobs, { db, log });
+  // Los emails de los avisos, de verdad y al buzón local.
+  const mailbox = createDevMailbox(db, "test");
+  const mailer = createMailer(mailboxTransport(mailbox));
+  await handleJobs(jobs, { db, log, appUrl: APP_URL, mailer });
   const temp = await tempStorage();
   const worker = startWorker({
     db,
@@ -126,6 +130,7 @@ export async function setUp(options: {
     grantView,
     listening,
     enqueued,
+    mailbox,
     storage: temp.storage,
     tearDown,
   };

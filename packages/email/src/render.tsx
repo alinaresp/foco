@@ -5,6 +5,7 @@ import { messages } from "./messages";
 import {
   type InvitationAccess,
   Invitation,
+  Notification,
   OwnershipTransfer,
   ResetPassword,
   VerifyEmail,
@@ -29,7 +30,23 @@ export type EmailMessage =
       previousOwnerName: string;
       workspaceName: string;
       url: string;
+    }
+  | {
+      kind: "notification";
+      to: string;
+      /** El del aviso: con él, reintentar el envío no lo manda dos veces. */
+      notificationId: string;
+      about: NotificationAbout;
+      /** `null` si la cuenta ya no existe. */
+      actorName: string | null;
+      resource: { type: "task"; key: string; title: string } | { type: "project"; name: string };
+      /** A qué columna pasó la tarea, si se sabe. */
+      columnName: string | null;
+      url: string;
     };
+
+export type NotificationAbout =
+  "mention" | "assignment" | "reply" | "comment" | "task_moved" | "shared";
 
 export type EmailKind = EmailMessage["kind"];
 
@@ -39,6 +56,8 @@ export interface RenderedEmail {
   subject: string;
   html: string;
   text: string;
+  /** Dos envíos con la misma clave son el mismo email. */
+  idempotencyKey?: string;
 }
 
 export class InvalidEmailError extends Error {
@@ -144,6 +163,27 @@ function build(message: EmailMessage): { subject: string; element: ReactElement 
         ),
       };
     }
+    case "notification": {
+      const m = messages.notification;
+      const actor = field(message.actorName ?? "", messages.fallback.someone);
+      const { resource } = message;
+      const what =
+        resource.type === "task"
+          ? { ref: resource.key, title: field(resource.title, "") }
+          : { ref: null, title: field(resource.name, messages.fallback.project) };
+      const column = message.columnName === null ? "" : field(message.columnName, "");
+      return {
+        subject: m.subject[message.about](actor, what),
+        element: (
+          <Notification
+            body={m.body[message.about](actor, column, what.ref === null)}
+            resource={m.resource(what)}
+            action={what.ref === null ? m.openProject : m.openTask}
+            url={url}
+          />
+        ),
+      };
+    }
   }
 }
 
@@ -152,5 +192,14 @@ export async function renderEmail(message: EmailMessage): Promise<RenderedEmail>
   const { subject, element } = build(message);
   const [html, text] = await Promise.all([render(element), render(element, { plainText: true })]);
   // Los datos ya vienen acotados: el asunto no se vuelve a recortar, para que no pierda su forma.
-  return { kind: message.kind, to, subject: oneLine(subject, MAX_SUBJECT), html, text };
+  return {
+    kind: message.kind,
+    to,
+    subject: oneLine(subject, MAX_SUBJECT),
+    html,
+    text,
+    ...(message.kind === "notification"
+      ? { idempotencyKey: `notification/${message.notificationId}` }
+      : {}),
+  };
 }

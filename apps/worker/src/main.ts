@@ -3,12 +3,14 @@
 import {
   connectDb,
   createAuth,
+  createDevMailbox,
   createJobs,
   createLocalStorage,
   createLogger,
   errorDiagnostics,
   loadEnvOrExit,
 } from "@foco/core";
+import { chooseTransport, createMailer } from "@foco/email";
 import { handleJobs } from "./jobs";
 import { startWorker } from "./worker";
 
@@ -21,7 +23,7 @@ const connection = connectDb(env.DATABASE_URL, {
       "se cayó una conexión inactiva a Postgres",
     ),
 });
-// El worker no registra cuentas ni envía emails: solo valida cookies de sesión contra la base.
+// El worker no registra cuentas ni envía sus emails, solo los de los avisos: aquí solo valida cookies de sesión contra la base.
 const noMail = () => Promise.reject(new Error("el worker no envía emails de cuenta"));
 const auth = createAuth({
   db: connection.db,
@@ -34,7 +36,15 @@ const auth = createAuth({
 
 const jobs = createJobs(env.DATABASE_URL, { log });
 await jobs.start();
-await handleJobs(jobs, { db: connection.db, log });
+const mailer = createMailer(
+  chooseTransport({
+    focoEnv: env.FOCO_ENV,
+    resendApiKey: env.RESEND_API_KEY,
+    from: env.EMAIL_FROM,
+    mailbox: () => createDevMailbox(connection.db, env.FOCO_ENV),
+  }),
+);
+await handleJobs(jobs, { db: connection.db, log, appUrl: env.APP_URL, mailer });
 
 const worker = startWorker({
   db: connection.db,

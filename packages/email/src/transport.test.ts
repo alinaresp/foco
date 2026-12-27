@@ -13,6 +13,16 @@ const FROM = "Foco <no-responder@foco.test>";
 // Clave falsa, compuesta para no parecer un secreto real.
 const FAKE_KEY = ["re", "prueba"].join("_");
 
+const NOTICE = {
+  to: "ana@foco.test",
+  notificationId: "n1",
+  about: "mention",
+  actorName: "Eva",
+  resource: { type: "task", key: "FOC-1", title: "Portada" },
+  columnName: null,
+  url: "https://foco.test/t/FOC-1",
+} as const;
+
 function fakeResend(result: Awaited<ReturnType<ResendClient["emails"]["send"]>>) {
   const sent: Parameters<ResendClient["emails"]["send"]>[0][] = [];
   const client: ResendClient = {
@@ -267,4 +277,46 @@ describe("envío", () => {
       expect(failure).toBeInstanceOf(EmailSendError);
     }
   });
+});
+
+test("un aviso lleva su clave: repetir el envío no lo manda dos veces, y si ya salió no falla", async () => {
+  const keys: (string | undefined)[] = [];
+  const answers: Awaited<ReturnType<ResendClient["emails"]["send"]>>[] = [
+    { data: { id: "1" }, error: null },
+    { data: null, error: { name: "invalid_idempotent_request", statusCode: 409 } },
+    { data: null, error: { name: "concurrent_idempotent_requests", statusCode: 409 } },
+    { data: null, error: { name: "invalid_idempotent_request", statusCode: 409 } },
+  ];
+  const client: ResendClient = {
+    emails: {
+      send: async (_payload, options) => {
+        keys.push(options?.idempotencyKey);
+        return answers.shift()!;
+      },
+    },
+  };
+  const mailer = createMailer(resendTransport({ apiKey: FAKE_KEY, from: FROM, client }));
+  const send = () => mailer.notification(NOTICE, async () => true);
+  await send();
+  await send();
+  // Otro envío en marcha: se reintenta después.
+  await expect(send()).rejects.toBeInstanceOf(EmailSendError);
+  expect(keys).toEqual(["notification/n1", "notification/n1", "notification/n1"]);
+  // Los de cuenta no llevan clave: ahí ese error es un error.
+  const account = mailer.verifyEmail({
+    to: "ana@foco.test",
+    name: "Ana",
+    url: "https://foco.test/v",
+  });
+  await expect(account).rejects.toBeInstanceOf(EmailSendError);
+  expect(keys[3]).toBeUndefined();
+});
+
+test("notifications.access-rechecked-on-send: si al ir a entregarlo ya no toca, no sale", async () => {
+  const { client, sent } = fakeResend({ data: { id: "1" }, error: null });
+  const mailer = createMailer(resendTransport({ apiKey: FAKE_KEY, from: FROM, client }));
+  await mailer.notification(NOTICE, async () => false);
+  expect(sent).toEqual([]);
+  await mailer.notification(NOTICE, async () => true);
+  expect(sent).toHaveLength(1);
 });

@@ -59,7 +59,11 @@ async function ofComment(
         .where(eq(mentions.commentId, commentId)),
     ),
   );
-  const named: Candidates = [["mention", mentioned.filter((userId) => still.has(userId))]];
+  // Se menciona a quien puede comentar (CONTEXT): quien ya solo mira la tarea se entera como lector.
+  const commenters = new Set(ids(await taskReaders(tx, task, "comment")));
+  const named: Candidates = [
+    ["mention", mentioned.filter((userId) => still.has(userId) && commenters.has(userId))],
+  ];
   // Reescribirlo no es comentar otra vez.
   if (event.type === "comment.updated") return named;
   const thread =

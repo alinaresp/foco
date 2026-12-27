@@ -1,10 +1,11 @@
 // De un comentario al aviso en vivo (TRD §7, punto 4): outbox, cola y socket de verdad.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { createComment, setAssignees } from "@foco/core";
+import { createComment, createLogger, type Jobs, removeMember, setAssignees } from "@foco/core";
 import { sql } from "drizzle-orm";
 import { issueToken } from "../../../packages/core/test/tokens";
 import { addBoard, addProject, addTask } from "../../../packages/core/test/work";
-import { type Client, connect, open, setUp, until } from "../test/support";
+import { APP_URL, type Client, connect, open, setUp, until } from "../test/support";
+import { handleJobs } from "./jobs";
 
 let s: Awaited<ReturnType<typeof setUp>>;
 beforeAll(async () => {
@@ -61,4 +62,59 @@ test("ws.token-pomodoro-scope-no-notifications: la mención y la asignación lle
   expect(typesOf(author)).not.toContain("notification.created");
   expect(typesOf(focus)).toEqual([]);
   for (const client of [web, author, focus]) client.close();
+
+  // Y por email, con su enlace; a quien actuó, ninguno.
+  await until(async () => (await s.mailbox.list({ to: "bea@foco.test" })).length === 2);
+  const mails = await s.mailbox.list({ to: "bea@foco.test" });
+  expect(mails.map(({ kind }) => kind)).toEqual(["notification", "notification"]);
+  // Sin contar con el orden: los dos jobs pueden ser del mismo instante.
+  const subjects = mails.map(({ subject }) => subject);
+  for (const said of ["te asignó AVI-1 ", "te mencionó en AVI-1 "]) {
+    expect(subjects.filter((subject) => subject.includes(said))).toHaveLength(1);
+  }
+  for (const { text } of mails) expect(text).toContain(`${APP_URL}/t/AVI-1`);
+  expect(await s.mailbox.list({ to: "ana@foco.test" })).toEqual([]);
+});
+
+test("notifications.access-rechecked-on-send: perder el acceso con el email ya preparado", async () => {
+  const [owner, person] = [await s.account("carla@foco.test"), await s.account("dora@foco.test")];
+  const workspaceId = await s.workspace("PER", owner.id, [[person.id, "member"]]);
+  const board = await addBoard(s.db, {
+    workspaceId,
+    projectId: await addProject(s.db, { workspaceId }),
+  });
+  const { id: taskId } = await addTask(s.db, {
+    workspaceId,
+    boardId: board.boardId,
+    columnId: board.columns.active,
+  });
+  await setAssignees(s.db, { actor: owner.actor, taskId, userIds: [person.id] });
+  const notificationId = async () =>
+    (
+      (await s.db.execute(
+        sql`SELECT id FROM notifications WHERE user_id = ${person.id}`,
+      )) as unknown as { rows: { id: string }[] }
+    ).rows[0]?.id;
+  await until(async () => (await notificationId()) !== undefined);
+  let run: ((data: { notificationId: string }) => Promise<void>) | undefined;
+  const jobs = {
+    onEventProcess: async () => {},
+    onFocusComplete: async () => {},
+    onNotificationEmail: async (handler: typeof run) => void (run = handler),
+  } as unknown as Jobs;
+  const asked: boolean[] = [];
+  await handleJobs(jobs, {
+    db: s.db,
+    log: createLogger({ service: "worker", level: "silent" }),
+    appUrl: APP_URL,
+    mailer: {
+      notification: async (_params, stillDue) => {
+        asked.push(await stillDue());
+        await removeMember(s.db, { actor: owner.actor, workspaceId, userId: person.id });
+        asked.push(await stillDue());
+      },
+    },
+  });
+  await run!({ notificationId: (await notificationId())! });
+  expect(asked).toEqual([true, false]);
 });

@@ -15,6 +15,9 @@ export const EVENT_PROCESS = "event.process";
 /** Cierra una sesión de foco al llegar a cero (TRD §11). */
 export const FOCUS_COMPLETE = "pomodoro.complete";
 
+/** Manda por email un aviso, si toca (TRD D108). */
+export const NOTIFICATION_EMAIL = "notification.email";
+
 /** Carga de `event.process`: el evento se relee de `events` al procesarlo. */
 export const eventProcessData = z.object({
   eventId: z.uuid(),
@@ -28,6 +31,9 @@ export const focusCompleteData = z.object({
   generation: z.number().int().nonnegative(),
 });
 export type FocusCompleteData = z.infer<typeof focusCompleteData>;
+
+export const notificationEmailData = z.object({ notificationId: z.uuid() });
+export type NotificationEmailData = z.infer<typeof notificationEmailData>;
 
 /** La cola no admite ningún job: el fallo no es del evento que se iba a encolar, así que no cuenta como
  * intento suyo y la pasada del outbox se deshace entera (D95). */
@@ -52,7 +58,8 @@ export interface Jobs {
   start(): Promise<void>;
   stop(): Promise<void>;
   /** Encola los jobs de un evento dentro de `tx` (si se deshace, ellos también): `event.process`
-   * siempre y, si una sesión de foco echa a andar, `pomodoro.complete` para cuando llegue a cero.
+   * siempre; si una sesión de foco echa a andar, `pomodoro.complete` para cuando llegue a cero; y si es
+   * un aviso nuevo, `notification.email`.
    * Lanza `QueueUnavailable` si la cola no admite tampoco otro job. */
   enqueueEvent(tx: Tx, event: QueuedEvent): Promise<void>;
   /** Procesa `event.process`; un job cuya carga no valida falla sin llamar a `handler`. */
@@ -61,6 +68,8 @@ export interface Jobs {
   onFocusComplete(
     handler: (data: FocusCompleteData) => Promise<{ retryAt: string | null }>,
   ): Promise<void>;
+  /** Procesa `notification.email`, en su propia cola: un proveedor lento no retrasa los avisos. */
+  onNotificationEmail(handler: (data: NotificationEmailData) => Promise<void>): Promise<void>;
 }
 
 export function createJobs(url: string, options: JobsOptions): Jobs {
@@ -130,6 +139,13 @@ export function createJobs(url: string, options: JobsOptions): Jobs {
     // `null`: una política de la cola descartó el job. Sin job no se puede borrar la fila.
     const id = await boss.send(EVENT_PROCESS, data, { db });
     if (id === null) throw new Error(`event.process no se encoló (evento ${event.id})`);
+    if (event.type === "notification.created") {
+      const { notificationId } = notificationEmailData.parse(event.payload);
+      if ((await boss.send(NOTIFICATION_EMAIL, { notificationId }, { db })) === null) {
+        throw new Error(`notification.email no se encoló (evento ${event.id})`);
+      }
+      return;
+    }
     if (event.type !== "pomodoro.started" && event.type !== "pomodoro.resumed") return;
     // La sesión como está ahora: si ya se pausó o se cerró, no hay nada que programar.
     const { sessionId } = event.payload as { sessionId: string };
@@ -142,15 +158,20 @@ export function createJobs(url: string, options: JobsOptions): Jobs {
       singletonKey: timerKey(complete),
     });
   };
-  /** Encola el job de un evento que no existe y lo deshace: falla si la base no deja encolar nada, o si
-   * lo descarta sin decirlo. */
-  const probe = async (tx: Tx): Promise<void> => {
+  /** Encola los jobs de un evento que no existe, en las colas de los de su tipo, y lo deshace: falla si
+   * la base no deja encolar nada, o si lo descarta sin decirlo. */
+  const probe = async (tx: Tx, type: QueuedEvent["type"]): Promise<void> => {
     const undo = new Error("prueba de la cola");
     const other: EventProcessData = { eventId: crypto.randomUUID(), seq: 1 };
+    const email: z.infer<typeof notificationEmailData> = { notificationId: crypto.randomUUID() };
     await tx
       .transaction(async (inner) => {
-        const id = await boss.send(EVENT_PROCESS, other, { db: within(inner) });
-        if (id === null) throw new Error("la cola descarta los jobs");
+        const db = within(inner);
+        const sent = [await boss.send(EVENT_PROCESS, other, { db })];
+        if (type === "notification.created") {
+          sent.push(await boss.send(NOTIFICATION_EMAIL, email, { db }));
+        }
+        if (sent.includes(null)) throw new Error("la cola descarta los jobs");
         throw undo;
       })
       .catch((error: unknown) => {
@@ -168,10 +189,12 @@ export function createJobs(url: string, options: JobsOptions): Jobs {
         retryDelayMax: 60,
       };
       await boss.createQueue(EVENT_PROCESS, retries);
+      await boss.createQueue(NOTIFICATION_EMAIL, retries);
       // `short`: con la misma clave, un solo job en espera (TRD H9).
       await boss.createQueue(FOCUS_COMPLETE, { policy: "short", ...retries });
       // `createQueue` no cambia una que ya existía.
-      for (const queue of [EVENT_PROCESS, FOCUS_COMPLETE]) await boss.updateQueue(queue, retries);
+      for (const queue of [EVENT_PROCESS, NOTIFICATION_EMAIL, FOCUS_COMPLETE])
+        await boss.updateQueue(queue, retries);
     },
     async stop() {
       await boss.stop({ graceful: true, timeout: 5_000 });
@@ -182,7 +205,7 @@ export function createJobs(url: string, options: JobsOptions): Jobs {
         await tx.transaction((inner) => sendJobs(inner, event));
       } catch (error) {
         try {
-          await probe(tx);
+          await probe(tx, event.type);
         } catch (cause) {
           throw new QueueUnavailable("la cola no admite jobs", { cause });
         }
@@ -193,6 +216,13 @@ export function createJobs(url: string, options: JobsOptions): Jobs {
       await boss.work(EVENT_PROCESS, work, async (jobs) => {
         for (const job of jobs) {
           await logged(job, async () => handler(eventProcessData.parse(job.data)));
+        }
+      });
+    },
+    async onNotificationEmail(handler) {
+      await boss.work(NOTIFICATION_EMAIL, work, async (jobs) => {
+        for (const job of jobs) {
+          await logged(job, async () => handler(notificationEmailData.parse(job.data)));
         }
       });
     },

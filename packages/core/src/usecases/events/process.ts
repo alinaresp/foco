@@ -23,7 +23,9 @@ export const processEvent = writeUseCase(
     const { workspaceId } = event;
     if (workspaceId === null || !notifies(event)) throw new NothingChanged("processed" as const);
 
-    // Antes que la tarea, como quien borra el workspace: al revés se esperarían en círculo.
+    // Antes que la tarea, como quien borra el workspace: al revés se esperarían en círculo. Y sin más
+    // fuerza: crear una subtarea tiene bloqueado al padre cuando escribe en el workspace. Si a la vez se
+    // le quita el acceso a alguien, puede quedarle un aviso que no verá: ni sale en su lista ni se manda.
     await lockWorkspaceForWrite(tx, workspaceId, "accept").catch((error: unknown) => {
       throw error instanceof NotFound ? new NothingChanged("skipped" as const) : error;
     });

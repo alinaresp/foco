@@ -12,6 +12,8 @@ export interface Mailer {
   resetPassword(params: Params<"reset-password">): Promise<void>;
   invitation(params: Params<"invitation">): Promise<void>;
   ownershipTransfer(params: Params<"ownership-transfer">): Promise<void>;
+  /** `stillDue` se pregunta con el email ya preparado, justo antes de entregarlo; si no, no sale. */
+  notification(params: Params<"notification">, stillDue: () => Promise<boolean>): Promise<void>;
 }
 
 export function createMailer(transport: EmailTransport): Mailer {
@@ -23,5 +25,9 @@ export function createMailer(transport: EmailTransport): Mailer {
     resetPassword: (params) => send({ kind: "reset-password", ...params }),
     invitation: (params) => send({ kind: "invitation", ...params }),
     ownershipTransfer: (params) => send({ kind: "ownership-transfer", ...params }),
+    notification: async (params, stillDue) => {
+      const email = await renderEmail({ kind: "notification", ...params });
+      if (await stillDue()) await transport.send(email);
+    },
   };
 }

@@ -29,6 +29,8 @@ const tagsIn = (html: string) =>
     match[1]!.toLowerCase(),
   );
 
+const ABOUT = ["mention", "assignment", "reply", "comment", "task_moved", "shared"] as const;
+
 const everyKind = (value: string): EmailMessage[] => [
   { kind: "verify-email", to: "ana@foco.test", name: value, url: URL_OK },
   { kind: "reset-password", to: "ana@foco.test", name: value, url: URL_OK },
@@ -49,6 +51,21 @@ const everyKind = (value: string): EmailMessage[] => [
     workspaceName: value,
     url: URL_OK,
   },
+  ...ABOUT.flatMap((about): EmailMessage[] =>
+    [
+      { type: "task" as const, key: "FOC-1", title: value },
+      { type: "project" as const, name: value },
+    ].map((resource) => ({
+      kind: "notification",
+      to: "ana@foco.test",
+      notificationId: "0190a000-0000-7000-8000-000000000001",
+      about,
+      actorName: value,
+      resource,
+      columnName: value,
+      url: URL_OK,
+    })),
+  ),
 ];
 
 const HOSTILE = [
@@ -206,6 +223,31 @@ describe("xss.email-templates-escape", () => {
       const attempt = renderEmail({ kind: "verify-email", to, name: "Ana", url: URL_OK });
       await expect(attempt).rejects.toBeInstanceOf(InvalidEmailError);
     }
+  });
+
+  test("un aviso dice quién, qué y dónde; sin cuenta detrás, «Alguien»", async () => {
+    const about = (message: Partial<Extract<EmailMessage, { kind: "notification" }>>) =>
+      renderEmail({
+        kind: "notification",
+        to: "ana@foco.test",
+        notificationId: "0190a000-0000-7000-8000-000000000001",
+        about: "mention",
+        actorName: "Eva",
+        resource: { type: "task", key: "FOC-7", title: "Portada" },
+        columnName: null,
+        url: URL_OK,
+        ...message,
+      });
+    const mention = await about({});
+    expect(mention.subject).toBe("Eva te mencionó en FOC-7 · Portada");
+    expect(mention.idempotencyKey).toBe("notification/0190a000-0000-7000-8000-000000000001");
+    expect(mention.text).not.toContain("Si no fuiste tú");
+    const moved = await about({ about: "task_moved", columnName: "En curso", actorName: null });
+    expect(moved.subject).toBe("Alguien cambió de columna FOC-7 · Portada");
+    expect(moved.text).toContain("Alguien movió a «En curso» una tarea que observas:");
+    const shared = await about({ about: "shared", resource: { type: "project", name: "Web" } });
+    expect(shared.subject).toBe("Eva te compartió Web");
+    expect(shared.text).toContain("Eva te compartió este proyecto:");
   });
 
   test("cada plantilla lleva su enlace, en el botón y en el texto plano", async () => {

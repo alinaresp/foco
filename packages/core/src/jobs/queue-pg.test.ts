@@ -9,9 +9,11 @@ import { createLogger } from "../log";
 import {
   createJobs,
   EVENT_PROCESS,
+  NOTIFICATION_EMAIL,
   type EventProcessData,
   type Jobs,
   type QueuedEvent,
+  QueueUnavailable,
 } from "./queue";
 
 let db: Awaited<ReturnType<typeof createPgTestDb>>;
@@ -49,6 +51,32 @@ test("un encolado dentro de una transacción deshecha no deja job", async () => 
     }),
   ).rejects.toThrow("rollback");
   expect(await queued()).toBe(before);
+});
+
+test("si falla solo la cola de los emails, es la cola y no el aviso; si rechaza uno, es ese", async () => {
+  const notificationId = crypto.randomUUID();
+  const notice: QueuedEvent = {
+    ...archived(1),
+    type: "notification.created",
+    payload: { notificationId, userId: crypto.randomUUID() },
+  };
+  const rejecting = async (condition: string) => {
+    await db.execute(sql`CREATE FUNCTION no_emails() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE insufficient_privilege; END $$`);
+    await db.execute(sql`CREATE TRIGGER no_emails BEFORE INSERT ON pgboss.job
+      FOR EACH ROW WHEN (${sql.raw(condition)}) EXECUTE FUNCTION no_emails()`);
+    try {
+      return await db
+        .transaction((tx) => jobs.enqueueEvent(tx, notice))
+        .catch((error: unknown) => error);
+    } finally {
+      await db.execute(sql`DROP FUNCTION no_emails() CASCADE`);
+    }
+  };
+  expect(await rejecting(`NEW.name = '${NOTIFICATION_EMAIL}'`)).toBeInstanceOf(QueueUnavailable);
+  const own = await rejecting(`NEW.data->>'notificationId' = '${notificationId}'`);
+  expect(own).toBeInstanceOf(Error);
+  expect(own).not.toBeInstanceOf(QueueUnavailable);
 });
 
 test("un lote pendiente se procesa sin esperar el sondeo entre jobs", async () => {

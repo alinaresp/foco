@@ -226,6 +226,14 @@ test("notifications.no-leak-to-guest: solo a quien puede leer la tarea al proces
     .where(and(eq(member.organizationId, world.workspaces.foc), eq(member.userId, memberId)));
   expect(await told(event)).toEqual({ guestView: "comment", guestEdit: "comment" });
 
+  // Una mención es de quien puede comentar: quien ya solo mira se entera como los demás que observan.
+  await comment("owner", "Hola, @guest_edit");
+  await db.update(grants).set({ level: "view" }).where(eq(grants.userId, guestEdit));
+  expect(await told(await last("comment.created"))).toEqual({
+    guestView: "comment",
+    guestEdit: "comment",
+  });
+
   // En la papelera no avisa a nadie (PRD §8).
   await comment("owner", "Otro");
   await trashTask(db, { actor: as("owner"), taskId: portada() });

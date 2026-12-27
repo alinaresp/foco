@@ -1,4 +1,4 @@
-// Plantillas de los emails de cuenta. Todo texto viene de `messages.ts`; los datos de personas
+// Plantillas de los emails de cuenta y de los avisos. Todo texto viene de `messages.ts`; los datos de personas
 // (nombres, workspaces) llegan como props y React los escapa.
 import {
   Body,
@@ -66,7 +66,13 @@ const styles = {
   hr: { borderColor: palette["--color-border"], margin: `${spacing[6]} 0` },
 } as const;
 
-function Layout(props: { preview: string; action: string; url: string; children: ReactNode }) {
+function Layout(props: {
+  preview: string;
+  action: string;
+  url: string;
+  footer?: string;
+  children: ReactNode;
+}) {
   return (
     <Html lang="es">
       <Head />
@@ -85,7 +91,7 @@ function Layout(props: { preview: string; action: string; url: string; children:
             {props.url}
           </Link>
           <Hr style={styles.hr} />
-          <Text style={styles.small}>{messages.layout.footer}</Text>
+          <Text style={styles.small}>{props.footer ?? messages.layout.footer}</Text>
         </Container>
       </Body>
     </Html>
@@ -146,6 +152,22 @@ export function OwnershipTransfer(props: {
     <Layout preview={m.preview(props.workspaceName)} action={m.action} url={props.url}>
       <Text style={styles.text}>{m.greeting(props.name)}</Text>
       <Text style={styles.text}>{m.body(props.previousOwnerName, props.workspaceName)}</Text>
+    </Layout>
+  );
+}
+
+/** Un aviso: qué pasó y dónde. Lo que se escribió se lee en Foco, con los permisos de entonces. */
+export function Notification(props: {
+  body: string;
+  resource: string;
+  action: string;
+  url: string;
+}) {
+  const { body, resource, action, url } = props;
+  return (
+    <Layout preview={resource} action={action} url={url} footer={messages.notification.footer}>
+      <Text style={styles.text}>{body}</Text>
+      <Text style={{ ...styles.text, fontWeight: 700 }}>{resource}</Text>
     </Layout>
   );
 }

@@ -105,18 +105,23 @@ export function resendTransport(options: {
     async send(email) {
       let result: Awaited<ReturnType<ResendClient["emails"]["send"]>>;
       try {
-        result = await client.emails.send({
-          from: options.from,
-          to: [email.to],
-          subject: email.subject,
-          html: email.html,
-          text: email.text,
-        });
+        result = await client.emails.send(
+          {
+            from: options.from,
+            to: [email.to],
+            subject: email.subject,
+            html: email.html,
+            text: email.text,
+          },
+          email.idempotencyKey === undefined ? {} : { idempotencyKey: email.idempotencyKey },
+        );
       } catch {
         throw new EmailSendError("resend", "request_failed", null);
       }
       if (result.error !== null && result.error !== undefined) {
         const { reason, statusCode } = resendFailure(result.error);
+        // Ya salió con esa clave y otro contenido (el título cambió entre dos intentos): está enviado.
+        if (email.idempotencyKey !== undefined && reason === "invalid_idempotent_request") return;
         throw new EmailSendError("resend", reason, statusCode);
       }
       // Sin id no hay envío: el SDK devuelve `{ data: null, error: null }` ante un rechazo sin cuerpo.
