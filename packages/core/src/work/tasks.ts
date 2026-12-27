@@ -27,7 +27,7 @@ export type ResolvedTask = Extract<ResolvedResource, { kind: "task" }> & {
   position: string;
 };
 
-const TASK_KEY = /^([A-Za-z]{2,5})-([1-9]\d{0,8})$/;
+export const TASK_KEY = /^([A-Za-z]{2,5})-([1-9]\d{0,8})$/;
 
 /**
  * Algún grant del usuario alcanza la fila de `tasks` de la consulta (con `boards` unida): sobre su

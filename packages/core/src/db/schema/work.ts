@@ -1,8 +1,7 @@
 // Trabajo (TRD §5): proyectos, carpetas, tableros, columnas, tareas y lo que cuelga de ellas.
 // La jerarquía se comprueba en la base, no solo en los casos de uso: una carpeta, una columna o un
 // padre de otro sitio no se pueden referenciar (claves foráneas compuestas y triggers de la
-// migración 0010). `search_vector` llega con la búsqueda (F3) e `is_template` con las plantillas
-// (F4).
+// migración 0010). `is_template` llega con las plantillas (F4).
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -22,6 +21,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { COLUMN_CATEGORIES, TASK_PRIORITIES } from "../../work/values";
 import { organization, user } from "./auth";
+import { searchVector } from "./search-vector";
 
 const inList = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(", "));
 
@@ -148,6 +148,7 @@ export const tasks = pgTable(
     createdBy: uuid("created_by").references(() => user.id, { onDelete: "set null" }),
     deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "string" }),
     createdAt: createdAt(),
+    searchVector: searchVector(),
   },
   (table) => [
     unique("tasks_workspace_number_unique").on(table.workspaceId, table.number),
@@ -170,6 +171,7 @@ export const tasks = pgTable(
     unique("tasks_id_board_unique").on(table.id, table.boardId),
     index("tasks_board_column_idx").on(table.boardId, table.columnId),
     index("tasks_parent_idx").on(table.parentId),
+    index("tasks_search_idx").using("gin", table.searchVector),
     // Las vecinas de un hueco al crear, mover o transferir (D47): por columna y en orden.
     index("tasks_column_position_idx")
       .on(table.columnId, table.position)

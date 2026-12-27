@@ -8,6 +8,7 @@ import { grantsRouter } from "./routers/grants";
 import { invitationsRouter } from "./routers/invitations";
 import { notificationsRouter } from "./routers/notifications";
 import { peopleRouter } from "./routers/people";
+import { searchRouter } from "./routers/search";
 import { sessionRouter } from "./routers/session";
 import { boardsRouter, foldersRouter, projectsRouter } from "./routers/structure";
 import { tagsRouter } from "./routers/tags";
@@ -36,6 +37,7 @@ export const appRouter = router({
   attachments: attachmentsRouter,
   focus: focusRouter,
   notifications: notificationsRouter,
+  search: searchRouter,
 });
 
 export type AppRouter = typeof appRouter;

@@ -28,6 +28,8 @@ const CHECKED = [
   "notifications",
   "people",
   "projects",
+  // Nunca las encuentra, ni por su clave (search.trash-hidden, search/find.test.ts).
+  "search",
   "session",
   "tags",
   "tasks",

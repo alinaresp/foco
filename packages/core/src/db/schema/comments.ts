@@ -13,6 +13,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth";
+import { searchVector } from "./search-vector";
 import { tasks } from "./work";
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: "string" });
@@ -35,6 +36,7 @@ export const comments = pgTable(
     /** Borrado pero con respuestas: queda su hueco, sin texto, para que no se vayan con él. */
     deletedAt: instant("deleted_at"),
     createdAt: instant("created_at").defaultNow().notNull(),
+    searchVector: searchVector(),
   },
   (table) => [
     unique("comments_id_task_unique").on(table.id, table.taskId),
@@ -47,6 +49,7 @@ export const comments = pgTable(
     index("comments_task_parent_idx").on(table.taskId, table.parentId, table.id),
     index("comments_parent_idx").on(table.parentId),
     index("comments_author_idx").on(table.authorId),
+    index("comments_search_idx").using("gin", table.searchVector),
     check("comments_not_own_parent", sql`${table.parentId} <> ${table.id}`),
     check(
       "comments_body_unless_deleted",

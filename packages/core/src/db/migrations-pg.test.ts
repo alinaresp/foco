@@ -4,9 +4,12 @@
 // cerrar la conexión (un proxy de prueba), falla, devuelve el control y no deja la conexión abierta
 // (fila 21); y no da por buena una base con un workspace sin owner (fila 45).
 import { afterAll, expect, test } from "bun:test";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Pool } from "pg";
 import { createLogger } from "../log";
-import { runMigrations } from "./migrations";
+import { MIGRATIONS_FOLDER, runMigrations } from "./migrations";
 
 const base = process.env["DATABASE_URL"];
 if (base === undefined || base === "") throw new Error("hace falta DATABASE_URL (dev o CI)");
@@ -230,4 +233,56 @@ test("un destino que no existe falla con diagnóstico", async () => {
   const { log, text } = capture();
   expect(await runMigrations(url.toString(), { log })).toBe(false);
   expect(text()).toContain("las migraciones fallaron");
+});
+
+test("0024: las tareas y los comentarios que ya había se pueden buscar", async () => {
+  const { url } = await emptyDb();
+  const { log } = capture();
+  const before = await mkdtemp(join(tmpdir(), "foco-migraciones-"));
+  try {
+    await cp(MIGRATIONS_FOLDER, before, { recursive: true });
+    const journalPath = join(before, "meta/_journal.json");
+    const journal = JSON.parse(await readFile(journalPath, "utf8")) as {
+      entries: { idx: number }[];
+    };
+    journal.entries = journal.entries.filter((entry) => entry.idx < 24);
+    await writeFile(journalPath, JSON.stringify(journal));
+    expect(await runMigrations(url, { log, folder: before })).toBe(true);
+  } finally {
+    await rm(before, { recursive: true });
+  }
+  await withDb(url, async (pool) => {
+    await pool.query(`
+      BEGIN;
+      INSERT INTO "user" (id, name, email, handle) VALUES
+        ('0190a000-0000-7000-8000-00000000000a', 'Ana', 'ana@foco.test', 'ana');
+      INSERT INTO organization (id, name, slug, key) VALUES
+        ('0190a000-0000-7000-8000-00000000000b', 'Uno', 'uno', 'UNO');
+      INSERT INTO member (organization_id, user_id, role) VALUES
+        ('0190a000-0000-7000-8000-00000000000b', '0190a000-0000-7000-8000-00000000000a', 'owner');
+      INSERT INTO projects (id, workspace_id, name, slug) VALUES
+        ('0190a000-0000-7000-8000-00000000000c', '0190a000-0000-7000-8000-00000000000b', 'P', 'p');
+      INSERT INTO boards (id, workspace_id, project_id, name, slug, position) VALUES
+        ('0190a000-0000-7000-8000-00000000000d', '0190a000-0000-7000-8000-00000000000b',
+         '0190a000-0000-7000-8000-00000000000c', 'T', 't', 'a0');
+      INSERT INTO columns (id, board_id, name, category, position) VALUES
+        ('0190a000-0000-7000-8000-00000000000e', '0190a000-0000-7000-8000-00000000000d', 'C',
+         'active', 'a0');
+      INSERT INTO tasks (id, workspace_id, number, board_id, column_id, title, position) VALUES
+        ('0190a000-0000-7000-8000-00000000000f', '0190a000-0000-7000-8000-00000000000b', 1,
+         '0190a000-0000-7000-8000-00000000000d', '0190a000-0000-7000-8000-00000000000e',
+         'ÁRBOL de decisión', 'a0');
+      INSERT INTO comments (task_id, body_md) VALUES
+        ('0190a000-0000-7000-8000-00000000000f', '¿Y el Ñandú?');
+      COMMIT;`);
+  });
+  expect(await runMigrations(url, { log })).toBe(true);
+  // Contra el Postgres de verdad, con su idioma: tildes y eñes incluidas.
+  const found = await withDb(url, (pool) =>
+    pool.query(`SELECT
+      (SELECT count(*)::int FROM tasks WHERE search_vector @@ foco_search_query('arbol decisiones')) AS tasks,
+      (SELECT count(*)::int FROM comments WHERE search_vector @@ foco_search_query('ñandu')) AS comments,
+      (SELECT count(*)::int FROM tasks WHERE search_vector @@ foco_search_query('ñandu')) AS none`),
+  );
+  expect(found.rows[0]).toEqual({ tasks: 1, comments: 1, none: 0 });
 });

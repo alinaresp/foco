@@ -111,6 +111,8 @@ export { notificationSettings } from "./usecases/notifications/settings";
 export { unreadNotifications } from "./usecases/notifications/unread";
 export { updateNotificationSettings } from "./usecases/notifications/update-settings";
 export type { NotificationView } from "./notifications/views";
+export { find } from "./usecases/search/find";
+export type { Found, FoundComment, FoundTask } from "./usecases/search/find";
 export { authorizeSubscription } from "./usecases/realtime/authorize-subscription";
 export { recheckSubscriptions } from "./usecases/realtime/recheck-subscriptions";
 export type { Subscription } from "./usecases/realtime/recheck-subscriptions";
