@@ -13,6 +13,7 @@ const DID: Partial<Record<Entry["kind"], string>> = {
   "task.assignees_changed": "cambió la asignación",
   "task.tag_added": "puso un tag",
   "task.tag_removed": "quitó un tag",
+  "task.field_changed": "cambió un campo",
   "task.watched": "empezó a observar la tarea",
   "task.unwatched": "dejó de observar la tarea",
   "task.moved": "movió la tarea",

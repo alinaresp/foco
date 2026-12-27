@@ -7,7 +7,7 @@ export const STRUCTURE_NAME_MAX = 80;
 export const TAG_NAME_MAX = 40;
 
 /** Nombre visible de una línea: espacios colapsados, sin controles ni marcas de dirección. */
-const visibleName = (max: number) =>
+export const visibleName = (max: number) =>
   z
     .string()
     .transform((value) => value.replace(/\s+/g, " ").trim())

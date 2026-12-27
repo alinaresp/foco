@@ -156,6 +156,7 @@ export async function activityOf(
       actorName: user.name,
       liveTask: tasks.id,
       columnId: tasks.columnId,
+      taskProjectId: boards.projectId,
       key: sql<string>`coalesce(
         ${organization.key} || '-' || ${tasks.number},
         (SELECT made.payload->>'key' FROM ${events} made
@@ -194,12 +195,16 @@ export async function activityOf(
 
   const page = found
     .slice(0, ACTIVITY_PER_PAGE)
-    .flatMap(({ actorName, liveTask, columnId, key, projectName, boardName, ...row }) => {
-      const event = parseStored(row);
-      // De un catálogo anterior: no se sabe contar.
-      if (typeof event === "string") return [];
-      return [{ event, actorName, liveTask, columnId, key, projectName, boardName }];
-    });
+    .flatMap(
+      ({ actorName, liveTask, columnId, taskProjectId, key, projectName, boardName, ...row }) => {
+        const event = parseStored(row);
+        // De un catálogo anterior: no se sabe contar.
+        if (typeof event === "string") return [];
+        return [
+          { event, actorName, liveTask, columnId, taskProjectId, key, projectName, boardName },
+        ];
+      },
+    );
 
   const peopleIds = new Set(page.flatMap(({ event }) => peopleIn(event)));
   const people =
@@ -247,8 +252,15 @@ export async function activityOf(
         ? column.name
         : null;
     const aboutTask = event.taskId !== null;
+    // Un campo de un proyecto por el que pasó la tarea: su nombre, solo a quien lo abre (DP-24).
+    const hidden =
+      event.type === "task.field_changed" &&
+      event.projectId !== row.taskProjectId &&
+      opens?.has(event.projectId ?? "") === false;
     const name =
-      nameIn(event) ?? columnName ?? (event.type.startsWith("board.") ? row.boardName : null);
+      (hidden ? null : nameIn(event)) ??
+      columnName ??
+      (event.type.startsWith("board.") ? row.boardName : null);
     return {
       eventId: event.id,
       createdAt: event.createdAt,

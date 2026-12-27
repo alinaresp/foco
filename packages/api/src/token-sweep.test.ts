@@ -14,6 +14,7 @@ import {
 } from "@foco/core";
 import { addAttachment } from "../../core/test/attachments";
 import { addComment } from "../../core/test/comments";
+import { addField } from "../../core/test/fields";
 import { createTestDb, type TestDb } from "../../core/test/db";
 import {
   createWorld,
@@ -33,6 +34,7 @@ let world: World;
 /** Una fila de cada clase en el otro workspace, de su dueño. */
 let theirs: Record<
   | "folderId"
+  | "fieldId"
   | "checklistId"
   | "itemId"
   | "tagId"
@@ -84,7 +86,9 @@ beforeAll(async () => {
     taskId,
     uploadedBy: world.people.outsider,
   });
+  const { fieldId } = await addField(db, { projectId, name: SECRET });
   theirs = {
+    fieldId,
     attachmentId,
     attachmentIds: [attachmentId],
     commentId,
@@ -172,6 +176,7 @@ const contents = async () =>
       select (select count(*) from events) events, (select count(*) from tasks) tasks,
         (select count(*) from projects) projects, (select count(*) from boards) boards,
         (select count(*) from comments) comments, (select count(*) from attachments) attachments, (select count(*) from task_watchers) watchers,
+        (select count(*) from custom_field_defs) fields, (select count(*) from custom_field_values) field_values,
         (select count(*) from member) members, (select count(*) from invitation) invitations,
         (select count(*) from grants) grants,
         (select count(*) from api_tokens where revoked_at is null) tokens`)
@@ -215,6 +220,8 @@ function foreign(): Record<string, unknown> {
     trashedAt: "0",
     slug: "otro",
     ...Object.fromEntries(["title", "name", "text"].map((k) => [k, "Escrito con un token ajeno"])),
+    type: "text",
+    value: "Escrito con un token ajeno",
     role: "admin",
     level: "edit",
     category: "done",

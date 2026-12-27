@@ -41,6 +41,8 @@ export async function handleJobs(jobs: Jobs, deps: JobsDeps): Promise<void> {
   // Si toca mandarlo, y qué dice, se decide ahora: entre el aviso y el envío pudo perderse el acceso.
   await jobs.onNotificationEmail(async ({ notificationId }) => {
     let next = await notificationEmail(db, { notificationId });
+    // Puede ser un reintento: el intento anterior dejó su sitio cogido.
+    if (next === null) await releaseNotificationEmail(db, { notificationId });
     while (next !== null) {
       const email: NotificationEmail = next;
       next = null;

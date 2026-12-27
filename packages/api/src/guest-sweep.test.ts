@@ -11,6 +11,7 @@ import {
   startFocus,
 } from "@foco/core";
 import { addAttachment } from "../../core/test/attachments";
+import { addField } from "../../core/test/fields";
 import { addComment } from "../../core/test/comments";
 import { createTestDb, type TestDb } from "../../core/test/db";
 import { createWorld, SPARE_RESOURCES, type World } from "../../core/test/fixtures/world";
@@ -65,7 +66,13 @@ beforeAll(async () => {
     scopes: ["read"],
     expiresInDays: null,
   });
+  const { fieldId } = await addField(db, { projectId, name: SECRET });
+  const visibleField = await addField(db, {
+    projectId: world.resources.project,
+    name: "A la vista",
+  });
   hidden = {
+    fieldId,
     notificationId: await mentioned(db, world, "member"),
     tokenId: token.tokenId,
     invitationId: world.invitations.outsiderToFoc,
@@ -91,6 +98,7 @@ beforeAll(async () => {
     add: [outsider],
   };
   shared = {
+    fieldId: visibleField.fieldId,
     ...(await inTask(portada, "A la vista")),
     projectId: world.resources.project,
     resourceId: world.resources.project,
@@ -126,6 +134,8 @@ const plain = (): Values => ({
   text: "equipo",
   bodyMd: "Escrito por un guest",
   changes: { title: "Escrito por un guest" },
+  type: "text",
+  value: "Escrito por un guest",
   role: "member",
   level: "view",
   category: "done",

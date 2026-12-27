@@ -32,7 +32,8 @@ test("la copia es la base que dejan las migraciones", async () => {
   expect(expected.length).toBeGreaterThan(100);
   expect((await db.client.query(SHAPE)).rows).toEqual(expected);
   await Promise.all([migrated.close(), db.close()]);
-});
+  // Es el único que migra desde cero con PGlite: con el equipo cargado puede tardar.
+}, 120_000);
 
 test("lo que se escribe en una no llega a otra", async () => {
   const [one, two] = await Promise.all([createTestDb(), createTestDb()]);

@@ -86,6 +86,8 @@ export const notificationEmails = pgTable(
     /** Sin FK, como en `events`: la cuenta puede dejar de existir. */
     actorId: uuid("actor_id").notNull(),
     reservedAt: instant("reserved_at").defaultNow().notNull(),
+    /** Nulo mientras se intenta: entonces el sitio aún se puede devolver. */
+    sentAt: instant("sent_at"),
   },
   (table) => [
     index("notification_emails_quota_idx").on(table.userId, table.actorId, table.reservedAt),

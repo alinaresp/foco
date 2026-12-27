@@ -5,6 +5,7 @@ import { z } from "zod";
 import { emailPreferencesChange } from "../notifications/values";
 import { grantLevel, grantResourceType, memberRole } from "../auth/roles";
 import { focusSettingsChange, sessionKind, sessionMinutes } from "../focus/values";
+import { fieldType } from "../schemas/field";
 import { columnCategory, taskPriority } from "../work/values";
 
 export const ACTOR_CLIENTS = ["web", "cli", "mcp", "system", "automation"] as const;
@@ -93,6 +94,14 @@ export const eventPayloads = {
   "board.deleted": z.strictObject({}),
   "tag.created": z.strictObject({ tagId: uuid, name: z.string().min(1) }),
   "tag.renamed": z.strictObject({ tagId: uuid, name: z.string().min(1) }),
+  // Campos personalizados de un proyecto (F4, D115). Sin las opciones: quien las muestra las relee.
+  "field.created": z.strictObject({ fieldId: uuid, name: z.string().min(1), type: fieldType }),
+  "field.updated": z.strictObject({
+    fieldId: uuid,
+    name: z.string().min(1),
+    optionsChanged: z.literal(true).optional(),
+  }),
+  "field.deleted": z.strictObject({ fieldId: uuid, name: z.string().min(1) }),
   "column.created": z.strictObject({
     columnId: uuid,
     name: z.string().min(1),
@@ -147,6 +156,12 @@ export const eventPayloads = {
   "task.tag_removed": z.strictObject({
     title: z.string().min(1),
     tagId: uuid,
+    name: z.string().min(1),
+  }),
+  // Sin el valor: junto al título podría pasar de los 64 KB del socket (TRD §8).
+  "task.field_changed": z.strictObject({
+    title: z.string().min(1),
+    fieldId: uuid,
     name: z.string().min(1),
   }),
   "checklist.created": z.strictObject({

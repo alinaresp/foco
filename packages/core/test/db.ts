@@ -7,9 +7,9 @@ import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { schema } from "../src/db/client";
 
@@ -27,11 +27,19 @@ async function copyName(): Promise<string> {
   hash.update(await readFile(pglite));
   const files = await readdir(migrationsFolder, { recursive: true, withFileTypes: true });
   const paths = files.filter((file) => file.isFile()).map((f) => join(f.parentPath, f.name));
-  for (const path of paths.sort()) hash.update(path).update(await readFile(path));
+  // La ruta, relativa: dos copias del repo con las mismas migraciones comparten base.
+  for (const path of paths.sort()) {
+    hash.update(relative(migrationsFolder, path)).update(await readFile(path));
+  }
   return `${hash.digest("hex")}.tar`;
 }
 
-async function migratedCopy(): Promise<Blob> {
+const DAY_MS = 24 * 60 * 60 * 1000;
+let preparing: Promise<Blob> | undefined;
+/** En un mismo archivo de test se prepara una sola vez. */
+const migratedCopy = () => (preparing ??= readOrMigrate());
+
+async function readOrMigrate(): Promise<Blob> {
   const name = await copyName();
   const path = join(copies, name);
   try {
@@ -43,14 +51,18 @@ async function migratedCopy(): Promise<Blob> {
   await migrate(drizzle({ client, casing: "snake_case" }), { migrationsFolder });
   const copy = await client.dumpDataDir("none");
   await client.close();
-  // Con otro nombre hasta estar entera: varios procesos la preparan a la vez.
+  // Con otro nombre hasta estar entera: varios procesos pueden prepararla a la vez la primera vez. No se
+  // esperan entre sí: un bloqueo abandonado pararía los tests por ahorrar un par de segundos.
   await mkdir(copies, { recursive: true });
   const partial = join(copies, `${crypto.randomUUID()}.parcial`);
   await writeFile(partial, new Uint8Array(await copy.arrayBuffer()));
   await rename(partial, path);
-  // Las de migraciones anteriores no se vuelven a usar.
+  // Las de migraciones anteriores sobran; las recientes pueden ser de otra copia del repo.
   for (const other of await readdir(copies)) {
-    if (other.endsWith(".tar") && other !== name) await rm(join(copies, other), { force: true });
+    if (other === name) continue;
+    const old = join(copies, other);
+    const { mtimeMs } = await stat(old).catch(() => ({ mtimeMs: Infinity }));
+    if (performance.timeOrigin - mtimeMs > 7 * DAY_MS) await rm(old, { force: true });
   }
   return copy;
 }

@@ -10,7 +10,11 @@ import { createPgTestDb } from "../../test/pg";
 import { notificationEmails, notifications } from "../db/schema/notifications";
 import { createComment } from "../usecases/comments/create";
 import { deleteComment } from "../usecases/comments/delete";
-import { reserveNotificationEmail } from "./email-quota";
+import {
+  confirmNotificationEmail,
+  purgeNotificationEmails,
+  reserveNotificationEmail,
+} from "./email-quota";
 import { EMAILS_PER_ACTOR_HOUR } from "./values";
 
 let pg: Awaited<ReturnType<typeof createPgTestDb>>;
@@ -74,3 +78,49 @@ test("notifications.email-flood: como mucho unos cuantos por hora, se borre lo q
       .where(eq(notificationEmails.userId, world.people.member)),
   ).toHaveLength(2);
 }, 60_000);
+
+test("notifications.email-flood: la limpieza no se lleva el sitio de un reintento en marcha", async () => {
+  const { notificationId } = await mention("admin", "owner");
+  const row = eq(notificationEmails.notificationId, notificationId);
+  const age = () =>
+    db
+      .update(notificationEmails)
+      .set({ reservedAt: sql`now() - interval '61 minutes'` })
+      .where(row);
+  const kept = async () => (await db.select().from(notificationEmails).where(row)).length;
+  await reserve(notificationId);
+  await age();
+  // El reintento lo renueva justo antes de llamar al proveedor.
+  expect(await reserve(notificationId)).toBe(true);
+  await purgeNotificationEmails(db);
+  expect(await kept()).toBe(1);
+  // Ya mandado, su hora no se renueva por repetirlo.
+  await confirmNotificationEmail(db, { notificationId });
+  await age();
+  expect(await reserve(notificationId)).toBe(true);
+  await purgeNotificationEmails(db);
+  expect(await kept()).toBe(0);
+});
+
+test("notifications.email-flood: si la limpieza se lo lleva a la vez, el reintento toma otro sitio", async () => {
+  const { notificationId } = await mention("admin", "owner");
+  const row = eq(notificationEmails.notificationId, notificationId);
+  await reserve(notificationId);
+  let retry: Promise<boolean> | undefined;
+  await db.transaction(async (tx) => {
+    await tx.delete(notificationEmails).where(row);
+    retry = reserve(notificationId);
+    // Hasta que el reintento espera por la fila borrada y aún sin confirmar.
+    await expect
+      .poll(async () => {
+        const found = await db.execute(
+          sql`SELECT count(*)::int AS n FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        return (found.rows[0] as { n: number }).n;
+      })
+      .toBe(1);
+  });
+  expect(await retry).toBe(true);
+  expect(await db.select().from(notificationEmails).where(row)).toHaveLength(1);
+});

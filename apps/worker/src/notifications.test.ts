@@ -103,6 +103,8 @@ test("notifications.access-rechecked-on-send: cambiar lo que dice o perder el ac
       )) as unknown as { rows: { id: string }[] }
     ).rows[0]?.id;
   await until(async () => (await notificationId()) !== undefined);
+  // Que el worker de la prueba acabe con el suyo: si no, su sitio del cupo aparecería a mitad.
+  await until(async () => (await s.mailbox.list({ to: "dora@foco.test" })).length === 1);
   let run: ((data: { notificationId: string }) => Promise<void>) | undefined;
   const jobs = {
     onEventProcess: async () => {},
@@ -155,6 +157,18 @@ test("notifications.access-rechecked-on-send: cambiar lo que dice o perder el ac
   expect(asked).toEqual([false, true, false]);
   expect(titles).toHaveLength(2);
   expect(titles[1]).toBe("Otro título");
+
+  // Un reintento que ya no tiene nada que mandar devuelve el sitio del intento anterior; si llegó a salir, no.
+  for (const sent of [false, true]) {
+    await s.db.execute(sql`DELETE FROM notification_emails`);
+    await s.db
+      .execute(sql`INSERT INTO notification_emails (notification_id, user_id, actor_id, sent_at)
+      SELECT id, ${person.id}, ${owner.id}, CASE WHEN ${sent} THEN now() END
+      FROM notifications WHERE user_id = ${person.id}`);
+    await run!({ notificationId: (await notificationId())! });
+    expect(await reserved()).toHaveLength(sent ? 1 : 0);
+  }
+  expect(titles).toHaveLength(2);
 });
 
 test("notifications.email-flood: la hora cuenta desde que sale, no desde el primer intento", async () => {
@@ -200,6 +214,7 @@ test("notifications.email-flood: la hora cuenta desde que sale, no desde el prim
     },
   );
   const data = { notificationId: notification!.id };
+  await s.db.execute(sql`DELETE FROM notification_emails WHERE user_id = ${person.id}`);
   await expect(run!(data)).rejects.toThrow("el proveedor lo rechaza");
   // Sigue con su sitio mientras se reintenta.
   expect(await found("notification_emails")).toHaveLength(1);

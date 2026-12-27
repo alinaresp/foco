@@ -1178,6 +1178,11 @@
         "created": "creó un tag",
         "renamed": "cambió el nombre de un tag"
       },
+      "field": {
+        "created": "creó un campo personalizado",
+        "updated": "cambió un campo personalizado",
+        "deleted": "borró un campo personalizado"
+      },
       "column": {
         "created": "creó una columna",
         "renamed": "cambió el nombre de una columna",
@@ -1193,6 +1198,7 @@
         "assignees_changed": "cambió la asignación",
         "tag_added": "puso un tag",
         "tag_removed": "quitó un tag",
+        "field_changed": "cambió un campo",
         "watched": "empezó a observar la tarea",
         "unwatched": "dejó de observar la tarea",
         "moved": "movió la tarea",

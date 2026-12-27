@@ -1,7 +1,7 @@
 // El cupo de emails de aviso que una persona provoca a otra (notifications.email-flood, TRD D114). Se cuenta
 // lo que se manda, y no los avisos: borrar el comentario se lleva el suyo. No es un cambio de dominio, así
 // que no lleva evento.
-import { and, count, eq, sql } from "drizzle-orm";
+import { and, count, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { events } from "../db/schema/events";
 import { notificationEmails, notifications } from "../db/schema/notifications";
@@ -9,7 +9,8 @@ import { withTransaction } from "../usecases/define";
 import { EMAILS_PER_ACTOR_HOUR } from "./values";
 
 /** Le guarda sitio a ese email; `false` si no lo hay o el aviso ya no existe. Uno que ya lo tiene lo
- * conserva: repetir el envío no gasta otro. */
+ * conserva, y se renueva si aún no ha salido: repetir el envío no gasta otro, y la limpieza no se lo
+ * lleva a mitad. */
 export function reserveNotificationEmail(
   db: Db,
   input: { notificationId: string },
@@ -35,8 +36,21 @@ export function reserveNotificationEmail(
     const [kept] = await tx
       .select({ id: notificationEmails.notificationId })
       .from(notificationEmails)
-      .where(eq(notificationEmails.notificationId, notificationId));
-    if (kept !== undefined) return true;
+      .where(eq(notificationEmails.notificationId, notificationId))
+      // Bloqueada: la limpieza no puede llevársela entre mirarla y renovarla.
+      .for("update");
+    if (kept !== undefined) {
+      await tx
+        .update(notificationEmails)
+        .set({ reservedAt: sql`statement_timestamp()` })
+        .where(
+          and(
+            eq(notificationEmails.notificationId, notificationId),
+            isNull(notificationEmails.sentAt),
+          ),
+        );
+      return true;
+    }
     // Los viejos ya no cuentan: así la tabla no crece sin fin.
     await tx
       .delete(notificationEmails)
@@ -62,18 +76,24 @@ export async function confirmNotificationEmail(
 ): Promise<void> {
   await db
     .update(notificationEmails)
-    .set({ reservedAt: sql`statement_timestamp()` })
+    .set({ reservedAt: sql`statement_timestamp()`, sentAt: sql`statement_timestamp()` })
     .where(eq(notificationEmails.notificationId, input.notificationId));
 }
 
-/** Al final no se manda (lo leyó, perdió el acceso): su sitio queda libre. */
+/** Al final no se manda (lo leyó, perdió el acceso): su sitio queda libre, salvo que ya
+ * saliera antes. */
 export async function releaseNotificationEmail(
   db: Db,
   input: { notificationId: string },
 ): Promise<void> {
   await db
     .delete(notificationEmails)
-    .where(eq(notificationEmails.notificationId, input.notificationId));
+    .where(
+      and(
+        eq(notificationEmails.notificationId, input.notificationId),
+        isNull(notificationEmails.sentAt),
+      ),
+    );
 }
 
 /** Los que ya no cuentan para ningún cupo; lo pide el worker en su limpieza de cada hora. */

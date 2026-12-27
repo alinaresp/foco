@@ -1,7 +1,7 @@
 // realtime.filterRecipients: a quién de los suscritos llega un evento y en qué forma (TRD §8).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createTestDb, type TestDb } from "../../../test/db";
-import { createWorld, type World } from "../../../test/fixtures/world";
+import { createWorld, SPARE_RESOURCES, type World } from "../../../test/fixtures/world";
 import type { StoredEvent } from "../../events/outbox";
 import { eventChannels } from "../../realtime/channels";
 import type { Outcome } from "../../realtime/outcomes";
@@ -356,6 +356,27 @@ describe("canales de proyecto, tablero y tarea", () => {
     expect(
       sentTo(await at(hidden, `task:${portada.id}`), "guestComment")?.["payload"],
     ).toMatchObject({ parentId: null });
+  });
+
+  test("fields.kept-on-transfer: el campo de un proyecto que un guest no lee no se nombra", async () => {
+    const { portada } = world.work.tasks;
+    const payload = { title: "Portada", fieldId: crypto.randomUUID(), name: "Margen" };
+    // De cuando la tarea estuvo en otro proyecto: llega al reconectar.
+    const before = { projectId: SPARE_RESOURCES.focProject, boardId: crypto.randomUUID() };
+    const channel = `task:${portada.id}`;
+    const old = await at(
+      taskEvent(portada, before, { type: "task.field_changed", payload }),
+      channel,
+    );
+    for (const guest of ["guestView", "guestComment"] as const) {
+      expect(sentTo(old, guest)?.["payload"]).toEqual({ title: "Portada" });
+    }
+    expect(sentTo(old, "member")?.["payload"]).toEqual(payload);
+    const now = await at(
+      taskEvent(portada, tablero(), { type: "task.field_changed", payload }),
+      channel,
+    );
+    expect(sentTo(now, "guestView")?.["payload"]).toEqual(payload);
   });
 
   test("al borrarse un tablero, su canal se pierde y el del proyecto recibe el aviso", async () => {

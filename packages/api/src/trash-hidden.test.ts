@@ -21,6 +21,8 @@ const CHECKED = [
   "columns",
   // Los de una tarea en la papelera se leen con ella, y no se escriben (comments/create.test.ts).
   "comments",
+  // Los de un proyecto; el valor de una tarea en la papelera no se cambia (fields/set.test.ts).
+  "fields",
   "focus",
   "folders",
   // Personas con acceso, y lo compartido conmigo: su caso, en usecases/grants/shared.test.ts.

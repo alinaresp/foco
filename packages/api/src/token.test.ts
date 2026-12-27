@@ -276,6 +276,7 @@ const OPEN: Record<Scope, string[]> = {
   read: [
     "activity.task",
     "comments.list",
+    "fields.list",
     "people.list",
     "tasks.filters",
     "tasks.get",
@@ -297,6 +298,7 @@ const OPEN: Record<Scope, string[]> = {
     "checklists.rename",
     "checklists.updateItem",
     "comments.create",
+    "fields.set",
     "folders.create",
     "folders.rename",
     "projects.create",

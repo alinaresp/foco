@@ -114,10 +114,13 @@ export const TRASH_EVENTS = [
 export const changesTrash = (event: Pick<StoredEvent, "type">): boolean =>
   (TRASH_EVENTS as readonly string[]).includes(event.type);
 
-/** Eventos de un proyecto que cambian lo que se puede hacer con sus tareas, que el evento no nombra. */
+/** Eventos de un proyecto que cambian lo que se ve o se puede hacer en sus tareas, que el evento no nombra. */
 export const PROJECT_TASK_EVENTS: ReadonlySet<string> = new Set<EventType>([
   "project.archived",
   "project.unarchived",
+  "field.created",
+  "field.updated",
+  "field.deleted",
 ]);
 export const changesProjectTasks = (event: StoredEvent): boolean =>
   PROJECT_TASK_EVENTS.has(event.type);

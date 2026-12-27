@@ -26,6 +26,7 @@ import { accountCalendar, dueGroup } from "../../work/calendar";
 import type { DueGroup } from "../../schemas/task-list";
 import { resolveProject } from "../../work/resolve";
 import { personFields, readersOf, type TaskPerson } from "../../work/people";
+import { type PreviousField, type TaskField, taskFieldsOf } from "../../work/fields";
 import { visibleTags } from "../../work/tag-visibility";
 import { resolveTask, shortTime } from "../../work/tasks";
 import { readUseCase } from "../define";
@@ -87,6 +88,10 @@ export interface TaskDetail {
     name: string;
     items: { itemId: string; text: string; done: boolean }[];
   }[];
+  /** Los campos personalizados de su proyecto, con o sin valor. */
+  fields: TaskField[];
+  /** Los que conserva de otros proyectos en los que estuvo: solo se ven, y solo si se leen (DP-24). */
+  previousFields: PreviousField[];
   subtasks: { key: string; title: string; column: TaskColumn | null }[];
   /** Para elegir al editar; vacío para quien no puede escribir. */
   options: { columns: TaskColumn[]; people: TaskPerson[]; tags: TaskTag[] };
@@ -256,6 +261,7 @@ export const getTask = readUseCase(
             workspaceId: task.workspaceId,
           })),
       },
+      ...(await taskFieldsOf(tx, actor, task)),
       column: columnOf(task.columnId),
       assignees,
       tags: ownTags,
