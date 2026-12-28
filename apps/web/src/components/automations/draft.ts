@@ -167,7 +167,23 @@ function valueOf(field: FieldDef | undefined, text: string): unknown {
   return text;
 }
 
-function triggerOf({ type, place, fieldId }: TriggerDraft): AutomationTrigger | undefined {
+/** Lo elegido, vacío si ha dejado de existir desde entonces: el control ya no lo enseña. */
+function present(options: AutomationOptions) {
+  const one = (ids: readonly string[]) => (id: string) => (ids.includes(id) ? id : "");
+  const column = one(options.boards.flatMap((b) => b.columns.map(({ columnId }) => columnId)));
+  return {
+    place: (at: string) => (at === ANYWHERE || at.startsWith(CATEGORY) ? at : column(at)),
+    board: one(options.boards.map(({ boardId }) => boardId)),
+    tag: one(options.tags.map(({ tagId }) => tagId)),
+    field: one(options.fields.map(({ fieldId }) => fieldId)),
+    option: ({ options: all }: FieldDef) => one(all.map(({ optionId }) => optionId)),
+  };
+}
+
+function triggerOf(draft: TriggerDraft, options: AutomationOptions): AutomationTrigger | undefined {
+  const { type } = draft;
+  const place = present(options).place(draft.place);
+  const fieldId = present(options).field(draft.fieldId);
   const written =
     type === "task_created"
       ? { type }
@@ -179,10 +195,16 @@ function triggerOf({ type, place, fieldId }: TriggerDraft): AutomationTrigger | 
 
 function conditionOf(
   draft: ConditionDraft,
-  fields: readonly FieldDef[],
+  options: AutomationOptions,
 ): AutomationCondition | undefined {
-  const { type, priority, place, boardId, tagId, fieldId, value } = draft;
-  const field = fields.find((one) => one.fieldId === fieldId);
+  const { type, priority } = draft;
+  const now = present(options);
+  const place = now.place(draft.place);
+  const boardId = now.board(draft.boardId);
+  const tagId = now.tag(draft.tagId);
+  const fieldId = now.field(draft.fieldId);
+  const field = options.fields.find((one) => one.fieldId === fieldId);
+  const value = field?.type === "select" ? now.option(field)(draft.value) : draft.value;
   const written = {
     priority: { type, priority },
     column: { type, in: placeOf(place) },
@@ -193,13 +215,12 @@ function conditionOf(
   return automationCondition.safeParse(written).data;
 }
 
-function actionOf(
-  draft: ActionDraft,
-  people: AutomationOptions["people"],
-): AutomationAction | undefined {
-  const { type, place, tagId, userIds, assignees, template } = draft;
+function actionOf(draft: ActionDraft, options: AutomationOptions): AutomationAction | undefined {
+  const { type, userIds, assignees, template } = draft;
+  const place = present(options).place(draft.place);
+  const tagId = present(options).tag(draft.tagId);
   // Quien ya no puede ver el proyecto se quita a la vista, no sin decirlo.
-  const gone = userIds.some((userId) => !people.some((person) => person.userId === userId));
+  const gone = userIds.some((userId) => !options.people.some((person) => person.userId === userId));
   if ((type === "assign" || type === "notify") && gone) return undefined;
   const written = {
     move: { type, to: placeOf(place) },
@@ -214,23 +235,52 @@ function actionOf(
 /** Qué parte está sin terminar. */
 export type Unfinished = "trigger" | `condition-${number}` | `action-${number}`;
 
-/** La regla, o la primera parte que falta por completar. */
+/** Los tableros en los que la tarea puede estar según las condiciones; `null`, en cualquiera. */
+function boardsIn(
+  conditions: readonly AutomationCondition[],
+  { boards }: AutomationOptions,
+): Set<string> | null {
+  let left: Set<string> | null = null;
+  for (const condition of conditions) {
+    let only: string | undefined;
+    if (condition.type === "board") only = condition.boardId;
+    if (condition.type === "column" && "columnId" in condition.in) {
+      only = boardOf(boards, condition.in.columnId);
+    }
+    if (only === undefined) continue;
+    left = new Set(left === null || left.has(only) ? [only] : []);
+  }
+  return left;
+}
+const boardOf = (boards: AutomationOptions["boards"], id: string) =>
+  boards.find((one) => one.columns.some(({ columnId }) => columnId === id))?.boardId;
+
+/** La regla, o la primera parte que falta por completar; `elsewhere`, si mueve a una columna de un tablero en el
+ * que la tarea no puede estar: mover no cambia de tablero. */
 export function toRule(
   draft: RuleDraft,
-  { fields, people }: Pick<AutomationOptions, "fields" | "people">,
-): { rule: AutomationRule } | { unfinished: Unfinished } {
-  const trigger = triggerOf(draft.trigger);
+  options: AutomationOptions,
+): { rule: AutomationRule } | { unfinished: Unfinished; elsewhere?: true } {
+  const trigger = triggerOf(draft.trigger, options);
   if (trigger === undefined) return { unfinished: "trigger" };
   const conditions: AutomationCondition[] = [];
   for (const one of draft.conditions) {
-    const condition = conditionOf(one, fields);
+    const condition = conditionOf(one, options);
     if (condition === undefined) return { unfinished: `condition-${one.id}` };
     conditions.push(condition);
   }
+  // Llegar a una columna también dice el tablero, pero pudo cambiar después: solo cuentan las condiciones.
+  const inside = boardsIn(conditions, options);
   const actions: AutomationAction[] = [];
   for (const one of draft.actions) {
-    const action = actionOf(one, people);
+    const action = actionOf(one, options);
     if (action === undefined) return { unfinished: `action-${one.id}` };
+    if (action.type === "move" && "columnId" in action.to && inside !== null) {
+      const board = boardOf(options.boards, action.to.columnId);
+      if (board === undefined || !inside.has(board)) {
+        return { unfinished: `action-${one.id}`, elsewhere: true };
+      }
+    }
     actions.push(action);
   }
   return { rule: { trigger, conditions, actions } };

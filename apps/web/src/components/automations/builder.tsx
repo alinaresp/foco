@@ -562,7 +562,7 @@ export function Builder({
     }
     const result = toRule(draft, options);
     if ("unfinished" in result) {
-      point(result.unfinished, t("unfinished"));
+      point(result.unfinished, t(result.elsewhere ? "elsewhere" : "unfinished"));
       return;
     }
     setBusy(true);

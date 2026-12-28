@@ -1,9 +1,10 @@
 // automations.loop-bomb de verdad: outbox, cola y reglas, sin nadie que las empuje.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { moveTask } from "@foco/core";
+import { createLogger, type Jobs, moveTask } from "@foco/core";
 import { sql } from "drizzle-orm";
 import { addBoard, addProject, addTask } from "../../../packages/core/test/work";
-import { setUp, until } from "../test/support";
+import { APP_URL, setUp, until } from "../test/support";
+import { handleJobs } from "./jobs";
 
 let s: Awaited<ReturnType<typeof setUp>>;
 beforeAll(async () => {
@@ -51,4 +52,62 @@ test("un cambio dispara dos reglas que se responden, y la cadena se corta sola",
     sql`SELECT column_id FROM tasks WHERE id = ${taskId}`,
   )) as unknown as { rows: { column_id: string }[] };
   expect(rows[0]!.column_id).toBe(columns.done);
+}, 40_000);
+
+test("una regla que falla siempre para a las siguientes, menos en el último intento", async () => {
+  const owner = await s.account("bea@foco.test");
+  const workspaceId = await s.workspace("FAL", owner.id, []);
+  const projectId = await addProject(s.db, { workspaceId });
+  const { boardId, columns } = await addBoard(s.db, { workspaceId, projectId });
+  const place = { workspaceId, boardId, columnId: columns.not_started };
+  const { id: taskId } = await addTask(s.db, place);
+  await moveTask(s.db, { actor: owner.actor, taskId, columnId: columns.active });
+  // Después de moverla, para que la cola del worker no las ejecute.
+  await until(async () => {
+    const { rows } = (await s.db.execute(
+      sql`SELECT count(*)::int AS n FROM pgboss.job WHERE state <> 'completed'`,
+    )) as unknown as { rows: { n: number }[] };
+    return rows[0]!.n === 0;
+  });
+  for (const [name, template] of [
+    ["Rota", "falla"],
+    ["Sana", "bien"],
+  ] as const) {
+    const rule = {
+      trigger: { type: "column_changed", to: null },
+      conditions: [],
+      actions: [{ type: "comment", template }],
+    };
+    await s.db
+      .execute(sql`INSERT INTO automations (workspace_id, project_id, name, rule, created_by)
+      VALUES (${workspaceId}, ${projectId}, ${name}, ${JSON.stringify(rule)}::jsonb, ${owner.id})`);
+  }
+  await s.db.execute(sql`CREATE FUNCTION test_no_comment() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN IF NEW.body_md = 'falla' THEN RAISE EXCEPTION 'no'; END IF; RETURN NEW; END $$`);
+  await s.db.execute(sql`CREATE TRIGGER test_no_comment BEFORE INSERT ON comments
+    FOR EACH ROW EXECUTE FUNCTION test_no_comment()`);
+  let handler: Parameters<Jobs["onEventProcess"]>[0] | undefined;
+  const queue = {
+    onEventProcess: async (given: typeof handler) => void (handler = given),
+    onNotificationEmail: async () => {},
+    onFocusComplete: async () => {},
+  } as unknown as Jobs;
+  const log = createLogger({ service: "worker", level: "silent" });
+  const mailer = { notification: async () => true } as never;
+  await handleJobs(queue, { db: s.db, log, appUrl: APP_URL, mailer });
+  const { rows } = (await s.db.execute(sql`SELECT id, seq::int FROM events
+    WHERE type = 'task.moved' AND task_id = ${taskId}`)) as unknown as {
+    rows: { id: string; seq: number }[];
+  };
+  const data = { eventId: rows[0]!.id, seq: rows[0]!.seq };
+  const comments = async () =>
+    (
+      (await s.db.execute(
+        sql`SELECT body_md FROM comments WHERE task_id = ${taskId}`,
+      )) as unknown as { rows: { body_md: string }[] }
+    ).rows.map(({ body_md }) => body_md);
+  await expect(handler!(data, { last: false })).rejects.toThrow();
+  expect(await comments()).toEqual([]);
+  await expect(handler!(data, { last: true })).rejects.toThrow();
+  expect(await comments()).toEqual(["bien"]);
 }, 40_000);

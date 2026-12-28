@@ -193,6 +193,7 @@ const contents = async () =>
         (select count(*) from comments) comments, (select count(*) from attachments) attachments, (select count(*) from task_watchers) watchers,
         (select count(*) from custom_field_defs) fields, (select count(*) from custom_field_values) field_values,
         (select count(*) from task_dependencies) dependencies,
+        (select count(*) from recurrences) recurrences,
         (select count(*) from automations) automations,
         (select count(*) from member) members, (select count(*) from invitation) invitations,
         (select count(*) from grants) grants,
@@ -213,6 +214,8 @@ function foreign(): Record<string, unknown> {
   const { ajeno } = world.work.boards;
   const task = world.work.tasks.factura.id;
   return {
+    rrule: "FREQ=DAILY",
+    mode: "done",
     workspaceId: world.workspaces.otr,
     projectId: SPARE_RESOURCES.otrProject,
     boardId: ajeno.boardId,

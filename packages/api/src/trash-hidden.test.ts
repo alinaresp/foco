@@ -37,6 +37,8 @@ const CHECKED = [
   "notifications",
   "people",
   "projects",
+  // En la papelera ni se cambia ni crea otra (recurrences/run.test.ts).
+  "recurrences",
   // Nunca las encuentra, ni por su clave (search.trash-hidden, search/find.test.ts).
   "search",
   "session",

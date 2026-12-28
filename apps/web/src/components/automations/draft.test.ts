@@ -115,6 +115,52 @@ test("si alguien de los elegidos ya no puede verlo, hay que quitarlo antes de gu
   }
 });
 
+test("no deja mover a una columna de un tablero en el que la tarea no puede estar", () => {
+  const [OTHER, THERE] = [id(21), id(22)];
+  const two: AutomationOptions = {
+    ...options,
+    boards: [
+      ...options.boards,
+      {
+        boardId: OTHER,
+        name: "Taller",
+        columns: [{ columnId: THERE, name: "Hecho", category: "done" }],
+      },
+    ],
+  };
+  const rule = (conditions: unknown[], to: unknown) =>
+    toDraft(
+      automationRule.parse({
+        trigger: { type: "column_changed", to: { columnId: COLUMN } },
+        conditions,
+        actions: [{ type: "move", to }],
+      }),
+      two,
+    );
+  const elsewhere = { unfinished: "action-0", elsewhere: true };
+  const here = { type: "board", boardId: BOARD };
+  expect(toRule(rule([here], { columnId: THERE }), two)).toEqual(elsewhere as never);
+  const inColumn = { type: "column", in: { columnId: COLUMN } };
+  expect(toRule(rule([inColumn], { columnId: THERE }), two)).toEqual(elsewhere as never);
+  for (const [conditions, to] of [
+    [[here], { columnId: COLUMN }],
+    [[here], { category: "done" }],
+    [[], { columnId: THERE }],
+  ] as const) {
+    expect(toRule(rule([...conditions], to), two)).toHaveProperty("rule");
+  }
+});
+
+test("lo que se borra con el constructor abierto señala su parte", () => {
+  const draft = toDraft({ ...full, conditions: [full.conditions[8]!] }, options);
+  const fields = options.fields.map((field) => ({
+    ...field,
+    options: field.options.map((one) => ({ ...one, optionId: id(30) })),
+  }));
+  expect(toRule(draft, { ...options, fields })).toEqual({ unfinished: "condition-0" });
+  expect(toRule(draft, { ...options, tags: [] })).toEqual({ unfinished: "action-2" });
+});
+
 test("una nueva pide lo que falta", () => {
   expect(toRule(newRule(), none)).toEqual({ unfinished: "action-0" });
   const draft = newRule();

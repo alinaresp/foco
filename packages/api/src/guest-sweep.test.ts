@@ -163,6 +163,8 @@ const plain = (): Values => ({
   done: true,
   enabled: true,
   rule: RULE,
+  rrule: "FREQ=DAILY",
+  mode: "done",
   watching: true,
   from: "2026-12-01",
   to: "2026-12-31",

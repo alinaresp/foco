@@ -13,6 +13,7 @@ export default defineConfig({
     "./src/db/schema/dependencies.ts",
     "./src/db/schema/fields.ts",
     "./src/db/schema/automations.ts",
+    "./src/db/schema/recurrences.ts",
     "./src/db/schema/comments.ts",
     "./src/db/schema/attachments.ts",
     "./src/db/schema/focus.ts",

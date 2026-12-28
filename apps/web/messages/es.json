@@ -648,6 +648,58 @@
     "scheduleInvalid": "Revisa las fechas y la estimación (hasta 60 000 minutos).",
     "saveSchedule": "Guardar fechas y estimación",
     "scheduleSaved": "Fechas y estimación guardadas.",
+    "repeat": {
+      "title": "Repetición",
+      "open": "Repetir",
+      "change": "Cambiar la repetición",
+      "stop": "Dejar de repetir",
+      "save": "Guardar repetición",
+      "cancel": "Cancelar",
+      "saving": "Guardando…",
+      "unit": "Se repite por",
+      "units": { "DAILY": "Días", "WEEKLY": "Semanas", "MONTHLY": "Meses", "YEARLY": "Años" },
+      "interval": "Cada cuántos",
+      "intervalInvalid": "Escribe un número del 1 al 99.",
+      "weekdays": "Qué días",
+      "weekdaysHint": "Sin elegir ninguno, el de la fecha de la tarea.",
+      "weekday": {
+        "MO": "lunes",
+        "TU": "martes",
+        "WE": "miércoles",
+        "TH": "jueves",
+        "FR": "viernes",
+        "SA": "sábado",
+        "SU": "domingo"
+      },
+      "monthDay": "Qué día del mes",
+      "monthDaySame": "El de la fecha de la tarea",
+      "monthDayLast": "El último",
+      "monthDayHint": "Los meses que no tienen ese día se saltan.",
+      "mode": "Crear la siguiente",
+      "modes": {
+        "done": "Al terminar esta",
+        "date": "En su fecha, aunque siga abierta"
+      },
+      "one": {
+        "DAILY": "Cada día",
+        "WEEKLY": "Cada semana",
+        "MONTHLY": "Cada mes",
+        "YEARLY": "Cada año"
+      },
+      "many": {
+        "DAILY": "Cada {n} días",
+        "WEEKLY": "Cada {n} semanas",
+        "MONTHLY": "Cada {n} meses",
+        "YEARLY": "Cada {n} años"
+      },
+      "onWeekdays": "Días: {days}",
+      "onMonthDay": "Día {day} del mes",
+      "onLastDay": "Último día del mes",
+      "next": {
+        "done": "Al terminar esta se crea la siguiente, para el {date}.",
+        "date": "La siguiente se crea el {date}, aunque esta siga abierta."
+      }
+    },
     "tags": "Tags",
     "noTags": "Sin tags",
     "noTagsYet": "Aún no hay tags que elegir.",
@@ -735,6 +787,7 @@
       "dependency_exists": "Ya hay una dependencia entre esas dos tareas: quítala antes de poner otra.",
       "dependency_cycle": "No se puede: las tareas se bloquearían entre sí.",
       "dependencies_limit": "Una tarea admite hasta 50 dependencias.",
+      "recurrence_never": "Así no hay ninguna fecha: elige otro día del mes u otro intervalo.",
       "task_changed": "La tarea ha cambiado de sitio mientras tanto. Inténtalo otra vez."
     },
     "attachments": {
@@ -958,6 +1011,7 @@
       "peopleLimit": "Son las {count} que admite una acción.",
       "permissions": "Actúa con los permisos de quien la crea. Si los pierde, se pausa y se avisa a quien gestiona las automatizaciones.",
       "unfinished": "Falta algo por elegir o hay algo que no vale en esta parte.",
+      "elsewhere": "Esa columna es de otro tablero que el de las condiciones, y mover no cambia de tablero.",
       "activate": "Activar",
       "save": "Guardar cambios",
       "saving": "Guardando…",
@@ -1477,6 +1531,9 @@
         "field_changed": "cambió un campo",
         "dependency_added": "añadió una dependencia",
         "dependency_removed": "quitó una dependencia",
+        "recurrence_set": "cambió cada cuánto se repite",
+        "recurrence_cleared": "dejó de repetirla",
+        "recurred": "creó la siguiente tarea",
         "watched": "empezó a observar la tarea",
         "unwatched": "dejó de observar la tarea",
         "moved": "movió la tarea",

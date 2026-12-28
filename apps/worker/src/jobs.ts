@@ -35,17 +35,25 @@ function linkTo(appUrl: string, { resource }: NotificationEmail): string {
 export async function handleJobs(jobs: Jobs, deps: JobsDeps): Promise<void> {
   const { db, log, appUrl, mailer } = deps;
   // Crea los avisos que le tocan (TRD §7, punto 4).
-  await jobs.onEventProcess(async ({ eventId }) => {
+  await jobs.onEventProcess(async ({ eventId }, { last }) => {
     if ((await processEvent(db, { eventId })) === "skipped") {
       log.warn({ eventId }, "event.process de un evento que ya no existe o no valida");
       return;
     }
     // Las reglas a las que dispara, cada una en su transacción. Si una falla por
     // algo que no es suyo, se para: al repetirse el job sigue desde ella, y las siguientes no se
-    // adelantan. Las que ya se ejecutaron no lo hacen otra vez.
+    // adelantan. Las que ya se ejecutaron no lo hacen otra vez. En el último intento, las demás se
+    // ejecutan igual, y el job queda como fallido en el log.
+    const failures: unknown[] = [];
     for (const automationId of await dueAutomations(db, { eventId })) {
-      await runAutomation(db, { automationId, eventId });
+      try {
+        await runAutomation(db, { automationId, eventId });
+      } catch (error) {
+        if (!last) throw error;
+        failures.push(error);
+      }
     }
+    if (failures.length > 0) throw failures[0];
   });
   // Si toca mandarlo, y qué dice, se decide ahora: entre el aviso y el envío pudo perderse el acceso.
   await jobs.onNotificationEmail(async ({ notificationId }) => {

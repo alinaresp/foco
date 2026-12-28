@@ -22,10 +22,10 @@ import { useAutomationProblem } from "./problem";
 import { RuleSummary } from "./rule-summary";
 import { RunsList } from "./runs-list";
 
-/** Lo que cambia una regla, sus ejecuciones o lo que nombra. */
+/** Lo que cambia una regla o lo que nombra. */
 const CHANGES = /^(automation|board|column|field|tag|member|project|grant)\./;
-/** Las ejecuciones llevan el título de hoy de su tarea. */
-const CHANGES_TASK = /^task\.(updated|purged)$/;
+/** Lo que solo cambia las ejecuciones, que llevan el título de hoy de su tarea. */
+const CHANGES_RUNS = /^(automation\.ran|task\.(updated|purged))$/;
 const NEW_ID = "nueva-automatizacion";
 const editId = (automationId: string) => `editar-${automationId}`;
 const deleteId = (automationId: string) => `borrar-${automationId}`;
@@ -60,8 +60,8 @@ function View({ workspaceId, projects }: { workspaceId: string; projects: readon
   );
   useChannels([wsChannel(workspaceId)], {
     event: ({ type }) => {
-      if (CHANGES.test(type)) refresh();
-      else if (CHANGES_TASK.test(type)) refreshRuns();
+      if (CHANGES_RUNS.test(type)) refreshRuns();
+      else if (CHANGES.test(type)) refresh();
     },
     resync: refresh,
     lost: refresh,

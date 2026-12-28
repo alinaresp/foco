@@ -30,6 +30,7 @@ import { Comments } from "./comments";
 import { Description } from "./description";
 import { AddLine, EditableLine } from "./line-form";
 import { useProblemText } from "./problems";
+import { TaskRepeat } from "./repeat";
 import { ScheduleForm, ScheduleText } from "./schedule-form";
 import { UnsavedNotice } from "./unsaved";
 import { TaskActions } from "./task-actions";
@@ -43,6 +44,7 @@ const NOTHING: TaskDetail["allowed"] = {
   addSubtask: false,
   createTags: false,
   transfer: false,
+  repeat: false,
   restore: false,
   share: false,
 };
@@ -480,6 +482,8 @@ export function TaskView({
             <p className="text-sm">{t("dedicated", { time: duration(task.dedicatedMs) })}</p>
           )}
         </section>
+
+        <TaskRepeat key={`${taskId}-repetir`} task={task} save={save} />
 
         <section aria-label={t("tags")} className="flex flex-col gap-1">
           <SectionHeading>{t("tags")}</SectionHeading>

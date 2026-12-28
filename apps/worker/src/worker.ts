@@ -25,7 +25,9 @@ import {
   pingDb,
   purgeExpiredCredentials,
   purgeNotificationEmails,
+  dueRecurrences,
   purgeTrash,
+  runRecurrence,
   releaseQuarantined,
   socketSession,
   verifyToken,
@@ -62,6 +64,8 @@ export interface WorkerOptions {
   storage: Storage;
   /** Cada cuánto borra las sesiones y verificaciones caducadas y limpia los adjuntos; 1 h (TRD §9). */
   purgeMs?: number;
+  /** Cada cuánto se miran las tareas que se repiten. */
+  recurrenceMs?: number;
   /** Sin terminar una pasada del outbox durante más de esto, `/health` da 503; 2 min (TRD §13). */
   stallMs?: number;
   /** Sockets abiertos a la vez por una cuenta; `MAX_SOCKETS_PER_ACCOUNT`. */
@@ -514,6 +518,22 @@ export function startWorker(options: WorkerOptions): Worker {
   };
   purge();
   const purgeTimer = setInterval(purge, options.purgeMs ?? 3_600_000);
+  // Las tareas que se repiten (D120). Mirarlas cada poco, y no al terminar una, vale igual si el worker
+  // estaba parado, y deja un momento para deshacer. Una serie que falla no frena a las demás.
+  let repeating: Promise<void> | null = null;
+  const repeat = () => {
+    repeating ??= (async () => {
+      for (const recurrenceId of await dueRecurrences(db, {})) {
+        if (stopped) return;
+        await runRecurrence(db, { recurrenceId }).catch(report("crear la siguiente tarea"));
+      }
+    })()
+      .catch(report("tareas que se repiten"))
+      .finally(() => {
+        repeating = null;
+      });
+  };
+  const repeatTimer = setInterval(repeat, options.recurrenceMs ?? 10_000);
   const closeIdle = (nowMs = Date.now()) => {
     for (const ws of hub.all()) {
       if (!isIdle(ws.data.limits, nowMs)) continue;
@@ -536,6 +556,7 @@ export function startWorker(options: WorkerOptions): Worker {
       clearInterval(sweep);
       clearInterval(idle);
       clearInterval(purgeTimer);
+      clearInterval(repeatTimer);
       openGate();
       await listener?.stop();
       for (const ws of hub.all()) {
@@ -545,6 +566,7 @@ export function startWorker(options: WorkerOptions): Worker {
       await server.stop(true);
       await running?.catch(() => undefined);
       await purging;
+      await repeating;
     },
   };
 }

@@ -13,6 +13,7 @@ import * as fieldTables from "./schema/fields";
 import * as focusTables from "./schema/focus";
 import * as grantTables from "./schema/grants";
 import * as notificationTables from "./schema/notifications";
+import * as recurrenceTables from "./schema/recurrences";
 import * as tokenTables from "./schema/tokens";
 import * as workTables from "./schema/work";
 
@@ -29,6 +30,7 @@ export const schema = {
   ...fieldTables,
   ...focusTables,
   ...notificationTables,
+  ...recurrenceTables,
   ...tokenTables,
 };
 export type Schema = typeof schema;

@@ -27,6 +27,7 @@ import type { DueGroup } from "../../schemas/task-list";
 import { resolveProject } from "../../work/resolve";
 import { personFields, readersOf, type TaskPerson } from "../../work/people";
 import { dependenciesOf, type TaskDependency } from "../../work/dependencies";
+import { recurrenceOf, type TaskRecurrence } from "../../recurrences/view";
 import { type PreviousField, type TaskField, taskFieldsOf } from "../../work/fields";
 import { visibleTags } from "../../work/tag-visibility";
 import { resolveTask, shortTime } from "../../work/tasks";
@@ -76,6 +77,8 @@ export interface TaskDetail {
     createTags: boolean;
     /** A otro tablero: no una subtarea, ni quien solo tiene un grant de la tarea (FLUJO §10). */
     transfer: boolean;
+    /** De ella saldrán otras: hace falta escribir en el proyecto, y no ser una subtarea. */
+    repeat: boolean;
     /** Está en la papelera y puede volver; una subtarea, no antes que su padre. */
     restore: boolean;
     /** Ver y dar accesos a invitados: owner y admin, con sesión (PRD §6.4). */
@@ -93,6 +96,8 @@ export interface TaskDetail {
   fields: TaskField[];
   /** Los que conserva de otros proyectos en los que estuvo: solo se ven, y solo si se leen (DP-24). */
   previousFields: PreviousField[];
+  /** Cada cuánto se repite; `null` si no. */
+  recurrence: TaskRecurrence | null;
   /** Con las tareas que quien mira puede leer, sin las de la papelera. */
   dependencies: TaskDependency[];
   subtasks: { key: string; title: string; column: TaskColumn | null }[];
@@ -248,6 +253,7 @@ export const getTask = readUseCase(
         addSubtask,
         // Lo mismo que crear una subtarea: escribir en el proyecto y no ser una de ellas.
         transfer: write && addSubtask,
+        repeat: write && addSubtask,
         restore: task.trashed && mayWrite && !parentTrashed,
         // En un proyecto archivado se ven y se revocan los accesos; darlos lo rechaza `core`.
         share:
@@ -265,6 +271,7 @@ export const getTask = readUseCase(
           })),
       },
       ...(await taskFieldsOf(tx, actor, task)),
+      recurrence: await recurrenceOf(tx, task.taskId, calendar.today),
       dependencies: await dependenciesOf(tx, actor, task.taskId),
       column: columnOf(task.columnId),
       assignees,

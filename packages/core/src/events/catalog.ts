@@ -187,6 +187,10 @@ export const eventPayloads = {
   // Uno por cada una de las dos tareas, con la relación vista desde ella (D116).
   "task.dependency_added": dependencyChange,
   "task.dependency_removed": dependencyChange,
+  // Repetir (F4, D120). `recurred`, en la anterior: el sistema ha creado la siguiente, que es la que se repite.
+  "task.recurrence_set": z.strictObject({ title: z.string().min(1) }),
+  "task.recurrence_cleared": z.strictObject({ title: z.string().min(1) }),
+  "task.recurred": z.strictObject({ title: z.string().min(1) }),
   "checklist.created": z.strictObject({
     title: z.string().min(1),
     checklistId: uuid,
