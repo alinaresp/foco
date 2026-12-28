@@ -9,9 +9,13 @@ import type {
   AutomationRule,
   AutomationTrigger,
 } from "@foco/core/automation-forms";
+import { CRON_LAST_DAY, parseCron } from "@foco/core/automation-forms";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { FieldText } from "../fields/field-value";
+import { clock, WEEKDAY_NAME } from "./draft";
+
+const LIST = new Intl.ListFormat("es");
 
 /** Un nombre que puso alguien; sin él, lo que se eligió ya no existe. */
 function Named({ children }: { children: string | undefined }) {
@@ -54,9 +58,32 @@ function People({ userIds, options }: { userIds: readonly string[]; options: Aut
   ));
 }
 
+function ScheduleText({ cron }: { cron: string }) {
+  const t = useTranslations("automations.says");
+  const weekday = useTranslations("task.repeat.weekday");
+  const schedule = parseCron(cron);
+  if (schedule === null) return null;
+  const { hour, minute, weekdays, monthDay } = schedule;
+  const time = clock(hour, minute);
+  const days = LIST.format(weekdays.map((day) => weekday(WEEKDAY_NAME[day])));
+  return (
+    <span>
+      {weekdays.length > 0
+        ? t("weekly", { days, time })
+        : monthDay === null
+          ? t("daily", { time })
+          : monthDay === CRON_LAST_DAY
+            ? t("monthlyLast", { time })
+            : t("monthly", { day: monthDay, time })}
+    </span>
+  );
+}
+
 function Trigger({ trigger, options }: { trigger: AutomationTrigger; options: AutomationOptions }) {
   const t = useTranslations("automations.says");
   if (trigger.type === "task_created") return <span>{t("task_created")}</span>;
+  if (trigger.type === "due_soon") return <span>{t("due_soon")}</span>;
+  if (trigger.type === "schedule") return <ScheduleText cron={trigger.cron} />;
   if (trigger.type === "field_changed") {
     const field = options.fields.find(({ fieldId }) => fieldId === trigger.fieldId);
     return (

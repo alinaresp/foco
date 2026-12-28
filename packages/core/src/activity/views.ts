@@ -186,7 +186,7 @@ export async function activityOf(
                 WHERE last.id = ${before} AND last.workspace_id = ${scope.workspaceId})`,
             ),
         sql`${events.type} NOT LIKE 'pomodoro.%' AND ${events.type} NOT LIKE 'notification.%'
-          AND ${events.type} NOT IN ('automation.ran', 'automation.notified', 'task.due_soon')`,
+          AND ${events.type} NOT IN ('automation.ran', 'automation.notified', 'automation.due', 'task.due_soon')`,
         or(sql`${events.type} NOT LIKE 'attachment.%'`, eq(events.actorId, userId)),
         manages ? undefined : notInArray(events.type, [...MANAGERS_ONLY]),
         scope.kind === "workspace" ? undefined : or(isNull(events.taskId), isNotNull(tasks.id)),

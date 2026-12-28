@@ -27,9 +27,11 @@ const TRIGGERS = new Set<string>([
   "task.transferred",
   "task.field_changed",
 ] satisfies StoredEvent["type"][]);
+/** A una regla por horario o por vencimiento le toca: lo dice el sistema, y solo para ella. */
+const isDue = (event: StoredEvent) => event.type === "automation.due";
 /** Lo que mueve el sistema es lo de una columna borrada, quizá cientos de tareas: no dispara nada. */
 export const triggers = (event: StoredEvent): boolean =>
-  TRIGGERS.has(event.type) && event.actorClient !== "system";
+  isDue(event) || (TRIGGERS.has(event.type) && event.actorClient !== "system");
 
 const isAt = (place: AutomationPlace, columnId: string | null, facts: TaskFacts): boolean =>
   "columnId" in place
@@ -54,6 +56,13 @@ function fires(trigger: AutomationTrigger, event: StoredEvent, facts: TaskFacts)
     }
     case "field_changed":
       return event.type === "task.field_changed" && event.payload.fieldId === trigger.fieldId;
+    case "due_soon":
+    case "schedule": {
+      // Pudo terminarse entre que le tocó y ahora.
+      const category = facts.columnId === null ? undefined : facts.categories.get(facts.columnId);
+      if (category === undefined || category === "done" || category === "closed") return false;
+      return event.type === "automation.due" && event.payload.trigger === trigger.type;
+    }
   }
 }
 

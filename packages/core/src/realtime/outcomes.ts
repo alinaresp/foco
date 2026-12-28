@@ -75,6 +75,7 @@ export const MANAGERS_ONLY: ReadonlySet<string> = new Set<string>([
   "automation.paused",
   "automation.ran",
   "automation.notified",
+  "automation.due",
   // A quién se avisa: a cada uno le llega su aviso.
   "task.due_soon",
 ]);

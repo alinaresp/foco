@@ -125,11 +125,15 @@ export const dueNotices = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     dueDate: date("due_date", { mode: "string" }).notNull(),
     dueTime: time("due_time"),
+    /** El `task.due_soon` que lo lleva: repetir el job de otro no avisa ni lo borra. Sin FK, como en
+     * `events`. */
+    eventId: uuid("event_id"),
   },
   (table) => [
     unique("due_notices_once")
       .on(table.taskId, table.userId, table.dueDate, table.dueTime)
       .nullsNotDistinct(),
+    index("due_notices_event_idx").on(table.eventId),
     index("due_notices_user_idx").on(table.userId),
   ],
 );

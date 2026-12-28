@@ -27,6 +27,8 @@ import {
   purgeNotificationEmails,
   dueRecurrences,
   dueReminders,
+  fireAutomation,
+  timedAutomations,
   remindDue,
   purgeTrash,
   runRecurrence,
@@ -68,6 +70,8 @@ export interface WorkerOptions {
   purgeMs?: number;
   /** Cada cuánto se miran las tareas que se repiten. */
   recurrenceMs?: number;
+  /** Cada cuánto se miran las automatizaciones por horario y por vencimiento. */
+  automationMs?: number;
   /** Cada cuánto se mira qué vence pronto. */
   reminderMs?: number;
   /** Sin terminar una pasada del outbox durante más de esto, `/health` da 503; 2 min (TRD §13). */
@@ -552,6 +556,20 @@ export function startWorker(options: WorkerOptions): Worker {
         reminding = null;
       });
   };
+  let firing: Promise<void> | null = null;
+  const fire = () => {
+    firing ??= (async () => {
+      for (const automationId of await timedAutomations(db, {})) {
+        if (stopped) return;
+        await fireAutomation(db, { automationId }).catch(report("disparar una automatización"));
+      }
+    })()
+      .catch(report("automatizaciones por tiempo"))
+      .finally(() => {
+        firing = null;
+      });
+  };
+  const fireTimer = setInterval(fire, options.automationMs ?? 10_000);
   const reminderTimer = setInterval(remind, options.reminderMs ?? 60_000);
   const closeIdle = (nowMs = Date.now()) => {
     for (const ws of hub.all()) {
@@ -577,6 +595,7 @@ export function startWorker(options: WorkerOptions): Worker {
       clearInterval(purgeTimer);
       clearInterval(repeatTimer);
       clearInterval(reminderTimer);
+      clearInterval(fireTimer);
       openGate();
       await listener?.stop();
       for (const ws of hub.all()) {
@@ -587,6 +606,7 @@ export function startWorker(options: WorkerOptions): Worker {
       await running?.catch(() => undefined);
       await purging;
       await reminding;
+      await firing;
       await repeating;
     },
   };

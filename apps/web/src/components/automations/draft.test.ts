@@ -178,3 +178,22 @@ test("al cambiar de proyecto se quita lo del anterior y se queda lo demás", () 
   expect([move!.place, assign!.userIds, notify!.assignees]).toEqual(["", [], true]);
   expect(comment!.template).toBe("Lista: {{tarea}}");
 });
+
+test("por horario: ida y vuelta, y sin hora o sin días está sin terminar", () => {
+  const actions = [{ type: "notify", userIds: [ANA], assignees: false }];
+  for (const cron of ["0 9 * * *", "30 17 * * 1,5,0", "5 0 31 * *", "0 8 L * *"]) {
+    const rule = automationRule.parse({
+      trigger: { type: "schedule", cron },
+      conditions: [],
+      actions,
+    });
+    expect(toRule(toDraft(rule, options), options)).toEqual({ rule });
+  }
+  const due = automationRule.parse({ trigger: { type: "due_soon" }, conditions: [], actions });
+  const draft = toDraft(due, options);
+  expect(toRule(draft, options)).toEqual({ rule: due });
+  for (const over of [{ time: "" }, { every: "week" as const }]) {
+    const trigger = { ...draft.trigger, type: "schedule" as const, ...over };
+    expect(toRule({ ...draft, trigger }, options)).toEqual({ unfinished: "trigger" });
+  }
+});

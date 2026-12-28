@@ -56,10 +56,7 @@ export const remindDue = writeUseCase(
       .filter(({ told, timeZone }) => !told && isDueSoon({ dueDate, dueTime }, timeZone, now))
       .map(({ userId }) => userId);
     if (userIds.length === 0) throw new NothingChanged(0);
-    await tx
-      .insert(dueNotices)
-      .values(userIds.map((userId) => ({ taskId: task.taskId, userId, dueDate, dueTime })));
-    await emit({
+    const { id: eventId } = await emit({
       type: "task.due_soon",
       workspaceId: task.workspaceId,
       projectId: task.projectId,
@@ -68,6 +65,11 @@ export const remindDue = writeUseCase(
       actor: eventActor(SYSTEM),
       payload: { title: task.title, dueDate, dueTime: shortTime(dueTime), userIds },
     });
+    await tx
+      .insert(dueNotices)
+      .values(
+        userIds.map((userId) => ({ taskId: task.taskId, userId, dueDate, dueTime, eventId })),
+      );
     return userIds.length;
   },
 );

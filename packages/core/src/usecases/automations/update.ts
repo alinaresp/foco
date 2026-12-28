@@ -10,6 +10,7 @@ import {
   parseRule,
   type RuleInput,
 } from "../../automations/rules";
+import { firstRun } from "../../automations/schedule";
 import { automations } from "../../db/schema/automations";
 import { Conflict } from "../../errors";
 import { eventActor } from "../../events/actor";
@@ -45,9 +46,14 @@ export const updateAutomation = writeUseCase(
     ) {
       throw new NothingChanged({ changed: false });
     }
+    // Cambiar solo el nombre no se salta la vez que le tocaba.
+    const restarted = !isDeepStrictEqual(rule, automation.rule) || enabled !== automation.enabled;
+    const nextAt = restarted
+      ? { nextAt: enabled ? await firstRun(tx, rule, automation.createdBy) : null }
+      : {};
     await tx
       .update(automations)
-      .set({ name, rule, enabled, paused })
+      .set({ name, rule, enabled, paused, ...nextAt })
       .where(eq(automations.id, automation.automationId));
     await emit({
       type: "automation.updated",

@@ -4,8 +4,11 @@
 import { z } from "zod";
 import { columnCategory, taskPriority } from "../work/values";
 import { FIELD_NUMBER_MAX, FIELD_TEXT_MAX } from "./field";
+import { parseCron } from "./schedule";
 import { visibleName } from "./structure";
 import { markdownText, visible } from "./task";
+
+export * from "./schedule";
 
 export const AUTOMATION_NAME_MAX = 80;
 export const AUTOMATIONS_PER_PROJECT = 50;
@@ -16,6 +19,8 @@ export const PEOPLE_PER_ACTION = 20;
 export const CHAIN_DEPTH_MAX = 5;
 /** Y ejecuciones en total: con muchas reglas que se disparan entre sí, la profundidad sola no basta. */
 export const CHAIN_RUNS_MAX = 100;
+/** Tareas sobre las que actúa una regla cada vez que le toca por horario (PRD DP-30). */
+export const TASKS_PER_FIRING = 100;
 /** Ejecuciones de una regla que se dan cada vez. */
 export const RUNS_PER_PAGE = 20;
 /** Con sus variables sustituidas y escapadas, un comentario de una regla cabe siempre en
@@ -45,6 +50,13 @@ export const automationTrigger = z.discriminatedUnion("type", [
   /** `to`, a cuál; `null`, a cualquiera. */
   z.strictObject({ type: z.literal("column_changed"), to: place.nullable() }),
   z.strictObject({ type: z.literal("field_changed"), fieldId: uuid }),
+  /** Una tarea abierta está a punto de vencer. */
+  z.strictObject({ type: z.literal("due_soon") }),
+  /** A esa hora, en la zona de quien la creó, sobre las tareas abiertas que cumplan las condiciones. */
+  z.strictObject({
+    type: z.literal("schedule"),
+    cron: z.string().refine((text) => parseCron(text) !== null, { message: "horario no admitido" }),
+  }),
 ]);
 
 export const automationCondition = z.discriminatedUnion("type", [

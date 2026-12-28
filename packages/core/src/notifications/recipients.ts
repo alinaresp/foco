@@ -4,16 +4,16 @@
 // se borró, una mención que se quitó o una asignación que se deshizo ya no avisan.
 import { and, eq, inArray, or } from "drizzle-orm";
 import type { Tx } from "../db/client";
-import { member, user } from "../db/schema/auth";
+import { member } from "../db/schema/auth";
 import { comments, mentions, taskWatchers } from "../db/schema/comments";
-import { columns, taskAssignees, tasks } from "../db/schema/work";
+import { taskAssignees } from "../db/schema/work";
 import { taskReaders } from "../comments/mentions";
 import { NotFound } from "../errors";
 import type { StoredEvent } from "../events/outbox";
 import { readersOf } from "../work/people";
 import { resolveProject } from "../work/resolve";
-import { type ResolvedTask, resolveTask, shortTime } from "../work/tasks";
-import { isDueSoon } from "./due";
+import { type ResolvedTask, resolveTask } from "../work/tasks";
+import { dueRecipients } from "./due-recipients";
 import type { NotificationKind } from "./values";
 
 export interface Notices {
@@ -112,30 +112,8 @@ async function ofTask(
     }
     case "automation.notified":
       return { commentId: null, candidates: [["automation", event.payload.userIds]] };
-    case "task.due_soon": {
-      const { dueDate, dueTime, userIds } = event.payload;
-      const [current] = await tx
-        .select({ dueDate: tasks.dueDate, dueTime: tasks.dueTime, category: columns.category })
-        .from(tasks)
-        .innerJoin(columns, eq(columns.id, tasks.columnId))
-        .where(eq(tasks.id, task.taskId));
-      // Se terminó, o vence otro día: de ese se avisará a su hora.
-      if (current === undefined || ["done", "closed"].includes(current.category)) return null;
-      if (current.dueDate !== dueDate || shortTime(current.dueTime) !== dueTime) return null;
-      const assigned = await tx
-        .select({ userId: taskAssignees.userId, timeZone: user.timezone })
-        .from(taskAssignees)
-        .innerJoin(user, eq(user.id, taskAssignees.userId))
-        .where(eq(taskAssignees.taskId, task.taskId));
-      // Procesado tarde, pudo llegar ya su día o su hora.
-      const still = assigned
-        .filter(
-          ({ userId, timeZone }) =>
-            userIds.includes(userId) && isDueSoon({ dueDate, dueTime }, timeZone, now),
-        )
-        .map(({ userId }) => userId);
-      return { commentId: null, candidates: [["due_soon", still]] };
-    }
+    case "task.due_soon":
+      return { commentId: null, candidates: [["due_soon", await dueRecipients(tx, event, now)]] };
     case "grant.created":
       return { commentId: null, candidates: [["shared", [event.payload.userId]]] };
     default:

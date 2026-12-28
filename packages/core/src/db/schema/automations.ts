@@ -4,11 +4,13 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  date,
   foreignKey,
   index,
   jsonb,
   pgTable,
   text,
+  time,
   timestamp,
   unique,
   uuid,
@@ -33,6 +35,8 @@ export const automations = pgTable(
     paused: boolean("paused").default(false).notNull(),
     /** Con sus permisos actúa. Nulo si la cuenta ya no existe: entonces no puede hacer nada. */
     createdBy: uuid("created_by").references(() => user.id, { onDelete: "set null" }),
+    /** Cuándo le toca, si es por horario. */
+    nextAt: timestamp("next_at", { withTimezone: true, mode: "string" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
       .defaultNow()
       .notNull(),
@@ -47,6 +51,27 @@ export const automations = pgTable(
     index("automations_created_by_idx").on(table.createdBy),
     check("automations_paused_is_off", sql`NOT (${table.paused} AND ${table.enabled})`),
     check("automations_rule_object", sql`jsonb_typeof(${table.rule}) = 'object'`),
+  ],
+);
+
+/** Por qué vencimientos se disparó ya una regla de vencimiento próximo en cada tarea (D122). */
+export const automationDueTasks = pgTable(
+  "automation_due_tasks",
+  {
+    automationId: uuid("automation_id")
+      .notNull()
+      .references(() => automations.id, { onDelete: "cascade" }),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    dueDate: date("due_date", { mode: "string" }).notNull(),
+    dueTime: time("due_time"),
+  },
+  (table) => [
+    unique("automation_due_tasks_once")
+      .on(table.automationId, table.taskId, table.dueDate, table.dueTime)
+      .nullsNotDistinct(),
+    index("automation_due_tasks_task_idx").on(table.taskId),
   ],
 );
 

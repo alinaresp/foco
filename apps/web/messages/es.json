@@ -891,7 +891,7 @@
   },
   "automations": {
     "title": "Automatizaciones",
-    "intro": "Reglas que hacen algo por ti cuando cambia una tarea. Cada una es de un proyecto.",
+    "intro": "Reglas que hacen algo por ti cuando cambia una tarea, cuando va a vencer o a una hora fija. Cada una es de un proyecto.",
     "new": "Nueva automatización",
     "noProjects": "Crea antes un proyecto: cada automatización es de uno.",
     "empty": "Aún no hay automatizaciones. Crea la primera.",
@@ -935,6 +935,11 @@
       "column_changed": "Una tarea cambia de columna",
       "arrives": "Una tarea llega a",
       "field_changed": "Cambia el campo",
+      "due_soon": "Una tarea está a punto de vencer",
+      "daily": "Cada día a las {time}",
+      "weekly": "Cada {days}, a las {time}",
+      "monthly": "El día {day} de cada mes, a las {time}",
+      "monthlyLast": "El último día de cada mes, a las {time}",
       "priority": "Su prioridad es",
       "column": "Está en",
       "board": "Está en el tablero",
@@ -966,7 +971,23 @@
       "triggers": {
         "task_created": "Se crea una tarea",
         "column_changed": "Una tarea cambia de columna",
-        "field_changed": "Cambia un campo"
+        "field_changed": "Cambia un campo",
+        "due_soon": "Una tarea está a punto de vencer",
+        "schedule": "A una hora fija"
+      },
+      "every": "Cada cuánto",
+      "everyOne": {
+        "day": "Cada día",
+        "week": "Unos días de la semana",
+        "month": "Un día del mes"
+      },
+      "time": "Hora",
+      "weekdays": "Qué días",
+      "monthDay": "Día del mes",
+      "lastDay": "El último",
+      "about": {
+        "due_soon": "El día anterior a las 9:00, o 24 horas antes si la tarea tiene hora, en la zona horaria de quien crea la automatización. Solo tareas sin terminar.",
+        "schedule": "Actúa en las tareas sin terminar que cumplan las condiciones, hasta 100 cada vez, a esa hora en la zona horaria de quien crea la automatización. Un mes sin ese día se salta."
       },
       "toColumn": "Llega a",
       "anyColumn": "Cualquier columna",

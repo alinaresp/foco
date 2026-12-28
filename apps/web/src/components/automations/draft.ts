@@ -10,10 +10,23 @@ import {
   type AutomationRule,
   type AutomationTrigger,
   automationTrigger,
+  CRON_LAST_DAY,
+  CRON_WEEKDAYS,
+  cronText,
+  type CronWeekday,
+  parseCron,
 } from "@foco/core/automation-forms";
 import { parseNumber, typedNumber } from "../fields/format";
 
-export const TRIGGERS = ["task_created", "column_changed", "field_changed"] as const;
+export const TRIGGERS = [
+  "task_created",
+  "column_changed",
+  "field_changed",
+  "due_soon",
+  "schedule",
+] as const;
+/** Cada cuánto, por horario. */
+export const EVERY = ["day", "week", "month"] as const;
 export const CONDITIONS = ["priority", "column", "board", "tag", "field"] as const;
 export const ACTIONS = ["move", "assign", "add_tag", "comment", "notify"] as const;
 export const CATEGORIES = ["not_started", "active", "done", "closed"] as const;
@@ -25,6 +38,12 @@ export interface TriggerDraft {
   /** Una columna, `category:<categoría>` o `ANYWHERE`. */
   place: string;
   fieldId: string;
+  every: (typeof EVERY)[number];
+  weekdays: readonly CronWeekday[];
+  /** De 1 a 31, o `CRON_LAST_DAY`. */
+  monthDay: string;
+  /** `HH:MM`. */
+  time: string;
 }
 export interface ConditionDraft {
   id: number;
@@ -55,6 +74,10 @@ export const newTrigger = (): TriggerDraft => ({
   type: "task_created",
   place: ANYWHERE,
   fieldId: "",
+  every: "day",
+  weekdays: [],
+  monthDay: "1",
+  time: "09:00",
 });
 export const newCondition = (id: number): ConditionDraft => ({
   id,
@@ -89,6 +112,32 @@ const placeText = (place: AutomationPlace): string =>
 const placeOf = (text: string): unknown =>
   text.startsWith(CATEGORY) ? { category: text.slice(CATEGORY.length) } : { columnId: text };
 
+/** Con su nombre en `task.repeat.weekday`. */
+export const WEEKDAY_NAME = {
+  1: "MO",
+  2: "TU",
+  3: "WE",
+  4: "TH",
+  5: "FR",
+  6: "SA",
+  0: "SU",
+} as const satisfies Record<CronWeekday, string>;
+export const clock = (hour: number, minute: number) =>
+  [hour, minute].map((part) => String(part).padStart(2, "0")).join(":");
+
+/** Vacío si falta la hora o qué días. */
+function cronOf({ every, weekdays, monthDay, time }: TriggerDraft): string {
+  const at = /^(\d{2}):(\d{2})/.exec(time);
+  if (at === null || (every === "week" && weekdays.length === 0)) return "";
+  const day = monthDay === CRON_LAST_DAY ? CRON_LAST_DAY : Number(monthDay);
+  return cronText({
+    hour: Number(at[1]),
+    minute: Number(at[2]),
+    weekdays: every === "week" ? CRON_WEEKDAYS.filter((one) => weekdays.includes(one)) : [],
+    monthDay: every === "month" ? day : null,
+  });
+}
+
 export function toDraft(rule: AutomationRule, options: AutomationOptions): RuleDraft {
   const columnIds = new Set(
     options.boards.flatMap((board) => board.columns.map(({ columnId }) => columnId)),
@@ -106,6 +155,15 @@ export function toDraft(rule: AutomationRule, options: AutomationOptions): RuleD
   }
   if (rule.trigger.type === "field_changed") {
     trigger.fieldId = known(fieldIds, rule.trigger.fieldId);
+  }
+
+  const schedule = rule.trigger.type === "schedule" ? parseCron(rule.trigger.cron) : null;
+  if (schedule !== null) {
+    const { hour, minute, weekdays, monthDay } = schedule;
+    trigger.time = clock(hour, minute);
+    trigger.weekdays = weekdays;
+    trigger.every = weekdays.length > 0 ? "week" : monthDay === null ? "day" : "month";
+    if (monthDay !== null) trigger.monthDay = String(monthDay);
   }
 
   const conditions = rule.conditions.map((condition, id): ConditionDraft => {
@@ -184,12 +242,13 @@ function triggerOf(draft: TriggerDraft, options: AutomationOptions): AutomationT
   const { type } = draft;
   const place = present(options).place(draft.place);
   const fieldId = present(options).field(draft.fieldId);
-  const written =
-    type === "task_created"
-      ? { type }
-      : type === "field_changed"
-        ? { type, fieldId }
-        : { type, to: place === ANYWHERE ? null : placeOf(place) };
+  const written = {
+    task_created: { type },
+    column_changed: { type, to: place === ANYWHERE ? null : placeOf(place) },
+    field_changed: { type, fieldId },
+    due_soon: { type },
+    schedule: { type, cron: cronOf(draft) },
+  }[type];
   return automationTrigger.safeParse(written).data;
 }
 

@@ -260,6 +260,13 @@
       "when": 1798423527964,
       "tag": "0036_due_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798425133194,
+      "tag": "0037_automation_schedule",
+      "breakpoints": true
     }
   ]
 }

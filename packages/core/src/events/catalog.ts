@@ -120,6 +120,12 @@ export const eventPayloads = {
     title: z.string().min(1),
     reason: z.string().min(1).nullable(),
   }),
+  /** A una regla por horario o por vencimiento le toca esa tarea: `automations.run` la ejecuta. */
+  "automation.due": z.strictObject({
+    automationId: uuid,
+    trigger: z.enum(["due_soon", "schedule"]),
+    title: z.string().min(1),
+  }),
   /** Lo que hace la acción de notificar: a quién avisar de esa tarea. */
   "automation.notified": z.strictObject({ title: z.string().min(1), userIds: z.array(uuid) }),
   "column.created": z.strictObject({

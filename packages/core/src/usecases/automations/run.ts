@@ -109,6 +109,9 @@ export const runAutomation = writeUseCase(
     const id = uuidOrNull(input.automationId);
     if (id === null || projectId === null || taskId === null) throw skipped();
 
+    // Le tocaba a otra.
+    if (event.type === "automation.due" && event.payload.automationId !== id) throw skipped();
+
     // Con el proyecto en `FOR SHARE`: nadie cambia la regla hasta que esto confirme.
     const task = await resolveProject(tx, projectId, "share")
       .then(() => writableTask(tx, { via: "system" }, taskId))

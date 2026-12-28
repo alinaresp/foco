@@ -8,6 +8,8 @@ import {
   type AutomationRule,
   automationName,
   CONDITIONS_PER_RULE,
+  CRON_LAST_DAY,
+  CRON_WEEKDAYS,
   PEOPLE_PER_ACTION,
   TEMPLATE_VARIABLES,
 } from "@foco/core/automation-forms";
@@ -29,6 +31,7 @@ import {
   categoryPlace,
   type ConditionDraft,
   CONDITIONS,
+  EVERY,
   forOtherProject,
   newAction,
   newCondition,
@@ -38,6 +41,7 @@ import {
   toRule,
   type TriggerDraft,
   TRIGGERS,
+  WEEKDAY_NAME,
 } from "./draft";
 import { useAutomationProblem } from "./problem";
 
@@ -145,6 +149,70 @@ interface PartProps<T> {
   onChange: (next: T) => void;
 }
 
+const MONTH_DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1));
+
+function SchedulePart({
+  draft,
+  id,
+  onChange,
+}: Pick<PartProps<TriggerDraft>, "draft" | "id" | "onChange">) {
+  const t = useTranslations("automations.builder");
+  const weekday = useTranslations("task.repeat.weekday");
+  return (
+    <>
+      <Choose
+        id={`${id}-cada`}
+        label={t("every")}
+        value={draft.every}
+        choices={EVERY.map((one) => ({ value: one, name: t(`everyOne.${one}`) }))}
+        onChange={(value) =>
+          onChange({ ...draft, every: EVERY.find((one) => one === value) ?? draft.every })
+        }
+      />
+      {draft.every === "month" ? (
+        <Choose
+          id={`${id}-dia`}
+          label={t("monthDay")}
+          value={draft.monthDay}
+          choices={[
+            ...MONTH_DAYS.map((day) => ({ value: day, name: day, user: true })),
+            { value: CRON_LAST_DAY, name: t("lastDay") },
+          ]}
+          onChange={(monthDay) => onChange({ ...draft, monthDay })}
+        />
+      ) : null}
+      <TextField
+        id={`${id}-hora`}
+        label={t("time")}
+        type="time"
+        value={draft.time}
+        onChange={(event) => onChange({ ...draft, time: event.target.value })}
+      />
+      {draft.every === "week" ? (
+        <fieldset className="flex min-w-0 flex-col gap-1 sm:col-span-2">
+          <legend className="text-sm font-semibold">{t("weekdays")}</legend>
+          <div className="flex flex-wrap gap-x-4">
+            {CRON_WEEKDAYS.map((day) => (
+              <label key={day} className="flex min-h-11 min-w-11 items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="size-5 shrink-0"
+                  checked={draft.weekdays.includes(day)}
+                  onChange={(event) => {
+                    const rest = draft.weekdays.filter((one) => one !== day);
+                    onChange({ ...draft, weekdays: event.target.checked ? [...rest, day] : rest });
+                  }}
+                />
+                {weekday(WEEKDAY_NAME[day])}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
+    </>
+  );
+}
+
 function TriggerPart({ draft, options, id, errorId, onChange }: PartProps<TriggerDraft>) {
   const t = useTranslations("automations.builder");
   const places = usePlaces(options);
@@ -177,6 +245,12 @@ function TriggerPart({ draft, options, id, errorId, onChange }: PartProps<Trigge
           choices={fieldChoices(options)}
           onChange={(fieldId) => onChange({ ...draft, fieldId })}
         />
+      ) : null}
+      {draft.type === "schedule" ? (
+        <SchedulePart draft={draft} id={id} onChange={onChange} />
+      ) : null}
+      {draft.type === "schedule" || draft.type === "due_soon" ? (
+        <p className="text-muted-foreground text-sm sm:col-span-2">{t(`about.${draft.type}`)}</p>
       ) : null}
     </div>
   );

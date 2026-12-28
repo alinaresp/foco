@@ -21,6 +21,7 @@ export const dueAutomations = readUseCase(
     const [row] = await tx.select(storedColumns).from(events).where(eq(events.id, input.eventId));
     const event = row === undefined ? null : parseStored(row);
     if (event === null || typeof event === "string" || !triggers(event)) return [];
+    if (event.type === "automation.due") return [event.payload.automationId];
     const trigger = TRIGGER_OF[event.type];
     if (event.projectId === null || trigger === undefined) return [];
     // Recolocarla en su columna no es cambiar de columna.

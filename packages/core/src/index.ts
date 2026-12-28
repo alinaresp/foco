@@ -111,6 +111,7 @@ export {
   listAutomationRuns,
 } from "./usecases/automations/runs";
 export type { AutomationRule } from "./schemas/automation";
+export { fireAutomation, timedAutomations } from "./automations/schedule";
 export { dueAutomations } from "./usecases/automations/due";
 export { runAutomation } from "./usecases/automations/run";
 export { processEvent } from "./usecases/events/process";

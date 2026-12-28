@@ -1,7 +1,7 @@
 // Un vencimiento del que al final no se avisó: se había apuntado al encolarlo (`notifications.remind`), y al
 // procesarlo la tarea estaba terminada, vencía otro día o ya no era suya. Se borra el apunte, para avisar si
 // vuelve a tocar. No es un cambio de dominio, así que no lleva evento.
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { taskReaders } from "../comments/mentions";
 import type { Db } from "../db/client";
 import { events } from "../db/schema/events";
@@ -18,7 +18,7 @@ export function releaseDueNotices(db: Db, input: { eventId: string }): Promise<v
     const event = row === undefined ? null : parseStored(row);
     if (event === null || typeof event === "string") return;
     if (event.type !== "task.due_soon" || event.taskId === null) return;
-    const { dueDate, dueTime, userIds } = event.payload;
+    const { userIds } = event.payload;
     const task = await resolveTask(tx, event.taskId).catch((error: unknown) => {
       if (error instanceof NotFound) return null;
       throw error;
@@ -36,13 +36,6 @@ export function releaseDueNotices(db: Db, input: { eventId: string }): Promise<v
     if (missed.length === 0) return;
     await tx
       .delete(dueNotices)
-      .where(
-        and(
-          eq(dueNotices.taskId, task.taskId),
-          inArray(dueNotices.userId, missed),
-          eq(dueNotices.dueDate, dueDate),
-          sql`${dueNotices.dueTime} IS NOT DISTINCT FROM ${dueTime}::time`,
-        ),
-      );
+      .where(and(eq(dueNotices.eventId, event.id), inArray(dueNotices.userId, missed)));
   });
 }

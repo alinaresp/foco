@@ -163,4 +163,25 @@ test("una regla del constructor se ejecuta y sale en sus ejecuciones", async ({
   await renamed.getByRole("button", { name: "Sí, borrar" }).click();
   await expect(page.getByText("Aún no hay automatizaciones")).toBeVisible();
   await expect(create).toBeFocused();
+
+  // Por horario: sin elegir días no se guarda, y se lee cuándo le toca.
+  await create.click();
+  await form.getByLabel("Nombre").fill("Repaso");
+  await form.getByLabel("Disparador").selectOption({ label: "A una hora fija" });
+  await form.getByLabel("Cada cuánto").selectOption({ label: "Unos días de la semana" });
+  await form.getByLabel("Hora", { exact: true }).fill("08:30");
+  await first.getByLabel("Acción", { exact: true }).selectOption({ label: "Comentar" });
+  await first.getByLabel("Comentario", { exact: true }).fill("Toca repasarla");
+  await activate.click();
+  await expect(form.getByText("Falta algo por elegir")).toBeVisible();
+  await form.getByLabel("lunes").check();
+  await form.getByLabel("viernes").check();
+  await clean(page);
+  await phone(page);
+  await activate.click();
+  const timed = rules.getByRole("listitem").filter({ hasText: "Repaso" }).first();
+  await expect(timed).toContainText("Cada lunes y viernes, a las 08:30");
+  await timed.getByRole("button", { name: "Editar la automatización Repaso" }).click();
+  await expect(edit.getByLabel("viernes")).toBeChecked();
+  await expect(edit.getByLabel("Hora", { exact: true })).toHaveValue("08:30");
 });

@@ -2,6 +2,7 @@
 import { count, eq } from "drizzle-orm";
 import type { Actor } from "../../auth/can";
 import { manageRulesOf, parseName, parseRule, type RuleInput } from "../../automations/rules";
+import { firstRun } from "../../automations/schedule";
 import { automations } from "../../db/schema/automations";
 import { Conflict, Forbidden } from "../../errors";
 import { eventActor } from "../../events/actor";
@@ -33,6 +34,7 @@ export const createAutomation = writeUseCase(
         name,
         rule,
         createdBy: actor.userId,
+        nextAt: await firstRun(tx, rule, actor.userId),
       })
       .returning({ id: automations.id });
     const automationId = row!.id;

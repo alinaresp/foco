@@ -12,6 +12,7 @@ export type ActivityKind =
       | "workspace.deleted"
       | "automation.ran"
       | "automation.notified"
+      | "automation.due"
       | "task.watching_changed"
       | "task.due_soon"
     >
