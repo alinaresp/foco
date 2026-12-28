@@ -23,6 +23,11 @@ export function activityPath(workspaceSlug: string): string {
   return `/w/${encodeURIComponent(workspaceSlug)}/actividad`;
 }
 
+/** Las automatizaciones del workspace. */
+export function automationsPath(workspaceSlug: string): string {
+  return `/w/${encodeURIComponent(workspaceSlug)}/automatizaciones`;
+}
+
 /** La vista de papelera del workspace. */
 export function trashPath(workspaceSlug: string): string {
   return `/w/${encodeURIComponent(workspaceSlug)}/papelera`;

@@ -40,17 +40,12 @@ export async function handleJobs(jobs: Jobs, deps: JobsDeps): Promise<void> {
       log.warn({ eventId }, "event.process de un evento que ya no existe o no valida");
       return;
     }
-    // Las reglas a las que dispara, cada una en su transacción. Que una falle no deja a las demás sin
-    // ejecutar: el job se repite, y las que ya se ejecutaron no lo hacen otra vez.
-    let failed: { error: unknown } | null = null;
+    // Las reglas a las que dispara, cada una en su transacción. Si una falla por
+    // algo que no es suyo, se para: al repetirse el job sigue desde ella, y las siguientes no se
+    // adelantan. Las que ya se ejecutaron no lo hacen otra vez.
     for (const automationId of await dueAutomations(db, { eventId })) {
-      try {
-        await runAutomation(db, { automationId, eventId });
-      } catch (error) {
-        failed ??= { error };
-      }
+      await runAutomation(db, { automationId, eventId });
     }
-    if (failed !== null) throw failed.error;
   });
   // Si toca mandarlo, y qué dice, se decide ahora: entre el aviso y el envío pudo perderse el acceso.
   await jobs.onNotificationEmail(async ({ notificationId }) => {

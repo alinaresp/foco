@@ -59,9 +59,8 @@ export const automationRuns = pgTable(
     id: uuid("id")
       .default(sql`uuidv7()`)
       .primaryKey(),
-    automationId: uuid("automation_id")
-      .notNull()
-      .references(() => automations.id, { onDelete: "cascade" }),
+    /** Nula si se borró: sus ejecuciones siguen contando para el tope de su cadena. */
+    automationId: uuid("automation_id").references(() => automations.id, { onDelete: "set null" }),
     eventId: uuid("event_id")
       .notNull()
       .references(() => events.id, { onDelete: "cascade" }),

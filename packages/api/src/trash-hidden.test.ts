@@ -16,6 +16,9 @@ const CHECKED = [
   "activity",
   // Solo quita lo que uno subió y no ha publicado: no devuelve nada.
   "attachments",
+  // Reglas y su registro, solo de owner y admin; una regla no toca una tarea en la papelera
+  // (automations/run.test.ts).
+  "automations",
   "boards",
   "checklists",
   "columns",

@@ -16,6 +16,8 @@ export const PEOPLE_PER_ACTION = 20;
 export const CHAIN_DEPTH_MAX = 5;
 /** Y ejecuciones en total: con muchas reglas que se disparan entre sí, la profundidad sola no basta. */
 export const CHAIN_RUNS_MAX = 100;
+/** Ejecuciones de una regla que se dan cada vez. */
+export const RUNS_PER_PAGE = 20;
 /** Con sus variables sustituidas y escapadas, un comentario de una regla cabe siempre en
  * `COMMENT_MAX`: la más larga es un título de 200 caracteres, el doble si hay que escaparlos todos. */
 export const TEMPLATE_MAX = 1000;

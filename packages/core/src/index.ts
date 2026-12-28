@@ -100,6 +100,17 @@ export {
 export type { EventProcessData, FocusCompleteData, Jobs, JobsOptions } from "./jobs/queue";
 export { checkHealth, HEALTH_TIMEOUT_MS, pingDb } from "./health";
 export type { HealthReport, HealthScope } from "./health";
+export { createAutomation } from "./usecases/automations/create";
+export { deleteAutomation } from "./usecases/automations/delete";
+export { type Automation, listAutomations } from "./usecases/automations/list";
+export { type AutomationOptions, automationOptions } from "./usecases/automations/options";
+export { updateAutomation } from "./usecases/automations/update";
+export {
+  type AutomationRun,
+  type AutomationRuns,
+  listAutomationRuns,
+} from "./usecases/automations/runs";
+export type { AutomationRule } from "./schemas/automation";
 export { dueAutomations } from "./usecases/automations/due";
 export { runAutomation } from "./usecases/automations/run";
 export { processEvent } from "./usecases/events/process";

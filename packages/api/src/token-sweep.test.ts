@@ -13,6 +13,7 @@ import {
   startFocus,
 } from "@foco/core";
 import { addAttachment } from "../../core/test/attachments";
+import { addAutomation } from "../../core/test/automations";
 import { addComment } from "../../core/test/comments";
 import { addField } from "../../core/test/fields";
 import { createTestDb, type TestDb } from "../../core/test/db";
@@ -29,6 +30,12 @@ import { createApiHandler } from "./handler";
 
 const SOME_ID = "019b5f00-0000-7000-8000-000000000001";
 const SECRET = "Solo del otro workspace";
+/** Una regla que se puede guardar en cualquier proyecto. */
+const RULE = {
+  trigger: { type: "task_created" },
+  conditions: [],
+  actions: [{ type: "comment", template: "Escrito por otra persona" }],
+};
 let db: TestDb;
 let world: World;
 /** Una fila de cada clase en el otro workspace, de su dueño. */
@@ -43,7 +50,8 @@ let theirs: Record<
   | "commentId"
   | "attachmentId"
   | "replyTo"
-  | "cursor",
+  | "cursor"
+  | "automationId",
   string
 > & { attachmentIds: string[] };
 beforeAll(async () => {
@@ -87,7 +95,14 @@ beforeAll(async () => {
     uploadedBy: world.people.outsider,
   });
   const { fieldId } = await addField(db, { projectId, name: SECRET });
+  const automationId = await addAutomation(db, {
+    projectId,
+    createdBy: world.people.outsider,
+    name: SECRET,
+    rule: RULE,
+  });
   theirs = {
+    automationId,
     fieldId,
     attachmentId,
     attachmentIds: [attachmentId],
@@ -178,6 +193,7 @@ const contents = async () =>
         (select count(*) from comments) comments, (select count(*) from attachments) attachments, (select count(*) from task_watchers) watchers,
         (select count(*) from custom_field_defs) fields, (select count(*) from custom_field_values) field_values,
         (select count(*) from task_dependencies) dependencies,
+        (select count(*) from automations) automations,
         (select count(*) from member) members, (select count(*) from invitation) invitations,
         (select count(*) from grants) grants,
         (select count(*) from api_tokens where revoked_at is null) tokens`)
@@ -233,6 +249,8 @@ function foreign(): Record<string, unknown> {
     email: "ajena@foco.test",
     scopes: ["read"],
     done: true,
+    enabled: true,
+    rule: RULE,
     // Los avisos no son de los tokens: se rechazan antes de mirar de quién es.
     notificationId: SOME_ID,
     upTo: SOME_ID,

@@ -42,6 +42,9 @@ test("las activas de su proyecto con ese disparador, en orden; otros eventos, ni
   await updateTask(db, { actor, taskId: portada.id, changes: { title: "Otra" } });
   expect(await due("task.updated")).toEqual([]);
   expect(await dueAutomations(db, { eventId: crypto.randomUUID() })).toEqual([]);
+  // Recolocarla en su columna, tampoco.
+  await moveTask(db, { actor, taskId: portada.id, columnId: columns.active, afterTaskId: null });
+  expect(await due("task.moved")).toEqual([]);
   // Las que recoloca el borrado de una columna pueden ser cientos.
   await deleteColumn(db, { actor, columnId: columns.active, targetColumnId: columns.done });
   expect(await due("task.moved")).toEqual([]);

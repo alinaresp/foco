@@ -11,6 +11,7 @@ import {
   startFocus,
 } from "@foco/core";
 import { addAttachment } from "../../core/test/attachments";
+import { addAutomation } from "../../core/test/automations";
 import { addField } from "../../core/test/fields";
 import { addComment } from "../../core/test/comments";
 import { createTestDb, type TestDb } from "../../core/test/db";
@@ -22,6 +23,12 @@ import { procedures } from "../test/procedures";
 import { createApiHandler } from "./handler";
 
 const SECRET = "Solo del equipo";
+/** Una regla que se puede guardar en cualquier proyecto. */
+const RULE = {
+  trigger: { type: "task_created" },
+  conditions: [],
+  actions: [{ type: "comment", template: "Escrito por otra persona" }],
+};
 let db: TestDb;
 let world: World;
 type Values = Record<string, unknown>;
@@ -71,7 +78,14 @@ beforeAll(async () => {
     projectId: world.resources.project,
     name: "A la vista",
   });
+  const automationId = await addAutomation(db, {
+    projectId,
+    createdBy: admin,
+    name: SECRET,
+    rule: RULE,
+  });
   hidden = {
+    automationId,
     fieldId,
     notificationId: await mentioned(db, world, "member"),
     tokenId: token.tokenId,
@@ -147,6 +161,8 @@ const plain = (): Values => ({
   email: "ajena@foco.test",
   scopes: ["read"],
   done: true,
+  enabled: true,
+  rule: RULE,
   watching: true,
   from: "2026-12-01",
   to: "2026-12-31",

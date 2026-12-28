@@ -19,6 +19,7 @@ import { moveTask } from "../tasks/move";
 import { transferTask } from "../tasks/transfer";
 import { trashTask } from "../tasks/trash";
 import { updateTask } from "../tasks/update";
+import { deleteAutomation } from "./delete";
 import { dueAutomations } from "./due";
 import { runAutomation } from "./run";
 
@@ -392,21 +393,40 @@ describe("automations.loop-bomb", () => {
     expect(await outcomes()).toHaveLength(12);
   });
 
-  test("muchas reglas que se disparan todas entre sí: un tope para la cadena entera", async () => {
+  test("borrar una regla no devuelve a la cadena lo que ya gastó", async () => {
+    const { active, done } = world.work.boards.tablero.columns;
+    const automationId = await whenIn(active, done);
+    const eventId = await move();
+    await runAutomation(db, { automationId, eventId });
+    await deleteAutomation(db, { actor: session(world.people.owner), automationId });
+    expect(await db.select().from(automationRuns)).toMatchObject([
+      { automationId: null, chainId: eventId, outcome: "done" },
+    ]);
+  });
+
+  test("muchas reglas que se disparan todas entre sí: la cadena entera se para justo en su tope", async () => {
     const { active, done, not_started, closed } = world.work.boards.tablero.columns;
-    // Cada movimiento dispararía ocho más: 8⁵ ejecuciones con solo la profundidad.
-    for (const to of [active, done, not_started, closed, active, done, not_started, closed]) {
+    // Cada movimiento dispararía otros tres: con solo la profundidad, cientos de ejecuciones.
+    for (const to of [done, not_started, closed, active]) {
       await add([{ type: "move", to: { columnId: to } }]);
     }
     const { lastSeq } = await eventState(db);
-    await move();
+    const eventId = await move();
+    // Las que ya lleva, de reglas que se borraron entretanto.
+    const before = CHAIN_RUNS_MAX - 3;
+    await db.insert(automationRuns).values(
+      Array.from({ length: before }, () => ({
+        automationId: null,
+        eventId,
+        chainId: eventId,
+        outcome: "done" as const,
+      })),
+    );
     await settle(lastSeq);
     const all = await outcomes();
-    const ran = all.filter(([outcome]) => outcome !== "cut");
-    expect(ran.length).toBeLessThanOrEqual(CHAIN_RUNS_MAX);
-    expect(ran.length).toBeGreaterThan(20);
-    expect(all.length).toBeGreaterThan(ran.length);
-  }, 60_000);
+    expect(all.filter(([outcome]) => outcome !== "cut")).toHaveLength(CHAIN_RUNS_MAX);
+    expect(all.at(-1)).toEqual(["cut", "chain_too_long"]);
+  });
 });
 
 test("automations.property-never-exceeds-permissions: reglas al azar", async () => {

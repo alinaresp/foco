@@ -15,6 +15,7 @@ import {
   Timer,
   Trash2,
   Users,
+  Zap,
   X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -33,7 +34,7 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useEscape } from "./use-escape";
 import { AccountMenu } from "./account-menu";
-import { activityPath, homePath, trashPath } from "./paths";
+import { activityPath, automationsPath, homePath, trashPath } from "./paths";
 import { BottomNav, GuestBottomNav } from "./bottom-nav";
 import { ProjectTree } from "./project-tree";
 import { type WorkspaceOption, WorkspaceSwitcher } from "./workspace-switcher";
@@ -98,10 +99,12 @@ export function AppShell({
   const settingsHref = `/w/${encodeURIComponent(structure.slug)}/ajustes/general`;
   const trashHref = trashPath(structure.slug);
   const activityHref = activityPath(structure.slug);
+  const automationsHref = automationsPath(structure.slug);
   const homeHref = homePath(structure.slug);
   const switcher = { current, workspaces, canCreate: account.canCreateWorkspace };
   const guest = structure.role === "guest";
   const showSettings = !guest;
+  const showAutomations = structure.role === "owner" || structure.role === "admin";
   // También desde un workspace propio, si en otro es guest.
   const showShared = guest || workspaces.some(({ role }) => role === "guest");
   const here = (href: string) => (pathname === href ? "page" : undefined);
@@ -169,6 +172,16 @@ export function AppShell({
                     {t("activity")}
                   </Link>
                 )}
+                {showAutomations ? (
+                  <Link
+                    href={automationsHref}
+                    className={navLinkClass}
+                    aria-current={here(automationsHref)}
+                  >
+                    <Zap aria-hidden="true" className="size-5" />
+                    {t("automations")}
+                  </Link>
+                ) : null}
                 <Link href={trashHref} className={navLinkClass} aria-current={here(trashHref)}>
                   <Trash2 aria-hidden="true" className="size-5" />
                   {t("trash")}
@@ -251,6 +264,17 @@ export function AppShell({
                     <History aria-hidden="true" className="size-5" />
                   </Link>
                 )}
+                {showAutomations ? (
+                  <Link
+                    href={automationsHref}
+                    className={railButtonClass}
+                    aria-label={t("automations")}
+                    title={t("automations")}
+                    aria-current={here(automationsHref)}
+                  >
+                    <Zap aria-hidden="true" className="size-5" />
+                  </Link>
+                ) : null}
                 <Link
                   href={trashHref}
                   className={`${railButtonClass} ${guest ? "mt-auto" : ""}`}
@@ -340,6 +364,16 @@ export function AppShell({
                         {t("activity")}
                       </Link>
                     )}
+                    {showAutomations ? (
+                      <Link
+                        href={automationsHref}
+                        className={navLinkClass}
+                        aria-current={here(automationsHref)}
+                      >
+                        <Zap aria-hidden="true" className="size-5" />
+                        {t("automations")}
+                      </Link>
+                    ) : null}
                     <Link href={trashHref} className={navLinkClass} aria-current={here(trashHref)}>
                       <Trash2 aria-hidden="true" className="size-5" />
                       {t("trash")}
