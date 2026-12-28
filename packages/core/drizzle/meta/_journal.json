@@ -267,6 +267,13 @@
       "when": 1798425133194,
       "tag": "0037_automation_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798428197230,
+      "tag": "0038_automation_zone",
+      "breakpoints": true
     }
   ]
 }

@@ -44,7 +44,11 @@ test("a11y.lighthouse: 95 o más en accesibilidad en las pantallas con y sin ses
       cookies: [],
       paths: ["/entrar", "/registro", "/recuperar", "/verificar", `/invitacion/${invitationId}`],
     },
-    { name: "tablero", cookies: session, paths: [url, `${url}?vista=lista`, `/t/${task.key}`] },
+    {
+      name: "tablero",
+      cookies: session,
+      paths: [url, `${url}?vista=lista`, `${url}?vista=calendario`, `/t/${task.key}`],
+    },
     {
       name: "workspace",
       cookies: session,

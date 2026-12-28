@@ -45,7 +45,7 @@ beforeAll(async () => {
   await add("Delta", { columnId: c.done });
   await add("Hija de Bravo", { parentId: ids["Bravo"], columnId: c.done });
   await add("Hija 2 de Bravo", { parentId: ids["Bravo"], columnId: c.active });
-  await add("Tirada", {});
+  await add("Tirada", { dueDate: "2026-12-21" });
   await trashTask(db, { actor: session(world.people.owner), taskId: ids["Tirada"]! });
   await db.insert(taskAssignees).values({ taskId: ids["alfa"]!, userId: world.people.member });
   const [tag] = await db
@@ -107,6 +107,9 @@ describe("listar tareas de un tablero", () => {
     expect(await titles({ due: ["overdue", "today"] })).toEqual(["Bravo", "alfa"]);
     expect(await titles({ due: ["week"] })).toEqual(["Charlie"]);
     expect(await titles({ due: ["none"] })).toEqual(["Delta"]);
+    // Los dos días, incluidos; sin fecha, nunca.
+    expect(await titles({ dueFrom: "2026-12-20", dueTo: "2026-12-21" })).toEqual(["Bravo", "alfa"]);
+    expect(await titles({ dueFrom: "2026-12-22" })).toEqual(["Charlie"]);
     expect(await titles({ sort: "due" })).toEqual(["Bravo", "alfa", "Charlie", "Delta"]);
     expect(await titles({ sort: "priority", direction: "desc" })).toEqual([
       "Charlie",
@@ -146,6 +149,7 @@ describe("listar tareas de un tablero", () => {
       {},
       { includeSubtasks: true },
       { due: ["none" as const] },
+      { dueFrom: "2026-01-01", dueTo: "2027-01-01", includeSubtasks: true },
       { sort: "created" as const },
     ]) {
       expect((await list(query)).tasks.map((t) => t.id)).not.toContain(ids["Tirada"]);
@@ -167,6 +171,7 @@ describe("listar tareas de un tablero", () => {
 
   test("una consulta mal formada es Invalid; un tablero inexistente, NotFound", async () => {
     await expect(list({ sort: "nada" as "title" })).rejects.toBeInstanceOf(Invalid);
+    await expect(list({ dueFrom: "2026-02-30" })).rejects.toBeInstanceOf(Invalid);
     await expect(list({ assigneeIds: ["no-uuid"] })).rejects.toBeInstanceOf(Invalid);
     await expect(
       listTasks(db, { actor: session(world.people.member), boardId: crypto.randomUUID() }),

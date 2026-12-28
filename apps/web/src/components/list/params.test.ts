@@ -6,6 +6,7 @@ import { createSerializer } from "nuqs/server";
 import {
   type BoardParams,
   boardParams,
+  calendarQuery,
   CHOICES,
   loadBoardParams,
   listQuery,
@@ -113,12 +114,26 @@ describe("adv.url-filters-tampering", () => {
     expect(loadBoardParams(serialize({ campos: [] })).campos).toEqual([]);
   });
 
+  test("un día que no existe o de otro siglo no mueve el calendario, y lo que sale vale para la API", () => {
+    for (const bad of ["2026-02-30", "9999-12-31", "-000001-01-01", "2026-01-01T00:00", "hoy"]) {
+      expect(loadBoardParams(`?dia=${bad}`).dia, bad).toBeNull();
+    }
+    for (const day of ["1970-01-01", "2026-12-28", "2199-12-31"]) {
+      expect(loadBoardParams(`?dia=${day}`).dia).toBe(day);
+      for (const scale of ["month", "week"] as const) {
+        expect(taskListQuery.safeParse(calendarQuery(scale, day)).success).toBe(true);
+      }
+    }
+  });
+
   test("cada valor de la API tiene su nombre en la URL, y se lee como se escribe", () => {
     expect(Object.values(CHOICES.orden).sort()).toEqual([...TASK_SORTS].sort());
     expect(Object.values(CHOICES.vence).sort()).toEqual([...DUE_GROUPS].sort());
     const serialize = createSerializer(boardParams);
     const all = {
-      vista: "list",
+      vista: "calendar",
+      dia: "2028-02-29",
+      escala: "week",
       asignado: [PERSON],
       tag: [TAG],
       prioridad: Object.values(CHOICES.prioridad),

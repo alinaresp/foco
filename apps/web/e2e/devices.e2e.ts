@@ -70,7 +70,12 @@ for (const { device, engine, email, key } of PHONES) {
       await panel.getByRole("button", { name: "Volver al tablero" }).tap();
       await page.waitForURL(`**${url}`);
 
-      for (const path of [`${url}?vista=lista`, "/me", `/w/${slug}/papelera`]) {
+      for (const path of [
+        `${url}?vista=lista`,
+        `${url}?vista=calendario`,
+        "/me",
+        `/w/${slug}/papelera`,
+      ]) {
         await page.goto(path);
         await expect(page.getByRole("navigation", { name: "Secciones" })).toBeVisible();
         await fits(path);

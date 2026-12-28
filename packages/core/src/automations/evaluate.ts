@@ -13,6 +13,8 @@ export interface TaskFacts {
   boardId: string;
   columnId: string | null;
   priority: string;
+  dueDate: string | null;
+  dueTime: string | null;
   tagIds: ReadonlySet<string>;
   /** Todos los campos del proyecto de la tarea; `null`, sin valor. */
   fields: ReadonlyMap<string, FieldValue | null>;
@@ -58,10 +60,15 @@ function fires(trigger: AutomationTrigger, event: StoredEvent, facts: TaskFacts)
       return event.type === "task.field_changed" && event.payload.fieldId === trigger.fieldId;
     case "due_soon":
     case "schedule": {
+      if (event.type !== "automation.due" || event.payload.trigger !== trigger.type) return false;
       // Pudo terminarse entre que le tocó y ahora.
       const category = facts.columnId === null ? undefined : facts.categories.get(facts.columnId);
       if (category === undefined || category === "done" || category === "closed") return false;
-      return event.type === "automation.due" && event.payload.trigger === trigger.type;
+      // Y también pudo cambiar la hora de la regla, o la fecha de la tarea.
+      const { cron, due } = event.payload;
+      return trigger.type === "schedule"
+        ? cron === trigger.cron
+        : due !== undefined && due.dueDate === facts.dueDate && due.dueTime === facts.dueTime;
     }
   }
 }

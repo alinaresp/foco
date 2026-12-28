@@ -3,7 +3,20 @@
 // tablero (escalation.guest-task-grant-cannot-list-board). Nunca devuelve tareas en la papelera
 // (trash.hidden-everywhere). "Hoy" y "esta semana" del filtro por fecha son los de la cuenta.
 // Varios valores de un filtro se suman (cualquiera vale); filtros distintos se exigen todos.
-import { and, asc, desc, eq, exists, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { type Actor, authorize, can } from "../../auth/can";
 import { organization } from "../../db/schema/auth";
 import { boards, columns, projects, taskAssignees, tasks, taskTags } from "../../db/schema/work";
@@ -128,6 +141,9 @@ export const listTasks = readUseCase(
     if (query.due !== undefined && query.due.length > 0) {
       filters.push(or(...query.due.map((group) => dueSql(group, calendar))));
     }
+
+    if (query.dueFrom !== undefined) filters.push(gte(tasks.dueDate, query.dueFrom));
+    if (query.dueTo !== undefined) filters.push(lte(tasks.dueDate, query.dueTo));
 
     const dir = query.direction === "desc" ? desc : asc;
     const parent = sql`(SELECT p.position FROM tasks p WHERE p.id = ${tasks.parentId})`;

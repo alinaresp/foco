@@ -1,9 +1,10 @@
 // Parámetros de la URL de un tablero (FLUJO, mapa de rutas; TRD §4, `nuqs`): la vista y, en la de
-// lista, filtros y orden. La URL es de cualquiera (adv.url-filters-tampering): lo que no se entiende
+// lista, filtros y orden; en el calendario, qué días. La URL es de cualquiera (adv.url-filters-tampering): lo que no se entiende
 // se ignora, valor a valor, y los ids solo valen si quien mira puede elegirlos.
 // Desde `nuqs/server`, que no lleva "use client": lo usan la página y el componente.
 import type { TaskListQuery } from "@foco/core";
 import { createLoader, createParser, type inferParserType } from "nuqs/server";
+import { isDay, type Scale, visibleRange } from "../calendar/range";
 import { shownFields } from "../fields/columns";
 
 type Allowed<K extends keyof TaskListQuery> =
@@ -99,7 +100,10 @@ const fieldColumns = createParser<string[]>({
 });
 
 export const boardParams = {
-  vista: createParser(named({ lista: "list" })),
+  vista: createParser(named({ lista: "list", calendario: "calendar" })),
+  /** Del calendario: el mes o la semana de este día; sin él, los de hoy. */
+  dia: createParser<string>({ parse: (text) => (isDay(text) ? text : null), serialize: (d) => d }),
+  escala: createParser(named({ semana: "week" })),
   asignado: several(uuid),
   tag: several(uuid),
   prioridad: several(named(CHOICES.prioridad)),
@@ -122,6 +126,12 @@ export interface Selectable {
   people: readonly { userId: string }[];
   tags: readonly { tagId: string }[];
   fields: readonly { fieldId: string }[];
+}
+
+/** Lo que vence en los días que se ven. */
+export function calendarQuery(scale: Scale, day: string) {
+  const { from, to } = visibleRange(scale, day);
+  return { dueFrom: from, dueTo: to, includeSubtasks: true, sort: "due" } satisfies TaskListQuery;
 }
 
 /** La consulta de la API: sin lo que está vacío ni los ids que no se ofrecen a quien mira. */

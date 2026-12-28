@@ -28,6 +28,9 @@ export const taskListQuery = z.strictObject({
   categories: z.array(columnCategory).max(4).optional(),
   columnIds: z.array(z.uuid()).max(50).optional(),
   due: z.array(z.enum(DUE_GROUPS)).max(DUE_GROUPS.length).optional(),
+  /** Que venzan entre estos dos días, incluidos: lo que se ve de un calendario. */
+  dueFrom: z.iso.date().optional(),
+  dueTo: z.iso.date().optional(),
   /** La vista de tablero no las quiere (son parte de su padre); la lista puede mostrarlas. */
   includeSubtasks: z.boolean().optional(),
   /** De qué campos personalizados del proyecto traer el valor de cada tarea. No filtra. */

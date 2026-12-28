@@ -11,6 +11,8 @@ const facts: TaskFacts = {
   boardId: "tablero",
   columnId: "revision",
   priority: "high",
+  dueDate: null,
+  dueTime: null,
   tagIds: new Set(["urgente"]),
   fields: new Map<string, string | number | boolean | null>([
     ["aprobada", null],

@@ -34,7 +34,7 @@ export const createAutomation = writeUseCase(
         name,
         rule,
         createdBy: actor.userId,
-        nextAt: await firstRun(tx, rule, actor.userId),
+        ...(await firstRun(tx, rule, actor.userId)),
       })
       .returning({ id: automations.id });
     const automationId = row!.id;

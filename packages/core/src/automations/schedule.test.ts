@@ -44,7 +44,10 @@ async function rule(trigger: object, conditions: object[] = [], nextAt?: string)
     rule: { trigger, conditions, actions: [comment] },
   });
   if (nextAt !== undefined) {
-    await db.update(automations).set({ nextAt }).where(eq(automations.id, automationId));
+    await db
+      .update(automations)
+      .set({ nextAt, nextZone: "UTC" })
+      .where(eq(automations.id, automationId));
   }
   return automationId;
 }
@@ -84,6 +87,11 @@ test("la próxima vez, en la zona de quien la creó y con cambios de hora", () =
   expect(next("30 2 * * *", "Europe/Madrid", gap)).toBe("2026-03-30T00:30:00Z");
   // Y las 2:30 del 25 de octubre, que se repiten, una sola vez.
   const twice = next("30 2 * * *", "Europe/Madrid", "2026-10-24T10:00:00Z");
+  // Aunque el worker vuelva entre la primera y la segunda.
+  const between = at("2026-10-25T01:10:00Z");
+  expect(nextRun("30 2 * * *", "Europe/Madrid", between, at(twice)).toString()).toBe(
+    "2026-10-26T01:30:00Z",
+  );
   expect(next("30 2 * * *", "Europe/Madrid", twice)).toBe("2026-10-26T01:30:00Z");
 });
 
@@ -184,6 +192,49 @@ test("por vencimiento: una vez por tarea y vencimiento, en la zona de quien la c
   // De vuelta al de antes, que ya disparó.
   await db.update(tasks).set({ dueTime: null }).where(eq(tasks.id, taskId));
   expect(await fire("2026-01-05T20:01:00Z")).toBe(0);
+});
+
+test("lo que ya no toca al ejecutarla no se hace: otra fecha u otro horario", async () => {
+  const taskId = await add({ dueDate: "2026-01-06" });
+  const soon = await rule({ type: "due_soon" });
+  await fireAutomation(db, { automationId: soon, now: at("2026-01-05T09:00:00Z") });
+  const [due] = await fired(soon);
+  const run = (automationId: string, eventId: string) =>
+    runAutomation(db, { automationId, eventId });
+  for (const change of [
+    { dueDate: "2026-02-01" },
+    { dueDate: "2026-01-06", dueTime: "10:00" },
+    { dueDate: null, dueTime: null },
+  ]) {
+    await db.update(tasks).set(change).where(eq(tasks.id, taskId));
+    expect(await run(soon, due!.id)).toEqual({ outcome: "skipped" });
+  }
+  await db.update(tasks).set({ dueDate: "2026-01-06" }).where(eq(tasks.id, taskId));
+  expect(await run(soon, due!.id)).toEqual({ outcome: "done" });
+
+  const daily = await rule(schedule("0 9 * * *"), [], "2026-01-05T09:00:00Z");
+  await fireAutomation(db, { automationId: daily, now: at("2026-01-05T09:00:00Z") });
+  const [nine] = await fired(daily);
+  const moved = { trigger: schedule("0 17 * * *"), conditions: [], actions: [comment] };
+  await updateAutomation(db, {
+    actor: session(world.people.admin),
+    automationId: daily,
+    rule: moved,
+  });
+  expect(await run(daily, nine!.id)).toEqual({ outcome: "skipped" });
+});
+
+test("si quien la creó se cambia de zona, le toca a su hora de ahora", async () => {
+  await add();
+  const automationId = await rule(schedule("0 9 * * *"), [], "2026-01-05T09:00:00Z");
+  const now = at("2026-01-04T12:00:00Z");
+  expect(await timedAutomations(db, { now })).toEqual([]);
+  await db.update(user).set({ timezone: "Asia/Tokyo" }).where(eq(user.id, world.people.admin));
+  expect(await timedAutomations(db, { now })).toEqual([automationId]);
+  expect(await fireAutomation(db, { automationId, now })).toBe(0);
+  expect(await nextOf(automationId)).toBe("2026-01-05T00:00:00Z");
+  expect(await timedAutomations(db, { now })).toEqual([]);
+  expect(await fireAutomation(db, { automationId, now: at("2026-01-05T00:00:00Z") })).toBe(1);
 });
 
 test("parada, archivado su proyecto o sin quien la creó: no actúa", async () => {

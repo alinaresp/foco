@@ -10,7 +10,7 @@ import {
   parseRule,
   type RuleInput,
 } from "../../automations/rules";
-import { firstRun } from "../../automations/schedule";
+import { firstRun, NO_RUN } from "../../automations/schedule";
 import { automations } from "../../db/schema/automations";
 import { Conflict } from "../../errors";
 import { eventActor } from "../../events/actor";
@@ -49,7 +49,9 @@ export const updateAutomation = writeUseCase(
     // Cambiar solo el nombre no se salta la vez que le tocaba.
     const restarted = !isDeepStrictEqual(rule, automation.rule) || enabled !== automation.enabled;
     const nextAt = restarted
-      ? { nextAt: enabled ? await firstRun(tx, rule, automation.createdBy) : null }
+      ? enabled
+        ? await firstRun(tx, rule, automation.createdBy)
+        : NO_RUN
       : {};
     await tx
       .update(automations)

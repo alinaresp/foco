@@ -37,6 +37,8 @@ export const automations = pgTable(
     createdBy: uuid("created_by").references(() => user.id, { onDelete: "set null" }),
     /** Cuándo le toca, si es por horario. */
     nextAt: timestamp("next_at", { withTimezone: true, mode: "string" }),
+    /** Con qué zona horaria se calculó: si quien la creó se cambia de zona, se vuelve a calcular. */
+    nextZone: text("next_zone"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
       .defaultNow()
       .notNull(),

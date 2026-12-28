@@ -8,23 +8,23 @@ import type { TaskFilterOptions, TaskList, TaskListQuery } from "@foco/core";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useQueryStates } from "nuqs";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { useTRPC } from "../api/trpc";
 import { useServerData } from "../api/use-server-data";
-import { useOnBoard, VIEW_REGION_ID } from "../board/board-place";
+import { VIEW_REGION_ID } from "../board/board-place";
 import { MoveDialog } from "../board/move-dialog";
 import { isTrashKey, isTyping, useShortcutPrefs } from "../board/shortcuts";
 import { TransferDialog } from "../board/transfer-dialog";
+import { useBoardParams } from "../board/use-board-params";
 import { useQuickMove } from "../board/use-quick-move";
 import { taskPath } from "../shell/paths";
 import { useLiveTasks } from "../realtime/use-live";
 import { Button } from "../ui/button";
 import { ListFilters } from "./list-filters";
 import { ListTable } from "./list-table";
-import { type BoardParams, boardParams, listQuery } from "./params";
+import { listQuery } from "./params";
 
 interface ListViewProps {
   boardId: string;
@@ -53,12 +53,7 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
   const board = useTranslations("board");
   const trpc = useTRPC();
   const router = useRouter();
-  // Con una tarea abierta en el panel la URL es la suya: la lista de detrás conserva sus filtros.
-  const onBoard = useOnBoard();
-  const [current, setParams] = useQueryStates(boardParams);
-  const [kept, setKept] = useState<BoardParams>(current);
-  if (onBoard && kept !== current) setKept(current);
-  const params = onBoard ? current : kept;
+  const [params, setParams] = useBoardParams();
 
   const optionsQuery = trpc.tasks.filters.queryOptions({ boardId });
   const { data: loadedOptions } = useQuery({ ...optionsQuery, initialData: initialOptions });

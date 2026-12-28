@@ -19,6 +19,7 @@ import { CronExpressionParser } from "cron-parser";
 import type { Db, Tx } from "../db/client";
 import { automationDueTasks, automations } from "../db/schema/automations";
 import { customFieldDefs, customFieldValues } from "../db/schema/fields";
+import { user } from "../db/schema/auth";
 import { boards, columns, projects, tasks, taskTags } from "../db/schema/work";
 import { NotFound } from "../errors";
 import { emitAll } from "../events/emit";
@@ -33,25 +34,42 @@ import { withTransaction } from "../usecases/define";
 import { accountCalendar, calendarAt } from "../work/calendar";
 import { resolveProject } from "../work/resolve";
 
-/** La primera vez que toca después de `now`. */
-export function nextRun(cron: string, timeZone: string, now: Temporal.Instant): Temporal.Instant {
-  const next = CronExpressionParser.parse(cron, {
-    currentDate: now.epochMilliseconds,
-    tz: calendarAt(timeZone, now).timeZone,
-  }).next();
-  return Temporal.Instant.fromEpochMilliseconds(next.getTime());
+/** La primera vez que toca después de `now` y, si ya se disparó, en un día posterior al de esa vez: la
+ * hora que se repite al cambiar el horario no cuenta dos veces. */
+export function nextRun(
+  cron: string,
+  timeZone: string,
+  now: Temporal.Instant,
+  fired?: Temporal.Instant,
+): Temporal.Instant {
+  const tz = calendarAt(timeZone, now).timeZone;
+  const dayOf = (instant: Temporal.Instant) => instant.toZonedDateTimeISO(tz).toPlainDate();
+  const times = CronExpressionParser.parse(cron, { currentDate: now.epochMilliseconds, tz });
+  for (;;) {
+    const next = Temporal.Instant.fromEpochMilliseconds(times.next().getTime());
+    if (fired === undefined || Temporal.PlainDate.compare(dayOf(next), dayOf(fired)) > 0) {
+      return next;
+    }
+  }
 }
 
-/** Cuándo le toca a una regla que se guarda o se activa ahora; `null` si no es por horario. */
+/** Lo que se guarda de una regla a la que no le toca a ninguna hora. */
+export const NO_RUN = { nextAt: null, nextZone: null };
+
+/** Cuándo le toca a una regla que se guarda, se activa o se acaba de disparar (`fired`). */
 export async function firstRun(
   tx: Tx,
   rule: AutomationRule,
   createdBy: string | null,
   now: Temporal.Instant = Temporal.Now.instant(),
-): Promise<string | null> {
-  if (rule.trigger.type !== "schedule") return null;
+  fired?: Temporal.Instant,
+): Promise<{ nextAt: string | null; nextZone: string | null }> {
+  if (rule.trigger.type !== "schedule") return NO_RUN;
   const { timeZone } = await accountCalendar(tx, createdBy, now);
-  return nextRun(rule.trigger.cron, timeZone, now).toString();
+  return {
+    nextAt: nextRun(rule.trigger.cron, timeZone, now, fired).toString(),
+    nextZone: timeZone,
+  };
 }
 
 const triggerType = sql`${automations.rule}->'trigger'->>'type'`;
@@ -68,7 +86,23 @@ export async function timedAutomations(
     .where(
       and(
         eq(automations.enabled, true),
-        or(lte(automations.nextAt, now.toString()), sql`${triggerType} = 'due_soon'`),
+        or(
+          lte(automations.nextAt, now.toString()),
+          sql`${triggerType} = 'due_soon'`,
+          // Quien la creó se ha cambiado de zona.
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(user)
+              .where(
+                and(
+                  eq(user.id, automations.createdBy),
+                  sql`${automations.nextAt} IS NOT NULL`,
+                  sql`${user.timezone} IS DISTINCT FROM ${automations.nextZone}`,
+                ),
+              ),
+          ),
+        ),
       ),
     )
     .orderBy(asc(automations.id));
@@ -146,20 +180,27 @@ export function fireAutomation(
     const parsed = automationRule.safeParse(automation.rule);
     const trigger = parsed.data?.trigger.type;
     if (parsed.data === undefined || (trigger !== "schedule" && trigger !== "due_soon")) {
-      await tx.update(automations).set({ nextAt: null }).where(mine);
+      await tx.update(automations).set(NO_RUN).where(mine);
       return 0;
     }
     const rule = parsed.data;
     const { timeZone } = await accountCalendar(tx, automation.createdBy, now);
     if (trigger === "schedule") {
-      const { nextAt } = automation;
-      if (nextAt === null || Temporal.Instant.compare(Temporal.Instant.from(nextAt), now) > 0) {
+      if (automation.nextAt === null) return 0;
+      const nextAt = Temporal.Instant.from(automation.nextAt);
+      if (Temporal.Instant.compare(nextAt, now) > 0) {
+        if (automation.nextZone !== timeZone) {
+          await tx
+            .update(automations)
+            .set(await firstRun(tx, rule, automation.createdBy, now))
+            .where(mine);
+        }
         return 0;
       }
       // Tras una parada del worker se dispara una vez, no una por cada hora perdida.
       await tx
         .update(automations)
-        .set({ nextAt: await firstRun(tx, rule, automation.createdBy, now) })
+        .set(await firstRun(tx, rule, automation.createdBy, now, nextAt))
         .where(mine);
     }
     if (project.archived) return 0;
@@ -237,14 +278,21 @@ export function fireAutomation(
     }
     await emitAll(
       tx,
-      rows.map(({ taskId, boardId, title }) => ({
+      rows.map(({ taskId, boardId, title, dueDate, dueTime }) => ({
         type: "automation.due" as const,
         workspaceId,
         projectId,
         boardId,
         taskId,
         actor: { userId: null, client: "system" as const },
-        payload: { automationId: automation.id, trigger, title },
+        payload: {
+          automationId: automation.id,
+          trigger,
+          title,
+          ...(rule.trigger.type === "schedule"
+            ? { cron: rule.trigger.cron }
+            : { due: { dueDate: dueDate!, dueTime } }),
+        },
       })),
     );
     return rows.length;

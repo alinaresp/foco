@@ -125,6 +125,9 @@ export const eventPayloads = {
     automationId: uuid,
     trigger: z.enum(["due_soon", "schedule"]),
     title: z.string().min(1),
+    /** Por qué le tocó: si al ejecutarla ya es otro el horario o el vencimiento, no se hace nada. */
+    cron: z.string().min(1).optional(),
+    due: z.strictObject({ dueDate: z.string(), dueTime: z.string().nullable() }).optional(),
   }),
   /** Lo que hace la acción de notificar: a quién avisar de esa tarea. */
   "automation.notified": z.strictObject({ title: z.string().min(1), userIds: z.array(uuid) }),

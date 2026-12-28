@@ -37,7 +37,7 @@ export type RunOutcome =
 
 async function factsOf(tx: Tx, task: ResolvedTask, event: StoredEvent): Promise<TaskFacts> {
   const [row] = await tx
-    .select({ priority: tasks.priority })
+    .select({ priority: tasks.priority, dueDate: tasks.dueDate, dueTime: tasks.dueTime })
     .from(tasks)
     .where(eq(tasks.id, task.taskId));
   const tagged = await tx
@@ -60,7 +60,7 @@ async function factsOf(tx: Tx, task: ResolvedTask, event: StoredEvent): Promise<
   return {
     boardId: task.boardId,
     columnId: task.columnId,
-    priority: row!.priority,
+    ...row!,
     tagIds: new Set(tagged.map(({ tagId }) => tagId)),
     fields: new Map(fieldIds.map((id) => [id, values[task.taskId]?.[id] ?? null])),
     categories: new Map(known.map(({ id, category }) => [id, category])),

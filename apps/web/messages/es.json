@@ -429,6 +429,23 @@
     "title": "Proyecto {name}",
     "activity": "Actividad"
   },
+  "calendar": {
+    "region": "Calendario del tablero",
+    "previous": "Ir atrás en el calendario",
+    "next": "Ir adelante en el calendario",
+    "today": "Hoy",
+    "month": "Mes",
+    "week": "Semana",
+    "weekNumber": "Semana {number}",
+    "more": "y {count, plural, one {# tarea} other {# tareas}} más",
+    "close": "Cerrar",
+    "loading": "Cargando el calendario…",
+    "empty": "No vence ninguna tarea en estas fechas.",
+    "failed": "No se ha podido cargar el calendario.",
+    "moved": "{key} vence ahora el {day}",
+    "notMoved": "No se ha podido cambiar la fecha de {key}: ha vuelto a su día.",
+    "beforeStart": "{key} no puede vencer antes de empezar: ha vuelto a su día. Cambia antes su fecha de inicio."
+  },
   "board": {
     "breadcrumb": "Ruta",
     "title": "Tablero {name}",
@@ -499,6 +516,7 @@
     "views": "Vista",
     "viewBoard": "Tablero",
     "viewList": "Lista",
+    "viewCalendar": "Calendario",
     "moveNotDone": "No se ha podido mover {key}.",
     "subtaskOf": "Subtarea de",
     "moveElsewhere": "Otro tablero o proyecto…",

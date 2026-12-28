@@ -1,5 +1,6 @@
-// Cambio de vista del tablero (FLUJO §7): tablero o lista, en la URL. Calendario y gantt, en F4.
-import { Columns3, List } from "lucide-react";
+// Cambio de vista del tablero (FLUJO §7): tablero, lista o calendario, en la URL. El gantt, en
+// F4-T11.
+import { CalendarDays, Columns3, List } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 
@@ -14,8 +15,8 @@ export function ViewSwitch({
   inBottomNav,
 }: {
   href: string;
-  view: "board" | "list";
-  /** En móvil ya lo ofrece la navegación inferior. */
+  view: "board" | "list" | "calendar";
+  /** En móvil ya ofrece el tablero y la lista la navegación inferior, y lo demás `MoreViews`. */
   inBottomNav: boolean;
 }) {
   const t = useTranslations("board");
@@ -38,6 +39,33 @@ export function ViewSwitch({
       >
         <List aria-hidden="true" className="size-5" />
         {t("viewList")}
+      </Link>
+      <Link
+        href={`${href}?vista=calendario`}
+        prefetch={false}
+        className={linkClass}
+        aria-current={view === "calendar" ? "page" : undefined}
+      >
+        <CalendarDays aria-hidden="true" className="size-5" />
+        {t("viewCalendar")}
+      </Link>
+    </nav>
+  );
+}
+
+/** En móvil, junto al nombre del tablero: las vistas que no caben en la navegación inferior. */
+export function MoreViews({ href, current }: { href: string; current: boolean }) {
+  const t = useTranslations("board");
+  return (
+    <nav aria-label={t("views")} className="md:hidden">
+      <Link
+        href={`${href}?vista=calendario`}
+        prefetch={false}
+        aria-label={t("viewCalendar")}
+        aria-current={current ? "page" : undefined}
+        className={`${linkClass} min-w-11 justify-center`}
+      >
+        <CalendarDays aria-hidden="true" className="size-5" />
       </Link>
     </nav>
   );
