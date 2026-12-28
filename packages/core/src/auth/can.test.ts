@@ -424,6 +424,39 @@ describe("tokens y actores especiales", () => {
   });
 });
 
+describe("can.admin-actions-need-session", () => {
+  test("lo que ningún token puede, tampoco una automatización, ni la de un owner", async () => {
+    const everyScope = token(world.people.owner, [...SCOPES]);
+    const automation: Actor = {
+      via: "automation",
+      userId: world.people.owner,
+      workspaceId: world.workspaces.foc,
+      automationId: "0190a000-0000-7000-8000-0000000000e1",
+    };
+    const denied: string[] = [];
+    for (const action of ACTIONS) {
+      const resource =
+        action === "tokens.manage" || action === "pomodoro.use" ? r.account : r.workspace;
+      expect(await can(tx(), session(world.people.owner), action, resource)).toBe(true);
+      if (await can(tx(), everyScope, action, resource)) continue;
+      denied.push(action);
+      expect(await can(tx(), automation, action, resource)).toBe(false);
+    }
+    // Escritas aquí a propósito: una acción nueva de administración tiene que decidirse, no heredarse.
+    expect(denied.toSorted()).toEqual([
+      "automation.manage",
+      "comment.moderate",
+      "members.manage",
+      "structure.manage",
+      "task.purge",
+      "tokens.manage",
+      "workspace.delete",
+      "workspace.manage",
+      "workspace.transfer",
+    ]);
+  });
+});
+
 describe("can.property-no-action-without-membership", () => {
   test("propiedad: actores, recursos y acciones al azar; sin membresía nunca se permite", async () => {
     const everyone = [...Object.keys(world.people), "guestNone"];

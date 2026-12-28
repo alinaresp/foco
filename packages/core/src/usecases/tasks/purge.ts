@@ -25,7 +25,7 @@ export const purgeTask = writeUseCase(
       allowTrashed: true,
       allowArchived: true,
     });
-    // Solo una persona, desde la web: ni un token ni una automatización suya.
+    // Tampoco el sistema, que `can` no filtra: su purga por antigüedad va por otro camino.
     if (input.actor.via !== "session") throw new Forbidden("task", "task.purge");
     if (!task.trashed) throw new Conflict("task_not_trashed");
     await requireSameTrashing(tx, task.taskId, input.trashedAt);

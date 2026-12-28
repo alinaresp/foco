@@ -68,7 +68,8 @@ export type ResolvedResource =
       parentTaskId: string | null;
     };
 
-/** Scope que un token necesita para cada acción; `null`, nunca con token (TRD §6, PRD §5.7). */
+/** Scope que un token necesita para cada acción; `null`, solo con sesión: ni un token ni una
+ * automatización (TRD §6, PRD §5.7). */
 const TOKEN_SCOPE: Record<Action, Scope | null> = {
   "workspace.read": "read",
   "workspace.subscribe": "read",
@@ -176,16 +177,14 @@ export async function can(
 ): Promise<boolean> {
   if (actor.via === "system") return true;
   const resource = targetOf(action, requested);
-  if (actor.via === "token") {
-    const scope = TOKEN_SCOPE[action];
-    if (scope === null || !actor.scopes.includes(scope)) return false;
-  }
+  const scope = TOKEN_SCOPE[action];
+  if (scope === null && actor.via !== "session") return false;
+  if (actor.via === "token" && scope !== null && !actor.scopes.includes(scope)) return false;
 
   if (resource.kind === "account") {
     // Una automatización actúa solo dentro de su workspace, nunca sobre la cuenta.
     if (actor.via === "automation") return false;
-    if (action === "tokens.manage") return actor.via === "session";
-    return action === "pomodoro.use";
+    return action === "tokens.manage" || action === "pomodoro.use";
   }
   if (action === "tokens.manage" || action === "pomodoro.use") return false;
   // Una automatización actúa con los permisos actuales de quien la creó, solo en su workspace.
