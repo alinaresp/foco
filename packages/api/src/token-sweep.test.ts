@@ -215,6 +215,7 @@ function foreign(): Record<string, unknown> {
   const task = world.work.tasks.factura.id;
   return {
     rrule: "FREQ=DAILY",
+    seriesId: SOME_ID,
     mode: "done",
     workspaceId: world.workspaces.otr,
     projectId: SPARE_RESOURCES.otrProject,

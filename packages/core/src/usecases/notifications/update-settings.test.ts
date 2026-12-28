@@ -35,7 +35,7 @@ test("otro tipo, otro valor u otra cuenta: rechazados y sin cambiar nada", async
   const actor = session(world.people.member);
   const before = await eventState(db);
   for (const changes of [
-    { due_soon: true },
+    { de_todo: true },
     { mention: "no" },
     { mention: null },
     { reply: false, userId: world.people.owner },

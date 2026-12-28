@@ -271,7 +271,7 @@ export const getTask = readUseCase(
           })),
       },
       ...(await taskFieldsOf(tx, actor, task)),
-      recurrence: await recurrenceOf(tx, task.taskId, calendar.today),
+      recurrence: await recurrenceOf(tx, task.taskId, input.now),
       dependencies: await dependenciesOf(tx, actor, task.taskId),
       column: columnOf(task.columnId),
       assignees,

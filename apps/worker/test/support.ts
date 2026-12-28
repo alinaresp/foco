@@ -21,6 +21,7 @@ export async function setUp(options: {
   authTimeoutMs?: number;
   purgeMs?: number;
   recurrenceMs?: number;
+  reminderMs?: number;
   maxSocketsPerAccount?: number;
 }) {
   // Holgura para tests que retienen conexiones (un candado abierto, una pasada esperando).
@@ -47,6 +48,7 @@ export async function setUp(options: {
     // El barrido periódico no interviene: los tests lo llaman (reloj simulado) o prueban el aviso.
     sweepMs: 3_600_000,
     recurrenceMs: options.recurrenceMs ?? 3_600_000,
+    reminderMs: options.reminderMs ?? 3_600_000,
     ...(options.authTimeoutMs === undefined ? {} : { authTimeoutMs: options.authTimeoutMs }),
     ...(options.purgeMs === undefined ? {} : { purgeMs: options.purgeMs }),
     ...(options.maxSocketsPerAccount === undefined

@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { type Actor, authorize } from "../../auth/can";
 import { recurrences } from "../../db/schema/recurrences";
 import { tasks } from "../../db/schema/work";
-import { Invalid } from "../../errors";
+import { Conflict, Invalid } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { anchored, nextDate } from "../../recurrences/dates";
 import {
@@ -27,6 +27,9 @@ export const setRecurrence = writeUseCase(
       /** RRULE; sin día de la semana o del mes, el de la fecha de la tarea. */
       rrule: string;
       mode: RecurrenceMode;
+      /** La serie que se cambia, o `null` para empezar una: si ya no es esa (pasó a la siguiente tarea), se
+       * rechaza. Sin decirlo, la que haya. */
+      seriesId?: string | null;
       now?: Temporal.Instant;
     },
   ): Promise<void> => {
@@ -52,12 +55,16 @@ export const setRecurrence = writeUseCase(
 
     const [before] = await tx
       .select({
+        id: recurrences.id,
         rule: recurrences.rule,
         mode: recurrences.mode,
         occurrenceDate: recurrences.occurrenceDate,
       })
       .from(recurrences)
       .where(eq(recurrences.taskId, task.taskId));
+    if (input.seriesId !== undefined && (before?.id ?? null) !== input.seriesId) {
+      throw new Conflict("recurrence_changed");
+    }
     const rule = ruleText(full);
     const occurrenceDate = from.toString();
     if (

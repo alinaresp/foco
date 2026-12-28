@@ -35,6 +35,7 @@ const KNOWN = [
   "dependency_exists",
   "dependency_cycle",
   "dependencies_limit",
+  "recurrence_changed",
   "recurrence_never",
   "task_changed",
 ] as const;

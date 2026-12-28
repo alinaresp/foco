@@ -55,7 +55,7 @@ export const watchedTasks = readUseCase(
         AND one.created_at > now() - make_interval(days => ${RECENT_DAYS})
         AND one.type NOT LIKE 'pomodoro.%' AND one.type NOT LIKE 'notification.%'
         AND one.type NOT LIKE 'attachment.%' AND one.type <> 'task.watching_changed'
-        AND one.type NOT LIKE 'automation.%'
+        AND one.type NOT LIKE 'automation.%' AND one.type <> 'task.due_soon'
         AND NOT (one.type = 'task.moved'
           AND one.payload->>'fromColumnId' IS NOT DISTINCT FROM one.payload->>'toColumnId')
       ORDER BY one.seq DESC LIMIT 1)`;

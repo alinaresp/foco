@@ -16,7 +16,7 @@ test("al terminar una que se repite sale la siguiente", async ({ page }) => {
   await mutate(page, "tasks.update", { taskId, changes: { dueDate: "2026-01-05" } });
   await page.goto(`/t/${key}`);
   const section = page.getByRole("region", { name: "Repetición" });
-  await section.getByRole("button", { name: "Repetir" }).click();
+  await section.getByRole("button", { name: "Repetir", exact: true }).click();
   await expect(section.getByLabel("Se repite por")).toBeFocused();
   // Un intervalo que no vale se dice y no se guarda.
   await section.getByLabel("Cada cuántos").fill("0");
@@ -55,7 +55,9 @@ test("al terminar una que se repite sale la siguiente", async ({ page }) => {
 
   // Al terminarla, la siguiente sale sola, y esta deja de repetirse sin recargar.
   await page.getByLabel("Columna").selectOption({ label: "Hecho" });
-  await expect(section.getByRole("button", { name: "Repetir" })).toBeVisible({ timeout: 25_000 });
+  await expect(section.getByRole("button", { name: "Repetir", exact: true })).toBeVisible({
+    timeout: 25_000,
+  });
   await page.getByRole("button", { name: "Ver la actividad" }).click();
   await expect(page.getByText("creó la siguiente tarea")).toBeVisible();
   interface Card {
@@ -68,6 +70,6 @@ test("al terminar una que se repite sale la siguiente", async ({ page }) => {
   await page.goto(`/t/${next.key}`);
   await expect(section).toContainText("Último día del mes");
   await section.getByRole("button", { name: "Dejar de repetir" }).click();
-  await expect(section.getByRole("button", { name: "Repetir" })).toBeFocused();
+  await expect(section.getByRole("button", { name: "Repetir", exact: true })).toBeFocused();
   await expect(section).not.toContainText("Último día del mes");
 });

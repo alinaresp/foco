@@ -9,6 +9,7 @@ import { user } from "../../db/schema/auth";
 import { recurrences } from "../../db/schema/recurrences";
 import { addTask } from "../../../test/work";
 import { getTask } from "../tasks/get";
+import { clearRecurrence } from "./clear";
 import { setRecurrence } from "./set";
 
 let db: TestDb;
@@ -99,4 +100,36 @@ test("parte del vencimiento, del inicio o de hoy en la zona de la cuenta", async
   // Cambiarla no crea otra serie.
   await set(actor, none, "FREQ=YEARLY", "done");
   expect(await db.$count(recurrences, eq(recurrences.taskId, none))).toBe(1);
+});
+
+test("cambiar o quitar una serie que ya no está en la tarea se rechaza, y no empieza otra", async () => {
+  const actor = session(world.people.member);
+  const [taskId, next] = [await newTask(), await newTask()];
+  await set(actor, taskId, "FREQ=DAILY");
+  const { seriesId } = (await getTask(db, { actor, taskId })).recurrence!;
+  const change = (id: string | null) =>
+    setRecurrence(db, { actor, taskId, rrule: "FREQ=YEARLY", mode: "done", now, seriesId: id });
+  const changed = { reason: "recurrence_changed" };
+  // Otra persona la puso mientras se rellenaba el formulario.
+  await expect(change(null)).rejects.toMatchObject(changed);
+  await change(seriesId);
+  // Se crea la siguiente: la serie pasa a ella.
+  await db.update(recurrences).set({ taskId: next }).where(eq(recurrences.taskId, taskId));
+  await expect(change(seriesId)).rejects.toMatchObject(changed);
+  await expect(clearRecurrence(db, { actor, taskId, seriesId })).rejects.toMatchObject(changed);
+  expect(await stored(taskId)).toBeUndefined();
+  await clearRecurrence(db, { actor, taskId: next, seriesId });
+  expect(await stored(next)).toBeUndefined();
+});
+
+test("la fecha de la siguiente es la del día de quien la puso, no la de quien mira", async () => {
+  const zone = (who: "owner" | "member", timezone: string) =>
+    db.update(user).set({ timezone }).where(eq(user.id, world.people[who]));
+  await zone("owner", "Pacific/Kiritimati");
+  await zone("member", "UTC");
+  const taskId = await newTask({ dueDate: "2026-01-20" });
+  await set(session(world.people.owner), taskId, "FREQ=DAILY");
+  // Para `owner` ya es 23, y hoy aún no ha pasado; para quien mira, 22.
+  const { recurrence } = await getTask(db, { actor: session(world.people.member), taskId, now });
+  expect(recurrence?.nextDate).toBe("2026-01-23");
 });

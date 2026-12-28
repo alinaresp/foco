@@ -52,6 +52,7 @@ export type NotificationAbout =
   | "reply"
   | "comment"
   | "task_moved"
+  | "due_soon"
   | "shared"
   | "automation"
   | "automation_paused";

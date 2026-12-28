@@ -122,6 +122,9 @@ export {
 } from "./notifications/email-quota";
 export { notificationEmail } from "./usecases/notifications/email";
 export type { NotificationEmail } from "./usecases/notifications/email";
+export { dueReminders } from "./usecases/notifications/due";
+export { releaseDueNotices } from "./notifications/due-release";
+export { remindDue } from "./usecases/notifications/remind";
 export { listNotifications } from "./usecases/notifications/list";
 export type { NotificationList } from "./usecases/notifications/list";
 export { markAllNotificationsRead } from "./usecases/notifications/mark-all-read";

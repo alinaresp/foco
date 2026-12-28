@@ -110,7 +110,9 @@ export function TaskRepeat({ task, save }: { task: TaskDetail; save: Save }) {
                   if (busy) return;
                   setBusy(true);
                   setError(null);
-                  void save(() => clear.mutateAsync({ taskId })).then((reason) => {
+                  void save(() =>
+                    clear.mutateAsync({ taskId, seriesId: recurrence.seriesId }),
+                  ).then((reason) => {
                     setBusy(false);
                     if (reason !== null) setError(problemText(reason));
                     // Este botón se va.
@@ -143,7 +145,9 @@ function RepeatForm({
   const trpc = useTRPC();
   const problemText = useProblemText();
   const set = useMutation(trpc.recurrences.set.mutationOptions());
-  const stored = task.recurrence;
+  // La que había al abrirlo: si mientras tanto pasa a la siguiente tarea, no se empieza otra aquí.
+  const [stored] = useState(task.recurrence);
+  const seriesId = stored?.seriesId ?? null;
   const [freq, setFreq] = useState<Frequency>(stored?.rule.freq ?? "WEEKLY");
   const [interval, setEvery] = useState(String(stored?.rule.interval ?? 1));
   const [weekdays, setWeekdays] = useState<readonly Weekday[]>(stored?.rule.weekdays ?? []);
@@ -181,7 +185,9 @@ function RepeatForm({
       monthDay: freq === "MONTHLY" && monthDay !== "" ? Number(monthDay) : null,
     });
     setBusy(true);
-    const reason = await save(() => set.mutateAsync({ taskId: task.taskId, rrule, mode }));
+    const reason = await save(() =>
+      set.mutateAsync({ taskId: task.taskId, rrule, mode, seriesId }),
+    );
     setBusy(false);
     if (reason === null) onClose();
     else setError(problemText(reason));

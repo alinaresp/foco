@@ -16,7 +16,10 @@ export type ProcessOutcome = "processed" | "skipped";
 
 export const processEvent = writeUseCase(
   "events.process",
-  async ({ tx, emitAll }, input: { eventId: string }): Promise<ProcessOutcome> => {
+  async (
+    { tx, emitAll },
+    input: { eventId: string; now?: Temporal.Instant },
+  ): Promise<ProcessOutcome> => {
     const [row] = await tx.select(storedColumns).from(events).where(eq(events.id, input.eventId));
     const event = row === undefined ? "ya no existe" : parseStored(row);
     if (typeof event === "string") throw new NothingChanged("skipped" as const);
@@ -29,7 +32,7 @@ export const processEvent = writeUseCase(
     await lockWorkspaceForWrite(tx, workspaceId, "accept").catch((error: unknown) => {
       throw error instanceof NotFound ? new NothingChanged("skipped" as const) : error;
     });
-    const notices = await noticesOf(tx, event);
+    const notices = await noticesOf(tx, event, input.now);
     if (notices === null || notices.to.length === 0) {
       throw new NothingChanged("processed" as const);
     }

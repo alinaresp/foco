@@ -4,15 +4,16 @@
 // se borró, una mención que se quitó o una asignación que se deshizo ya no avisan.
 import { and, eq, inArray, or } from "drizzle-orm";
 import type { Tx } from "../db/client";
-import { member } from "../db/schema/auth";
+import { member, user } from "../db/schema/auth";
 import { comments, mentions, taskWatchers } from "../db/schema/comments";
-import { taskAssignees } from "../db/schema/work";
+import { columns, taskAssignees, tasks } from "../db/schema/work";
 import { taskReaders } from "../comments/mentions";
 import { NotFound } from "../errors";
 import type { StoredEvent } from "../events/outbox";
 import { readersOf } from "../work/people";
 import { resolveProject } from "../work/resolve";
-import { type ResolvedTask, resolveTask } from "../work/tasks";
+import { type ResolvedTask, resolveTask, shortTime } from "../work/tasks";
+import { isDueSoon } from "./due";
 import type { NotificationKind } from "./values";
 
 export interface Notices {
@@ -83,6 +84,7 @@ async function ofTask(
   tx: Tx,
   event: StoredEvent,
   task: ResolvedTask,
+  now: Temporal.Instant,
 ): Promise<{ commentId: string | null; candidates: Candidates } | null> {
   switch (event.type) {
     case "comment.created":
@@ -110,6 +112,30 @@ async function ofTask(
     }
     case "automation.notified":
       return { commentId: null, candidates: [["automation", event.payload.userIds]] };
+    case "task.due_soon": {
+      const { dueDate, dueTime, userIds } = event.payload;
+      const [current] = await tx
+        .select({ dueDate: tasks.dueDate, dueTime: tasks.dueTime, category: columns.category })
+        .from(tasks)
+        .innerJoin(columns, eq(columns.id, tasks.columnId))
+        .where(eq(tasks.id, task.taskId));
+      // Se terminó, o vence otro día: de ese se avisará a su hora.
+      if (current === undefined || ["done", "closed"].includes(current.category)) return null;
+      if (current.dueDate !== dueDate || shortTime(current.dueTime) !== dueTime) return null;
+      const assigned = await tx
+        .select({ userId: taskAssignees.userId, timeZone: user.timezone })
+        .from(taskAssignees)
+        .innerJoin(user, eq(user.id, taskAssignees.userId))
+        .where(eq(taskAssignees.taskId, task.taskId));
+      // Procesado tarde, pudo llegar ya su día o su hora.
+      const still = assigned
+        .filter(
+          ({ userId, timeZone }) =>
+            userIds.includes(userId) && isDueSoon({ dueDate, dueTime }, timeZone, now),
+        )
+        .map(({ userId }) => userId);
+      return { commentId: null, candidates: [["due_soon", still]] };
+    }
     case "grant.created":
       return { commentId: null, candidates: [["shared", [event.payload.userId]]] };
     default:
@@ -125,6 +151,7 @@ const NOTIFIES = new Set<string>([
   "grant.created",
   "automation.notified",
   "automation.paused",
+  "task.due_soon",
 ] satisfies StoredEvent["type"][]);
 export const notifies = (event: StoredEvent): boolean => NOTIFIES.has(event.type);
 
@@ -136,7 +163,11 @@ const orNull = <T>(found: Promise<T>): Promise<T | null> =>
   });
 
 /** `null` si no hay de qué avisar. Con el workspace ya bloqueado (`lockWorkspaceForWrite`). */
-export async function noticesOf(tx: Tx, event: StoredEvent): Promise<Notices | null> {
+export async function noticesOf(
+  tx: Tx,
+  event: StoredEvent,
+  at: Temporal.Instant = Temporal.Now.instant(),
+): Promise<Notices | null> {
   const chosen = (candidates: Candidates, readers: readonly { userId: string }[]) => {
     const allowed = new Set(readers.map(({ userId }) => userId));
     // Lo que hace una regla no lo hizo quien la creó: también se le avisa (DP-26).
@@ -175,7 +206,7 @@ export async function noticesOf(tx: Tx, event: StoredEvent): Promise<Notices | n
   // Bloqueada: ni se transfiere a donde alguien no la lea ni va a la papelera mientras se decide.
   const task = await orNull(resolveTask(tx, taskId, "share"));
   if (task === null || task.trashed || task.workspaceId !== event.workspaceId) return null;
-  const found = await ofTask(tx, event, task);
+  const found = await ofTask(tx, event, task, at);
   if (found === null) return null;
   return {
     projectId: null,

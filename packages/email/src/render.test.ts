@@ -277,6 +277,8 @@ describe("xss.email-templates-escape", () => {
     expect(moved.text).toContain("Alguien movió a «En curso» una tarea que observas:");
     const ruled = await about({ about: "comment", actorName: null, client: "automation" });
     expect(ruled.subject).toBe("Automatización comentó en FOC-7 · Portada");
+    const due = await about({ about: "due_soon", actorName: null, client: "system" });
+    expect(due.subject).toBe("Vence pronto: FOC-7 · Portada");
     const paused = await about({
       about: "automation_paused",
       actorName: null,

@@ -191,6 +191,13 @@ export const eventPayloads = {
   "task.recurrence_set": z.strictObject({ title: z.string().min(1) }),
   "task.recurrence_cleared": z.strictObject({ title: z.string().min(1) }),
   "task.recurred": z.strictObject({ title: z.string().min(1) }),
+  /** Está a punto de vencer: a quién avisar, y de qué vencimiento (F4, D121). */
+  "task.due_soon": z.strictObject({
+    title: z.string().min(1),
+    dueDate: z.string(),
+    dueTime: z.string().nullable(),
+    userIds: z.array(uuid).min(1),
+  }),
   "checklist.created": z.strictObject({
     title: z.string().min(1),
     checklistId: uuid,

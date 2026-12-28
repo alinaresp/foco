@@ -787,6 +787,7 @@
       "dependency_exists": "Ya hay una dependencia entre esas dos tareas: quítala antes de poner otra.",
       "dependency_cycle": "No se puede: las tareas se bloquearían entre sí.",
       "dependencies_limit": "Una tarea admite hasta 50 dependencias.",
+      "recurrence_changed": "La repetición ha cambiado mientras tanto. Revísala y vuelve a intentarlo.",
       "recurrence_never": "Así no hay ninguna fecha: elige otro día del mes u otro intervalo.",
       "task_changed": "La tarea ha cambiado de sitio mientras tanto. Inténtalo otra vez."
     },
@@ -1379,6 +1380,7 @@
       "reply": "respondió en un hilo en el que escribiste",
       "comment": "comentó en una tarea que observas",
       "task_moved": "cambió de columna una tarea que observas",
+      "due_soon": "te recuerda que vence pronto",
       "shared": "te dio acceso",
       "automation": "te avisa de una tarea",
       "automation_paused": "pausó una automatización: quien la creó ya no tiene permiso"
@@ -1394,6 +1396,7 @@
       "reply": "Responden en un hilo en el que escribiste",
       "comment": "Comentan en una tarea que observas",
       "task_moved": "Cambia de columna una tarea que observas",
+      "due_soon": "Está a punto de vencer una tarea que tienes asignada",
       "shared": "Te comparten un proyecto o una tarea",
       "automation": "Una automatización te avisa de una tarea",
       "automation_paused": "Una automatización se pausa, si las gestionas"

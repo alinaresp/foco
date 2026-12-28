@@ -5,6 +5,7 @@ import { createTestDb, type TestDb } from "../../../test/db";
 import { eventState } from "../../../test/events";
 import { addField } from "../../../test/fields";
 import { createWorld, type World } from "../../../test/fixtures/world";
+import { addBoard } from "../../../test/work";
 import { session, token } from "../../../test/invitations";
 import type { Actor } from "../../auth/can";
 import { projects, tags } from "../../db/schema/work";
@@ -186,4 +187,30 @@ test("solo owner y admin con sesión; sin acceso, 404; archivado o con demasiada
     .where(eq(projects.id, spare.focProject));
   const archived = create({}, undefined, spare.focProject);
   await expect(archived).rejects.toEqual(new Conflict("project_archived"));
+});
+
+test("no se guarda una que mueve a otro tablero que el de sus condiciones: nunca podría", async () => {
+  const { boardId, columns } = world.work.boards.tablero;
+  const other = await addBoard(db, {
+    workspaceId: world.workspaces.foc,
+    projectId: world.resources.project,
+  });
+  const move = (columnId: string) => ({ type: "move", to: { columnId } });
+  const onBoard = { type: "board", boardId };
+  const inColumn = { type: "column", in: { columnId: columns.active } };
+  for (const condition of [onBoard, inColumn]) {
+    await expect(
+      create({ conditions: [condition], actions: [move(other.columns.done)] }),
+    ).rejects.toMatchObject({ reason: "automation_invalid" });
+    await create({ conditions: [condition], actions: [move(columns.done)] });
+  }
+  // Uno que no se ve no existe, mueva a donde mueva.
+  await expect(
+    create({
+      conditions: [{ type: "board", boardId: world.work.boards.ajeno.boardId }],
+      actions: [move(columns.done)],
+    }),
+  ).rejects.toBeInstanceOf(NotFound);
+  // Sin decir el tablero, puede ser cualquiera del proyecto.
+  await create({ actions: [move(other.columns.done)] });
 });

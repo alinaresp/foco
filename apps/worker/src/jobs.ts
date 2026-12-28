@@ -10,6 +10,7 @@ import {
   type NotificationEmail,
   notificationEmail,
   processEvent,
+  releaseDueNotices,
   releaseNotificationEmail,
   reserveNotificationEmail,
   runAutomation,
@@ -40,6 +41,7 @@ export async function handleJobs(jobs: Jobs, deps: JobsDeps): Promise<void> {
       log.warn({ eventId }, "event.process de un evento que ya no existe o no valida");
       return;
     }
+    await releaseDueNotices(db, { eventId });
     // Las reglas a las que dispara, cada una en su transacción. Si una falla por
     // algo que no es suyo, se para: al repetirse el job sigue desde ella, y las siguientes no se
     // adelantan. Las que ya se ejecutaron no lo hacen otra vez. En el último intento, las demás se

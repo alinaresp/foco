@@ -11,6 +11,8 @@ export const NOTIFICATION_KINDS = [
   "comment",
   /** Una tarea que observas cambia de columna. */
   "task_moved",
+  /** Una tarea que tienes asignada vence al día siguiente. */
+  "due_soon",
   /** Te comparten un proyecto o una tarea. */
   "shared",
   /** Lo pide una automatización de su proyecto. */
@@ -52,6 +54,7 @@ export const emailPreferencesChange = z.strictObject({
   reply: z.boolean().optional(),
   comment: z.boolean().optional(),
   task_moved: z.boolean().optional(),
+  due_soon: z.boolean().optional(),
   shared: z.boolean().optional(),
   automation: z.boolean().optional(),
   automation_paused: z.boolean().optional(),
@@ -64,6 +67,7 @@ export const EMAIL_BY_DEFAULT: EmailPreferences = {
   reply: false,
   comment: false,
   task_moved: false,
+  due_soon: false,
   shared: false,
   automation: false,
   automation_paused: false,

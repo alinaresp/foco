@@ -13,6 +13,7 @@ export type ActivityKind =
       | "automation.ran"
       | "automation.notified"
       | "task.watching_changed"
+      | "task.due_soon"
     >
   | "task.assigned"
   | "task.unassigned"

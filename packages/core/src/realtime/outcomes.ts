@@ -75,6 +75,8 @@ export const MANAGERS_ONLY: ReadonlySet<string> = new Set<string>([
   "automation.paused",
   "automation.ran",
   "automation.notified",
+  // A quién se avisa: a cada uno le llega su aviso.
+  "task.due_soon",
 ]);
 
 /** Eventos que un member sí recibe, sin el rol de la otra persona. */

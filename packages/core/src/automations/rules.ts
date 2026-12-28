@@ -123,13 +123,15 @@ export async function parseRule(
     }
   }
 
+  const boardOf = new Map<string, string>();
   if (columnIds.size > 0) {
     const rows = await tx
-      .select({ id: columns.id })
+      .select({ id: columns.id, boardId: columns.boardId })
       .from(columns)
       .innerJoin(boards, eq(boards.id, columns.boardId))
       .where(and(eq(boards.projectId, project.projectId), inArray(columns.id, [...columnIds])));
     if (rows.length !== columnIds.size) throw new NotFound("column");
+    for (const { id, boardId } of rows) boardOf.set(id, boardId);
   }
   if (boardIds.size > 0) {
     const rows = await tx
@@ -137,6 +139,20 @@ export async function parseRule(
       .from(boards)
       .where(and(eq(boards.projectId, project.projectId), inArray(boards.id, [...boardIds])));
     if (rows.length !== boardIds.size) throw new NotFound("board");
+  }
+  // Mover no cambia de tablero: si las condiciones ya dicen en cuál está la tarea, solo a una de ese.
+  const inside = new Set(
+    conditions.flatMap((condition) => {
+      if (condition.type === "board") return [condition.boardId];
+      if (condition.type !== "column" || !("columnId" in condition.in)) return [];
+      return [boardOf.get(condition.in.columnId)];
+    }),
+  );
+  for (const action of actions) {
+    if (inside.size === 0 || action.type !== "move" || !("columnId" in action.to)) continue;
+    if (inside.size > 1 || !inside.has(boardOf.get(action.to.columnId))) {
+      throw new Invalid("automation_invalid", ["actions"]);
+    }
   }
   if (tagIds.size > 0) {
     const rows = await tx

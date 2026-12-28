@@ -4,11 +4,13 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  date,
   foreignKey,
   index,
   pgTable,
   primaryKey,
   text,
+  time,
   timestamp,
   unique,
   uuid,
@@ -107,5 +109,27 @@ export const notificationPrefs = pgTable(
   (table) => [
     primaryKey({ columns: [table.userId, table.kind] }),
     check("notification_prefs_kind_valid", sql`${table.kind} IN (${inList(NOTIFICATION_KINDS)})`),
+  ],
+);
+
+/** De qué vencimientos se avisó ya a cada asignado (TRD D121): cada uno, una vez, aunque se cambie y se
+ * vuelva al de antes. */
+export const dueNotices = pgTable(
+  "due_notices",
+  {
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    dueDate: date("due_date", { mode: "string" }).notNull(),
+    dueTime: time("due_time"),
+  },
+  (table) => [
+    unique("due_notices_once")
+      .on(table.taskId, table.userId, table.dueDate, table.dueTime)
+      .nullsNotDistinct(),
+    index("due_notices_user_idx").on(table.userId),
   ],
 );

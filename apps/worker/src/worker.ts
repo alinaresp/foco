@@ -26,6 +26,8 @@ import {
   purgeExpiredCredentials,
   purgeNotificationEmails,
   dueRecurrences,
+  dueReminders,
+  remindDue,
   purgeTrash,
   runRecurrence,
   releaseQuarantined,
@@ -66,6 +68,8 @@ export interface WorkerOptions {
   purgeMs?: number;
   /** Cada cuánto se miran las tareas que se repiten. */
   recurrenceMs?: number;
+  /** Cada cuánto se mira qué vence pronto. */
+  reminderMs?: number;
   /** Sin terminar una pasada del outbox durante más de esto, `/health` da 503; 2 min (TRD §13). */
   stallMs?: number;
   /** Sockets abiertos a la vez por una cuenta; `MAX_SOCKETS_PER_ACCOUNT`. */
@@ -534,6 +538,21 @@ export function startWorker(options: WorkerOptions): Worker {
       });
   };
   const repeatTimer = setInterval(repeat, options.recurrenceMs ?? 10_000);
+  // Lo que está a punto de vencer (PRD §11).
+  let reminding: Promise<void> | null = null;
+  const remind = () => {
+    reminding ??= (async () => {
+      for (const taskId of await dueReminders(db, {})) {
+        if (stopped) return;
+        await remindDue(db, { taskId }).catch(report("avisar de un vencimiento"));
+      }
+    })()
+      .catch(report("avisos de vencimiento"))
+      .finally(() => {
+        reminding = null;
+      });
+  };
+  const reminderTimer = setInterval(remind, options.reminderMs ?? 60_000);
   const closeIdle = (nowMs = Date.now()) => {
     for (const ws of hub.all()) {
       if (!isIdle(ws.data.limits, nowMs)) continue;
@@ -557,6 +576,7 @@ export function startWorker(options: WorkerOptions): Worker {
       clearInterval(idle);
       clearInterval(purgeTimer);
       clearInterval(repeatTimer);
+      clearInterval(reminderTimer);
       openGate();
       await listener?.stop();
       for (const ws of hub.all()) {
@@ -566,6 +586,7 @@ export function startWorker(options: WorkerOptions): Worker {
       await server.stop(true);
       await running?.catch(() => undefined);
       await purging;
+      await reminding;
       await repeating;
     },
   };

@@ -164,6 +164,7 @@ const plain = (): Values => ({
   enabled: true,
   rule: RULE,
   rrule: "FREQ=DAILY",
+  seriesId: crypto.randomUUID(),
   mode: "done",
   watching: true,
   from: "2026-12-01",
