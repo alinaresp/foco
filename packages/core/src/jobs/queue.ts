@@ -63,7 +63,10 @@ export interface Jobs {
    * Lanza `QueueUnavailable` si la cola no admite tampoco otro job. */
   enqueueEvent(tx: Tx, event: QueuedEvent): Promise<void>;
   /** Procesa `event.process`; un job cuya carga no valida falla sin llamar a `handler`. */
-  onEventProcess(handler: (data: EventProcessData) => Promise<void>): Promise<void>;
+  onEventProcess(
+    /** `last`: si falla, no se repite. */
+    handler: (data: EventProcessData, attempt: { last: boolean }) => Promise<void>,
+  ): Promise<void>;
   /** Procesa `pomodoro.complete`; si `handler` devuelve `retryAt`, lo reprograma para entonces. */
   onFocusComplete(
     handler: (data: FocusCompleteData) => Promise<{ retryAt: string | null }>,
@@ -215,7 +218,11 @@ export function createJobs(url: string, options: JobsOptions): Jobs {
     async onEventProcess(handler) {
       await boss.work(EVENT_PROCESS, work, async (jobs) => {
         for (const job of jobs) {
-          await logged(job, async () => handler(eventProcessData.parse(job.data)));
+          await logged(job, async () =>
+            handler(eventProcessData.parse(job.data), {
+              last: job.retryCount >= job.retryLimit,
+            }),
+          );
         }
       });
     },

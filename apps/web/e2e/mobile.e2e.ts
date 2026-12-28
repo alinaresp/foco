@@ -17,7 +17,11 @@ test.use({
 
 test("mobile.touch-targets-min-size y a11y.axe-pages a 375, 412 y 768 px", async ({ page }) => {
   test.setTimeout(240_000);
-  const { slug, project, task, url } = await setUpBoard(page, "nerea@foco.test", "NER");
+  const { slug, project, task, url, add } = await setUpBoard(page, "nerea@foco.test", "NER");
+  // Para el calendario, que un día con muchas enseñe también su «y N más».
+  for (const title of ["Pintar", "Lijar", "Barnizar", "Encerar"]) {
+    await add(title, { dueDate: "2027-03-10", dueTime: "09:30" });
+  }
   const problems: string[] = [];
   const check = async (where: string, width: number) => {
     await expect(page).toHaveTitle(/./);
@@ -77,6 +81,8 @@ test("mobile.touch-targets-min-size y a11y.axe-pages a 375, 412 y 768 px", async
       },
     },
     { name: "lista", path: `${url}?vista=lista` },
+    { name: "calendario", path: `${url}?vista=calendario&dia=2027-03-10` },
+    { name: "gantt", path: `${url}?vista=gantt` },
     {
       name: "panel de la tarea",
       path: url,

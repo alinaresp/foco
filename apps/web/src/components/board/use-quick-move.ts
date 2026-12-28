@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTRPC } from "../api/trpc";
+import { DECLINED, useBlockedConfirm } from "../dependencies/blocked";
 import { focusAfterClose } from "../ui/focus-soon";
 import { useToasts } from "../ui/toast";
 import type { MoveChoice } from "./move-dialog";
@@ -30,6 +31,7 @@ export function useQuickMove(
   const moveTask = useMutation(trpc.tasks.move.mutationOptions());
   const [moveFor, setMoveFor] = useState<string | null>(null);
   const [transferFor, setTransferFor] = useState<string | null>(null);
+  const { sendAsking, dialog } = useBlockedConfirm();
   const save = useSendQueue();
   const { send: sendToTrash, trashed, failed } = useTrash();
   const closeMove = useCallback(() => {
@@ -100,13 +102,20 @@ export function useQuickMove(
   ) {
     const { key } = task;
     leaving(task.id);
-    const reason = await save(task.id, () =>
-      moveTask.mutateAsync({
-        taskId: task.id,
-        columnId: choice.columnId,
-        ...(choice.position === "top" ? { afterTaskId: null } : {}),
-      }),
+    const reason = await sendAsking(
+      task,
+      (check) =>
+        save(task.id, () =>
+          moveTask.mutateAsync({
+            taskId: task.id,
+            columnId: choice.columnId,
+            ...(choice.position === "top" ? { afterTaskId: null } : {}),
+            ...check,
+          }),
+        ),
+      moveButtonId(task.id),
     );
+    if (reason === DECLINED) return;
     if (reason === null) {
       const column = columns.find((other) => other.id === choice.columnId);
       announce(t("movedShort", { key, column: column?.name ?? "" }));
@@ -137,5 +146,7 @@ export function useQuickMove(
     save,
     trash,
     recoverFocus,
+    /** La pregunta antes de dar por hecha una tarea bloqueada. */
+    dialog,
   };
 }

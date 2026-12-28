@@ -18,6 +18,7 @@ const NOTICE = {
   notificationId: "n1",
   about: "mention",
   actorName: "Eva",
+  client: "web",
   resource: { type: "task", key: "FOC-1", title: "Portada" },
   columnName: null,
   url: "https://foco.test/t/FOC-1",

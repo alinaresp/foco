@@ -3,13 +3,15 @@ import { eq } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
 import { addChecklist } from "../../../test/checklists";
 import { createTestDb, type TestDb } from "../../../test/db";
-import { createWorld, type World } from "../../../test/fixtures/world";
+import { createWorld, SPARE_RESOURCES, type World } from "../../../test/fixtures/world";
+import { addField, addFieldValue } from "../../../test/fields";
 import { session } from "../../../test/invitations";
 import { addBoard, addTask } from "../../../test/work";
 import { organization } from "../../db/schema/auth";
 import { checklistItems, tags, taskAssignees, tasks, taskTags } from "../../db/schema/work";
 import { Forbidden, Invalid, NotFound } from "../../errors";
 import { LIST_LIMIT, type TaskListQuery } from "../../schemas/task-list";
+import { addDependency } from "../dependencies/add";
 import { listTasks } from "./list";
 import { trashTask } from "./trash";
 
@@ -44,7 +46,7 @@ beforeAll(async () => {
   await add("Delta", { columnId: c.done });
   await add("Hija de Bravo", { parentId: ids["Bravo"], columnId: c.done });
   await add("Hija 2 de Bravo", { parentId: ids["Bravo"], columnId: c.active });
-  await add("Tirada", {});
+  await add("Tirada", { dueDate: "2026-12-21" });
   await trashTask(db, { actor: session(world.people.owner), taskId: ids["Tirada"]! });
   await db.insert(taskAssignees).values({ taskId: ids["alfa"]!, userId: world.people.member });
   const [tag] = await db
@@ -106,6 +108,9 @@ describe("listar tareas de un tablero", () => {
     expect(await titles({ due: ["overdue", "today"] })).toEqual(["Bravo", "alfa"]);
     expect(await titles({ due: ["week"] })).toEqual(["Charlie"]);
     expect(await titles({ due: ["none"] })).toEqual(["Delta"]);
+    // Los dos días, incluidos; sin fecha, nunca.
+    expect(await titles({ dueFrom: "2026-12-20", dueTo: "2026-12-21" })).toEqual(["Bravo", "alfa"]);
+    expect(await titles({ dueFrom: "2026-12-22" })).toEqual(["Charlie"]);
     expect(await titles({ sort: "due" })).toEqual(["Bravo", "alfa", "Charlie", "Delta"]);
     expect(await titles({ sort: "priority", direction: "desc" })).toEqual([
       "Charlie",
@@ -140,11 +145,48 @@ describe("listar tareas de un tablero", () => {
     expect(result.tasks.map((t) => t.dueTime)).toEqual(["17:00", "09:00", null, null]);
   });
 
+  test("para el gantt: las que tienen alguna fecha y quién bloquea a quién entre ellas", async () => {
+    const other = await addBoard(db, {
+      workspaceId: world.workspaces.foc,
+      projectId: world.resources.project,
+    });
+    const { boardId } = other;
+    const base = {
+      workspaceId: world.workspaces.foc,
+      boardId,
+      columnId: other.columns.active,
+    };
+    const add = (title: string, dates: object) =>
+      addTask(db, { ...base, title, ...dates }).then(({ id }) => id);
+    const one = await add("Una", { startDate: "2026-12-22" });
+    const two = await add("Dos", { dueDate: "2026-12-23" });
+    const undated = await add("Sin fechas", {});
+    const gone = await add("Fuera", { dueDate: "2026-12-23" });
+    const actor = session(world.people.owner);
+    const join = (taskId: string, otherTaskId: string, relation: "blocks" | "relates_to") =>
+      addDependency(db, { actor, taskId, otherTaskId, relation });
+    await join(one, two, "blocks");
+    await join(one, undated, "blocks");
+    await join(gone, two, "blocks");
+    await join(two, undated, "relates_to");
+    await trashTask(db, { actor, taskId: gone });
+    const read = (query: TaskListQuery) =>
+      listTasks(db, { actor: session(world.people.guestView), boardId, query });
+    const result = await read({ dated: true, includeLinks: true });
+    // Por donde empiezan, aunque solo una tenga vencimiento.
+    expect(result.tasks.map((t) => t.title)).toEqual(["Una", "Dos"]);
+    expect(result.links).toEqual([{ fromTaskId: one, toTaskId: two }]);
+    expect((await read({ dated: true })).links).toEqual([]);
+    const back = await read({ dated: true, direction: "desc" });
+    expect(back.tasks.map((t) => t.title)).toEqual(["Dos", "Una"]);
+  });
+
   test("trash.hidden-everywhere (listado): una tarea en la papelera no sale con ningún filtro", async () => {
     for (const query of [
       {},
       { includeSubtasks: true },
       { due: ["none" as const] },
+      { dueFrom: "2026-01-01", dueTo: "2027-01-01", includeSubtasks: true },
       { sort: "created" as const },
     ]) {
       expect((await list(query)).tasks.map((t) => t.id)).not.toContain(ids["Tirada"]);
@@ -166,6 +208,8 @@ describe("listar tareas de un tablero", () => {
 
   test("una consulta mal formada es Invalid; un tablero inexistente, NotFound", async () => {
     await expect(list({ sort: "nada" as "title" })).rejects.toBeInstanceOf(Invalid);
+    await expect(list({ dueFrom: "2026-02-30" })).rejects.toBeInstanceOf(Invalid);
+    await expect(list({ dueTo: "0000-01-01" })).rejects.toBeInstanceOf(Invalid);
     await expect(list({ assigneeIds: ["no-uuid"] })).rejects.toBeInstanceOf(Invalid);
     await expect(
       listTasks(db, { actor: session(world.people.member), boardId: crypto.randomUUID() }),
@@ -277,5 +321,27 @@ describe("task.list-large-board", () => {
       ...first("done", 298),
     ]);
     expect(result.columns.map((c) => c.hidden)).toEqual([0, 0, 302, 0]);
+  });
+});
+
+describe("campos personalizados en la lista", () => {
+  test("solo vienen los pedidos y del proyecto del tablero, tal como se guardaron", async () => {
+    const { project } = world.resources;
+    const text = await addField(db, { projectId: project, name: "Nota" });
+    const number = await addField(db, { projectId: project, name: "Coste", type: "number" });
+    const foreign = await addField(db, { projectId: SPARE_RESOURCES.focProject, name: "Ajeno" });
+    const taskId = ids["Bravo"]!;
+    await addFieldValue(db, { taskId, fieldId: text.fieldId, value: "123" });
+    await addFieldValue(db, { taskId, fieldId: number.fieldId, value: 7 });
+    // De cuando la tarea estuvo en el otro proyecto.
+    await addFieldValue(db, { taskId, fieldId: foreign.fieldId, value: "secreto" });
+    expect((await list()).fieldValues).toEqual({});
+    expect(
+      (await list({ fieldIds: [text.fieldId, foreign.fieldId, crypto.randomUUID()] })).fieldValues,
+    ).toEqual({ [taskId]: { [text.fieldId]: "123" } });
+    // No filtra: salen también las tareas sin valor.
+    expect(await titles({ fieldIds: [number.fieldId] })).toEqual(await titles());
+    const many = Array.from({ length: 4 }, () => crypto.randomUUID());
+    await expect(list({ fieldIds: many })).rejects.toThrow(Invalid);
   });
 });

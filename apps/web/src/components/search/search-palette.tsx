@@ -4,7 +4,7 @@
 // los botones «Buscar» del marco.
 import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useState } from "react";
 import { useEscape } from "../shell/use-escape";
 import { closeModal } from "../ui/exit";
 import { sheetClass, useModal } from "../ui/use-modal";
@@ -23,7 +23,9 @@ export function SearchPalette({ scope }: { scope: SearchScope }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const { go, link } = useGo();
-  useEffect(() => {
+  // Antes de pintar: cada página tiene su marco y su paleta, y entre quitar una y escuchar la otra se
+  // perdería el atajo.
+  useLayoutEffect(() => {
     const show = () => {
       // Sobre el panel de una tarea sí; sobre otro diálogo, que espera una respuesta, no.
       if (document.querySelector("dialog[open]:not([data-panel])") === null) setOpen(true);

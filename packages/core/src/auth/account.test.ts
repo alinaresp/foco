@@ -72,6 +72,7 @@ describe("accountSummary", () => {
       handle: anaRow.handle,
       image: null,
       canCreateWorkspace: true,
+      today: Temporal.Now.plainDateISO(anaRow.timezone).toString(),
     });
     expect((await summary([])).canCreateWorkspace).toBe(false);
   });

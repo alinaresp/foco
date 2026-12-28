@@ -25,8 +25,10 @@ export interface CommentAttachment {
 
 export interface TaskComment {
   commentId: string;
-  /** `null` si se borró el comentario o la cuenta. */
+  /** `null` si se borró el comentario o la cuenta, o si lo escribió una regla. */
   author: TaskPerson | null;
+  /** Lo escribió una regla de automatización. */
+  automated: boolean;
   bodyMd: string;
   createdAt: string;
   edited: boolean;
@@ -73,6 +75,7 @@ export const listComments = readUseCase(
       commentId: comments.id,
       parentId: comments.parentId,
       authorId: comments.authorId,
+      automated: comments.automated,
       bodyMd: comments.bodyMd,
       createdAt: sql<string>`to_char(${comments.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`,
       edited: sql<boolean>`${comments.editedAt} IS NOT NULL`,

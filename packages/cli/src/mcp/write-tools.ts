@@ -1,5 +1,6 @@
 // Las tools con el scope `write`: lo mismo que cambia el CLI. Ninguna purga, archiva ni administra
 // (DP-16).
+import { dependencyKind } from "@foco/core/dependency-forms";
 import { z } from "zod";
 import { addComment } from "../comments";
 import { CliError, EXIT, fromReason } from "../errors";
@@ -23,7 +24,9 @@ import {
   trashTask,
   updateTask,
 } from "../operations";
+import { linkTasks, setTaskField, unlinkTasks } from "../links";
 import { quoted } from "../refs";
+import { readNotification } from "../search";
 import { comment, description, ref, refs, task, text, workspace } from "./inputs";
 import type { AddTool } from "./server";
 
@@ -39,6 +42,7 @@ const priority = z
   .optional()
   .describe("Prioridad.");
 
+const other = ref("Clave o id de la otra tarea.");
 const checklist = ref("Nombre o id de la checklist.");
 const item = ref("Texto o id del ítem.");
 const project = ref("Nombre o id del proyecto.");
@@ -181,6 +185,51 @@ export function writeTools(add: AddTool): void {
     },
   });
 
+  add({
+    name: "mark_notification_read",
+    effect: "change",
+    description: "Marca como leída una notificación de la cuenta.",
+    input: { notification: ref("El `notificationId` que da list_notifications.") },
+    run: (session, args) => readNotification(session, args.notification),
+  });
+  add({
+    name: "set_custom_field",
+    effect: "change",
+    description:
+      "Pone el valor de un campo personalizado de una tarea; null lo vacía. get_task enseña sus campos, en `fields`.",
+    input: {
+      task,
+      field: ref("Nombre o id del campo."),
+      value: z
+        .union([text(""), z.number(), z.boolean()])
+        .nullable()
+        .describe(
+          "Según su tipo: texto, número, fecha (2027-01-31), true o false, o el nombre de una opción.",
+        ),
+    },
+    run: (session, args) => setTaskField(session, args.task, args.field, args.value),
+  });
+  add({
+    name: "add_dependency",
+    effect: "change",
+    description:
+      "Une una tarea con otra del mismo workspace. Se rechaza si se bloquearían entre sí, o si ya están unidas.",
+    input: {
+      task,
+      type: dependencyKind.describe(
+        "Qué es `task` de `other`: la bloquea, está bloqueada por ella, está relacionada o es un duplicado suyo.",
+      ),
+      other,
+    },
+    run: (session, args) => linkTasks(session, args.task, args.other, args.type),
+  });
+  add({
+    name: "remove_dependency",
+    effect: "change",
+    description: "Quita la dependencia entre dos tareas, sea cual sea.",
+    input: { task, other },
+    run: (session, args) => unlinkTasks(session, args.task, args.other),
+  });
   add({
     name: "add_comment",
     effect: "change",

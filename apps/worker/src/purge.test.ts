@@ -55,6 +55,18 @@ test("trash.purge-after-30-days: elimina lo que lleva 30 días en la papelera", 
   expect(await left()).toEqual([{ id: nomina.id }]);
 });
 
+test("notifications.email-flood: retira del cupo lo de hace más de una hora, sea de quien sea", async () => {
+  const bea = await s.account("bea@foco.test");
+  await s.db
+    .execute(sql`INSERT INTO notification_emails (notification_id, user_id, actor_id, reserved_at)
+    SELECT gen_random_uuid(), ${bea.id}, gen_random_uuid(), now() - make_interval(mins => m)
+    FROM unnest(ARRAY[50, 61]) AS m`);
+  const left = async () =>
+    (await s.db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM notification_emails`))
+      .rows[0]!.n;
+  await until(async () => (await left()) === 1);
+});
+
 test("limpia los adjuntos en cada pasada", async () => {
   const key = crypto.randomUUID();
   await s.storage.put(key, bytes("contenido"));

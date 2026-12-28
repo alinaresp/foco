@@ -2,18 +2,19 @@
 // workspace, y la tarea de una clave exacta. Nunca salen las de la papelera (ni sus subtareas) ni las
 // de un proyecto archivado. A un guest, solo lo que hoy puede leer: el filtro de grants de D49 va en
 // la misma sentencia, así que lo oculto ni ocupa sitio ni se nota en cuántos hay.
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { type Actor, authorize } from "../../auth/can";
 import { resolveWorkspace } from "../../auth/resolve";
 import type { Tx } from "../../db/client";
 import { member, organization, user } from "../../db/schema/auth";
 import { comments } from "../../db/schema/comments";
+import { taskDependencies } from "../../db/schema/dependencies";
 import { boards, columns, projects, tasks } from "../../db/schema/work";
 import { Forbidden, Invalid, NotFound } from "../../errors";
 import { SEARCH_LIMIT, searchQuery } from "../../schemas/search";
 import { excerptOf, wordsNear } from "../../search/excerpt";
-import { guestGrantReaches, TASK_KEY } from "../../work/tasks";
+import { guestGrantReaches, resolveTask, TASK_KEY } from "../../work/tasks";
 import { readUseCase } from "../define";
 
 export interface FoundTask {
@@ -30,6 +31,8 @@ export interface FoundComment {
   title: string;
   /** `null` si la cuenta ya no existe. */
   authorName: string | null;
+  /** Lo escribió una regla de automatización. */
+  automated: boolean;
   /** Un trozo del comentario, sin saltos de línea: contenido de otra persona, Markdown sin limpiar. */
   excerpt: string;
 }
@@ -70,7 +73,16 @@ const parent = alias(tasks, "parent");
 
 export const find = readUseCase(
   "search.find",
-  async (tx, input: { actor: Actor; workspaceId: string; text: string }): Promise<Found> => {
+  async (
+    tx,
+    input: {
+      actor: Actor;
+      workspaceId: string;
+      text: string;
+      /** Para añadirle una dependencia: sin ella ni las que ya tiene unidas. */
+      linkableTo?: string;
+    },
+  ): Promise<Found> => {
     const { actor } = input;
     if (actor.via === "system") throw new Forbidden("account", "task.read");
     const parsed = searchQuery.safeParse(input.text);
@@ -93,6 +105,18 @@ export const find = readUseCase(
       isNull(projects.archivedAt),
       membership.role === "guest" ? guestGrantReaches(actor.userId) : undefined,
     );
+    const linkable =
+      input.linkableTo === undefined ? null : await resolveTask(tx, input.linkableTo);
+    if (linkable !== null) await authorize(tx, actor, "task.read", linkable);
+    const unlinked =
+      linkable === null
+        ? undefined
+        : and(
+            ne(tasks.id, linkable.taskId),
+            sql`NOT EXISTS (SELECT 1 FROM ${taskDependencies} WHERE
+              (${taskDependencies.fromTaskId} = ${linkable.taskId} AND ${taskDependencies.toTaskId} = ${tasks.id})
+              OR (${taskDependencies.toTaskId} = ${linkable.taskId} AND ${taskDependencies.fromTaskId} = ${tasks.id}))`,
+          );
     // La consulta va como parámetro: la función la parte en palabras, sin operadores.
     const wanted = sql`public.foco_search_query(${query})`;
     const named = TASK_KEY.exec(query);
@@ -112,7 +136,7 @@ export const find = readUseCase(
       .innerJoin(projects, eq(projects.id, boards.projectId))
       .innerJoin(columns, eq(columns.id, tasks.columnId))
       .leftJoin(parent, eq(parent.id, tasks.parentId))
-      .where(and(visible, or(sql`${tasks.searchVector} @@ ${wanted}`, exact)))
+      .where(and(visible, unlinked, or(sql`${tasks.searchVector} @@ ${wanted}`, exact)))
       .orderBy(
         desc(exact),
         sql`ts_rank(${tasks.searchVector}, ${wanted}) DESC NULLS LAST`,
@@ -126,6 +150,7 @@ export const find = readUseCase(
         number: tasks.number,
         title: tasks.title,
         authorName: user.name,
+        automated: comments.automated,
         bodyMd: comments.bodyMd,
       })
       .from(comments)

@@ -61,6 +61,7 @@ const everyKind = (value: string): EmailMessage[] => [
       notificationId: "0190a000-0000-7000-8000-000000000001",
       about,
       actorName: value,
+      client: "web" as const,
       resource,
       columnName: value,
       url: URL_OK,
@@ -259,6 +260,7 @@ describe("xss.email-templates-escape", () => {
         notificationId: "0190a000-0000-7000-8000-000000000001",
         about: "mention",
         actorName: "Eva",
+        client: "web",
         resource: { type: "task", key: "FOC-7", title: "Portada" },
         columnName: null,
         url: URL_OK,
@@ -273,6 +275,17 @@ describe("xss.email-templates-escape", () => {
     const moved = await about({ about: "task_moved", columnName: "En curso", actorName: null });
     expect(moved.subject).toBe("Alguien cambió de columna FOC-7 · Portada");
     expect(moved.text).toContain("Alguien movió a «En curso» una tarea que observas:");
+    const ruled = await about({ about: "comment", actorName: null, client: "automation" });
+    expect(ruled.subject).toBe("Automatización comentó en FOC-7 · Portada");
+    const due = await about({ about: "due_soon", actorName: null, client: "system" });
+    expect(due.subject).toBe("Vence pronto: FOC-7 · Portada");
+    const paused = await about({
+      about: "automation_paused",
+      actorName: null,
+      client: "system",
+      resource: { type: "project", name: "Web" },
+    });
+    expect(paused.subject).toBe("Foco pausó una automatización de Web");
     const shared = await about({ about: "shared", resource: { type: "project", name: "Web" } });
     expect(shared.subject).toBe("Eva te compartió Web");
     expect(shared.text).toContain("Eva te compartió este proyecto:");

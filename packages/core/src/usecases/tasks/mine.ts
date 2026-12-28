@@ -146,6 +146,7 @@ export const myTasks = readUseCase(
     }
     const extras = await cardExtras(
       tx,
+      actor,
       [...pages.values()].flat().map((row) => row.id),
     );
     for (const [group, rows] of pages) {

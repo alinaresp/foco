@@ -3,16 +3,33 @@
 // tablero (escalation.guest-task-grant-cannot-list-board). Nunca devuelve tareas en la papelera
 // (trash.hidden-everywhere). "Hoy" y "esta semana" del filtro por fecha son los de la cuenta.
 // Varios valores de un filtro se suman (cualquiera vale); filtros distintos se exigen todos.
-import { and, asc, desc, eq, exists, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { type Actor, authorize, can } from "../../auth/can";
 import { organization } from "../../db/schema/auth";
 import { boards, columns, projects, taskAssignees, tasks, taskTags } from "../../db/schema/work";
 import { Invalid, NotFound } from "../../errors";
 import { accountCalendar, dueGroup, dueSql } from "../../work/calendar";
 import { cardExtras } from "../../work/cards";
+import { blocksAmong } from "../../work/dependencies";
+import { fieldValuesOf } from "../../work/fields";
 import { peopleOf, type TaskPerson } from "../../work/people";
 import { resolveBoard, resolveProject } from "../../work/resolve";
 import { cardFields, type TaskCard } from "../../work/task-card";
+import type { FieldValue } from "../../schemas/field";
 import { LIST_LIMIT, type TaskListQuery, taskListQuery } from "../../schemas/task-list";
 import { readUseCase } from "../define";
 
@@ -37,6 +54,10 @@ export interface TaskList {
     hidden: number;
   }[];
   tasks: TaskCard[];
+  /** Tarea → campo → valor, de los campos pedidos en `fieldIds`; sin valor, no está. */
+  fieldValues: Record<string, Record<string, FieldValue>>;
+  /** Quién bloquea a quién, entre las devueltas y si se pide (`includeLinks`). */
+  links: { fromTaskId: string; toTaskId: string }[];
   /** Falta alguna: la suma de `hidden` no es cero. */
   truncated: boolean;
   today: string;
@@ -125,13 +146,27 @@ export const listTasks = readUseCase(
       filters.push(or(...query.due.map((group) => dueSql(group, calendar))));
     }
 
+    if (query.dueFrom !== undefined) filters.push(gte(tasks.dueDate, query.dueFrom));
+    if (query.dueTo !== undefined) filters.push(lte(tasks.dueDate, query.dueTo));
+
+    if (query.dated === true) {
+      filters.push(or(isNotNull(tasks.startDate), isNotNull(tasks.dueDate)));
+    }
+
+    const sort = query.sort ?? (query.dated === true ? "start" : "position");
     const dir = query.direction === "desc" ? desc : asc;
     const parent = sql`(SELECT p.position FROM tasks p WHERE p.id = ${tasks.parentId})`;
     // Una subtarea va con su padre aunque esté en otra columna.
     const parentColumn = sql`(SELECT pc.position FROM tasks p JOIN columns pc ON pc.id = p.column_id
       WHERE p.id = ${tasks.parentId})`;
     const order: SQL[] = (() => {
-      switch (query.sort ?? "position") {
+      switch (sort) {
+        case "start":
+          // El del gantt: por donde empieza cada barra y, a la vez, la más corta.
+          return [
+            dir(sql`coalesce(${tasks.startDate}, ${tasks.dueDate})`),
+            dir(sql`coalesce(${tasks.dueDate}, ${tasks.startDate})`),
+          ];
         case "position":
           // Columna, y dentro, cada subtarea justo tras su padre.
           return [
@@ -178,7 +213,7 @@ export const listTasks = readUseCase(
       // En el orden del tablero, las primeras serían las de las primeras columnas y las demás
       // saldrían vacías sin estarlo. Entran por turnos, una de cada columna: la que tiene pocas sale
       // entera y las largas se reparten el resto.
-      if ((query.sort ?? "position") === "position") {
+      if (sort === "position") {
         const turns = tx
           .select({
             id: tasks.id,
@@ -208,6 +243,7 @@ export const listTasks = readUseCase(
     }
     const extras = await cardExtras(
       tx,
+      input.actor,
       page.map((row) => row.id),
     );
     const people = await peopleOf(
@@ -234,6 +270,19 @@ export const listTasks = readUseCase(
         ...extras.get(row.id)!,
         dueGroup: dueGroup(row.dueDate, calendar),
       })),
+      fieldValues: await fieldValuesOf(
+        tx,
+        board.projectId,
+        page.map((row) => row.id),
+        query.fieldIds ?? [],
+      ),
+      links:
+        query.includeLinks === true
+          ? await blocksAmong(
+              tx,
+              page.map((row) => row.id),
+            )
+          : [],
       truncated,
       today: calendar.today.toString(),
     };

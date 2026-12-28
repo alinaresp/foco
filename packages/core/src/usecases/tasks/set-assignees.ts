@@ -11,7 +11,7 @@ import { Invalid, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { uuidOrNull } from "../../schemas/id";
 import { MAX_ASSIGNEES } from "../../work/task-limits";
-import { writableTask } from "../../work/tasks";
+import { maySeeStored, writableTask } from "../../work/tasks";
 import { watchTask } from "../../work/watchers";
 import { NothingChanged, writeUseCase } from "../define";
 
@@ -65,7 +65,7 @@ export const setAssignees = writeUseCase(
       if (!sees) throw new NotFound("user");
     }
     if (added.length === 0 && removed.length === 0) {
-      throw new NothingChanged({ changed: false });
+      throw new NothingChanged({ changed: !maySeeStored(input.actor) });
     }
     if (removed.length > 0) {
       await tx

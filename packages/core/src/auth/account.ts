@@ -6,6 +6,7 @@ import { and, desc, eq, gt, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { session, user } from "../db/schema/auth";
 import { Forbidden, NotFound } from "../errors";
+import { accountCalendar } from "../work/calendar";
 import { workspaceCreator } from "../workspaces/creators";
 import type { Actor } from "./can";
 
@@ -16,6 +17,8 @@ export interface AccountSummary {
   image: string | null;
   /** Si puede crear un workspace (PRD DP-01): la opción no aparece para quien no. */
   canCreateWorkspace: boolean;
+  /** Hoy en su zona horaria. */
+  today: string;
 }
 
 function ownerOf(actor: Actor): string {
@@ -36,7 +39,8 @@ export async function accountSummary(
         .where(eq(user.id, userId));
       if (row === undefined) throw new NotFound("account");
       const creator = await workspaceCreator(tx, input.actor, input.signupEmails);
-      return { ...row, canCreateWorkspace: creator !== null };
+      const { today } = await accountCalendar(tx, userId);
+      return { ...row, canCreateWorkspace: creator !== null, today: today.toString() };
     },
     { accessMode: "read only" },
   );

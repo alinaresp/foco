@@ -115,6 +115,7 @@ export function MyTasksView({
           onTransfer={quick.openTransfer}
         />
       )}
+      {quick.dialog}
     </section>
   );
 }
@@ -248,7 +249,12 @@ function MoveFromHome({
   const { toast } = useToasts();
   const { data, isError } = useQuery(trpc.tasks.get.queryOptions({ taskId: task.id }));
   const columns = useMemo(
-    () => data?.options.columns.map((column) => ({ id: column.columnId, name: column.name })),
+    () =>
+      data?.options.columns.map(({ columnId, name, category }) => ({
+        id: columnId,
+        name,
+        category,
+      })),
     [data],
   );
   // Sin columnas no hay adónde: se perdió el acceso, o el permiso, después de cargar la lista.

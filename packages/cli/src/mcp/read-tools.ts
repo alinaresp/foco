@@ -13,6 +13,7 @@ import {
   workspaceRows,
 } from "../listings";
 import { boardBy, boardsOf, structureOf } from "../refs";
+import { NOTIFICATIONS, NOTIFICATIONS_MAX, notificationRows, searchRows } from "../search";
 import { taskDetail } from "../task-ref";
 import { ref, task, workspace } from "./inputs";
 import type { AddTool } from "./server";
@@ -27,6 +28,31 @@ const limit = z
   .describe("Cuántas tareas devolver como mucho.");
 
 export function readTools(add: AddTool): void {
+  add({
+    name: "search",
+    effect: "read",
+    description:
+      "Busca tareas y comentarios de un workspace por palabras, o una tarea por su clave. Da los más parecidos; si `truncated`, hay más: añade palabras.",
+    input: { workspace, text: ref("Lo que se busca.") },
+    run: (session, args) => searchRows(session, args.text),
+  });
+  add({
+    name: "list_notifications",
+    effect: "read",
+    description:
+      "Lista las notificaciones de la cuenta, de todos sus workspaces, las últimas primero. Si `truncated`, hay anteriores: pide desde `before`.",
+    input: {
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(NOTIFICATIONS_MAX)
+        .default(NOTIFICATIONS)
+        .describe("Cuántas devolver como mucho."),
+      before: ref("El `before` de la respuesta anterior, para ver las de antes.").optional(),
+    },
+    run: async (session, args) => (await notificationRows(session, args.limit, args.before)).list,
+  });
   add({
     name: "list_workspaces",
     effect: "read",

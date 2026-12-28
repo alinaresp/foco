@@ -38,6 +38,9 @@ import { given, id, lineInput, taskFieldsInput } from "./inputs";
 const task = z.strictObject({ taskId: id });
 const taskTag = task.extend({ tagId: id });
 
+/** Rechazar el cambio, para preguntar antes, si pasa a hecha una tarea bloqueada. */
+const ifBlocked = z.literal("reject").optional();
+
 export const tasksRouter = router({
   /** Por UUID o por clave (`FOC-42`). */
   get: readProcedure
@@ -112,6 +115,7 @@ export const tasksRouter = router({
           .union([id, z.literal("next")])
           .nullable()
           .optional(),
+        ifBlocked,
       }),
     )
     .mutation(({ ctx, input }) => moveTask(ctx.services.db, { actor: ctx.actor, ...given(input) })),
@@ -124,7 +128,7 @@ export const tasksRouter = router({
     ),
 
   transfer: writeProcedure
-    .input(task.extend({ boardId: id, columnId: id.nullable().optional() }))
+    .input(task.extend({ boardId: id, columnId: id.nullable().optional(), ifBlocked }))
     .mutation(({ ctx, input }) =>
       transferTask(ctx.services.db, { actor: ctx.actor, ...given(input) }),
     ),

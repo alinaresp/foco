@@ -11,10 +11,22 @@ export const NOTIFICATION_KINDS = [
   "comment",
   /** Una tarea que observas cambia de columna. */
   "task_moved",
+  /** Una tarea que tienes asignada vence al día siguiente. */
+  "due_soon",
   /** Te comparten un proyecto o una tarea. */
   "shared",
+  /** Lo pide una automatización de su proyecto. */
+  "automation",
+  /** Una automatización se paró porque quien la creó perdió el permiso: a quien las gestiona. */
+  "automation_paused",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+/** Los que tratan de un proyecto y no de una tarea. */
+export const PROJECT_KINDS = [
+  "shared",
+  "automation_paused",
+] as const satisfies readonly NotificationKind[];
 
 /** Los que tratan de un comentario. */
 export const COMMENT_KINDS = [
@@ -42,7 +54,10 @@ export const emailPreferencesChange = z.strictObject({
   reply: z.boolean().optional(),
   comment: z.boolean().optional(),
   task_moved: z.boolean().optional(),
+  due_soon: z.boolean().optional(),
   shared: z.boolean().optional(),
+  automation: z.boolean().optional(),
+  automation_paused: z.boolean().optional(),
 } satisfies Record<NotificationKind, z.ZodType>);
 export type EmailPreferencesChange = z.infer<typeof emailPreferencesChange>;
 
@@ -52,5 +67,8 @@ export const EMAIL_BY_DEFAULT: EmailPreferences = {
   reply: false,
   comment: false,
   task_moved: false,
+  due_soon: false,
   shared: false,
+  automation: false,
+  automation_paused: false,
 };

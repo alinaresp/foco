@@ -10,7 +10,11 @@ export type ActivityKind =
       | `pomodoro.${string}`
       | `notification.${string}`
       | "workspace.deleted"
+      | "automation.ran"
+      | "automation.notified"
+      | "automation.due"
       | "task.watching_changed"
+      | "task.due_soon"
     >
   | "task.assigned"
   | "task.unassigned"

@@ -7,7 +7,7 @@
 //   cambió (`task.list_changed`), para quien no puede oír el workspace.
 // - Por el canal de una subtarea, lo que cambió con su padre va como `task.parent_changed`; por el de
 //   la tarea padre, lo que cambia en una subtarea, como `task.subtask_changed`.
-// - Por el canal de una tarea, que su proyecto se archivó o se desarchivó va como
+// - Por el canal de una tarea, que su proyecto se archivó o se desarchivó, o que cambiaron sus campos, va como
 //   `task.project_changed`, sin decir cuál: quien solo tiene la tarea puede no verlo.
 // - Por el canal de una tarea, un cambio en las columnas de su tablero va como `task.column_changed`:
 //   quien solo tiene la tarea no oye el tablero.
@@ -16,7 +16,8 @@
 // - Los eventos que llevan invitaciones, grants o roles de otros solo llegan a quien gestiona personas
 //   (DP-06), y a la cuenta cuyo rol cambió, `member.own_role_changed`; las altas y bajas llegan a todos, pero sin el rol a quien no gestiona personas (PRD
 //   §6.3.4).
-// - Un guest no recibe los ids de los contenedores que no puede leer, como en `tasks.get` (D56).
+// - Un guest no recibe los ids de los contenedores que no puede leer, como en `tasks.get` (D56), ni qué
+//   campo personalizado cambió en un proyecto que no puede leer, ni con qué tarea es una dependencia.
 // - `user:<id>`: `workspace.deleted` llega a cada exmiembro proyectado, sin la lista de miembros; y los
 //   de foco de la cuenta, sin su tarea si hoy no puede leerla (adv.pomodoro.stats-hide-lost-access).
 //   Que cambió a qué llega la cuenta va como `grant.own_changed`, y a un guest, que cambiaron los tags,
@@ -58,7 +59,7 @@ export type Outcome =
   /** Ya no puede leer el canal: el worker lo da de baja con `unsubscribed`. */
   | { kind: "lost" };
 
-/** Eventos con datos que solo ve quien gestiona personas (DP-06), en vivo y en la bitácora. */
+/** Eventos con datos que solo ve quien gestiona personas (DP-06) o automatizaciones, en vivo y en la bitácora. */
 export const MANAGERS_ONLY: ReadonlySet<string> = new Set<string>([
   "invitation.created",
   "invitation.canceled",
@@ -68,6 +69,15 @@ export const MANAGERS_ONLY: ReadonlySet<string> = new Set<string>([
   "grant.revoked",
   "member.role_changed",
   "workspace.ownership_transferred",
+  "automation.created",
+  "automation.updated",
+  "automation.deleted",
+  "automation.paused",
+  "automation.ran",
+  "automation.notified",
+  "automation.due",
+  // A quién se avisa: a cada uno le llega su aviso.
+  "task.due_soon",
 ]);
 
 /** Eventos que un member sí recibe, sin el rol de la otra persona. */
@@ -256,6 +266,16 @@ export async function decideOutcomes(
         delete payload["fromBoardId"];
       }
       if (parent !== null && !reads(userId, parent)) payload["parentId"] = null;
+      // Al reconectar puede ser de un proyecto por el que la tarea pasó, que no conoce (PRD DP-24).
+      if (event.type === "task.field_changed" && !reads(userId, project)) {
+        delete payload["fieldId"];
+        delete payload["name"];
+      }
+      // La otra tarea puede no poder verla: qué dependencias hay se lee con `tasks.get`.
+      if (event.type === "task.dependency_added" || event.type === "task.dependency_removed") {
+        delete payload["otherTaskId"];
+        delete payload["relation"];
+      }
       const place = reads(userId, project) ? {} : { projectId: null, boardId: null };
       return { ...full, ...place, payload };
     };

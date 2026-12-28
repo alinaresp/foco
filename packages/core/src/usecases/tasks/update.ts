@@ -7,7 +7,7 @@ import { tasks } from "../../db/schema/work";
 import { Conflict, Invalid, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { type TaskFields, scheduleProblem, taskFields } from "../../schemas/task";
-import { shortTime, writableTask } from "../../work/tasks";
+import { maySeeStored, shortTime, writableTask } from "../../work/tasks";
 import { NothingChanged, writeUseCase } from "../define";
 
 export const updateTask = writeUseCase(
@@ -64,7 +64,9 @@ export const updateTask = writeUseCase(
         ([field, value]) => current[field as keyof typeof current] !== value,
       ),
     ) as typeof requested;
-    if (Object.keys(changes).length === 0) throw new NothingChanged({ changed: false });
+    if (Object.keys(changes).length === 0) {
+      throw new NothingChanged({ changed: !maySeeStored(input.actor) });
+    }
     if (
       changes.descriptionMd !== undefined &&
       input.expected !== undefined &&

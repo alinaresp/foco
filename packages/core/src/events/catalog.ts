@@ -5,6 +5,8 @@ import { z } from "zod";
 import { emailPreferencesChange } from "../notifications/values";
 import { grantLevel, grantResourceType, memberRole } from "../auth/roles";
 import { focusSettingsChange, sessionKind, sessionMinutes } from "../focus/values";
+import { DEPENDENCY_VIEWS } from "../schemas/dependency";
+import { fieldType } from "../schemas/field";
 import { columnCategory, taskPriority } from "../work/values";
 
 export const ACTOR_CLIENTS = ["web", "cli", "mcp", "system", "automation"] as const;
@@ -12,6 +14,11 @@ export const actorClient = z.enum(ACTOR_CLIENTS);
 export type ActorClient = z.infer<typeof actorClient>;
 
 const uuid = z.uuid();
+const dependencyChange = z.strictObject({
+  title: z.string().min(1),
+  relation: z.enum(DEPENDENCY_VIEWS),
+  otherTaskId: uuid,
+});
 
 const workspaceKeyValue = z.string().regex(/^[A-Z]{2,5}$/);
 
@@ -38,6 +45,8 @@ const commentRef = {
   /** El comentario al que responde. */
   parentId: uuid.nullable(),
 };
+
+const automationRef = z.strictObject({ automationId: uuid, name: z.string().min(1) });
 
 /** Sin emails: los eventos del workspace llegan también a quien no puede verlos (PRD DP-06). */
 export const eventPayloads = {
@@ -93,6 +102,35 @@ export const eventPayloads = {
   "board.deleted": z.strictObject({}),
   "tag.created": z.strictObject({ tagId: uuid, name: z.string().min(1) }),
   "tag.renamed": z.strictObject({ tagId: uuid, name: z.string().min(1) }),
+  // Campos personalizados de un proyecto (F4, D115). Sin las opciones: quien las muestra las relee.
+  "field.created": z.strictObject({ fieldId: uuid, name: z.string().min(1), type: fieldType }),
+  "field.updated": z.strictObject({
+    fieldId: uuid,
+    name: z.string().min(1),
+    optionsChanged: z.literal(true).optional(),
+  }),
+  "field.deleted": z.strictObject({ fieldId: uuid, name: z.string().min(1) }),
+  // Reglas de un proyecto (F4, D118). Solo las ve quien las gestiona. `paused`, se paró sola.
+  "automation.created": automationRef,
+  "automation.updated": automationRef.extend({ enabled: z.boolean() }),
+  "automation.deleted": automationRef,
+  "automation.paused": automationRef,
+  /** Se ejecutó por un evento de esa tarea; `reason`, por qué no pudo hacer nada. */
+  "automation.ran": automationRef.extend({
+    title: z.string().min(1),
+    reason: z.string().min(1).nullable(),
+  }),
+  /** A una regla por horario o por vencimiento le toca esa tarea: `automations.run` la ejecuta. */
+  "automation.due": z.strictObject({
+    automationId: uuid,
+    trigger: z.enum(["due_soon", "schedule"]),
+    title: z.string().min(1),
+    /** Por qué le tocó: si al ejecutarla ya es otro el horario o el vencimiento, no se hace nada. */
+    cron: z.string().min(1).optional(),
+    due: z.strictObject({ dueDate: z.string(), dueTime: z.string().nullable() }).optional(),
+  }),
+  /** Lo que hace la acción de notificar: a quién avisar de esa tarea. */
+  "automation.notified": z.strictObject({ title: z.string().min(1), userIds: z.array(uuid) }),
   "column.created": z.strictObject({
     columnId: uuid,
     name: z.string().min(1),
@@ -148,6 +186,26 @@ export const eventPayloads = {
     title: z.string().min(1),
     tagId: uuid,
     name: z.string().min(1),
+  }),
+  // Sin el valor: junto al título podría pasar de los 64 KB del socket (TRD §8).
+  "task.field_changed": z.strictObject({
+    title: z.string().min(1),
+    fieldId: uuid,
+    name: z.string().min(1),
+  }),
+  // Uno por cada una de las dos tareas, con la relación vista desde ella (D116).
+  "task.dependency_added": dependencyChange,
+  "task.dependency_removed": dependencyChange,
+  // Repetir (F4, D120). `recurred`, en la anterior: el sistema ha creado la siguiente, que es la que se repite.
+  "task.recurrence_set": z.strictObject({ title: z.string().min(1) }),
+  "task.recurrence_cleared": z.strictObject({ title: z.string().min(1) }),
+  "task.recurred": z.strictObject({ title: z.string().min(1) }),
+  /** Está a punto de vencer: a quién avisar, y de qué vencimiento (F4, D121). */
+  "task.due_soon": z.strictObject({
+    title: z.string().min(1),
+    dueDate: z.string(),
+    dueTime: z.string().nullable(),
+    userIds: z.array(uuid).min(1),
   }),
   "checklist.created": z.strictObject({
     title: z.string().min(1),

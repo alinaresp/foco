@@ -16,6 +16,10 @@ export function eventActor(actor: Actor): EventActor {
     case "system":
       return { userId: null, client: "system" };
     case "automation":
-      return { userId: actor.userId, client: "automation" };
+      return {
+        userId: actor.userId,
+        client: "automation",
+        ...(actor.chain === undefined ? {} : { chain: actor.chain }),
+      };
   }
 }

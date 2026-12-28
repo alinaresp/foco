@@ -72,6 +72,7 @@ describe("leer una tarea", () => {
         addSubtask: true,
         createTags: true,
         transfer: true,
+        repeat: true,
         restore: false,
       },
       column: { name: "Por hacer", category: "not_started" },
@@ -170,6 +171,7 @@ describe("leer una tarea", () => {
         addSubtask: false,
         createTags: false,
         transfer: false,
+        repeat: false,
         restore: false,
         share: false,
       });
@@ -208,6 +210,7 @@ describe("leer una tarea", () => {
       addSubtask: true,
       createTags: false,
       transfer: true,
+      repeat: true,
       restore: false,
       share: false,
     });
@@ -243,6 +246,7 @@ describe("leer una tarea", () => {
       addSubtask: false,
       createTags: false,
       transfer: false,
+      repeat: false,
       restore: true,
       share: false,
     });

@@ -24,9 +24,14 @@ export const createComment = writeUseCase(
       replyTo?: string | null;
       /** Archivos que la misma persona subió a esta tarea y aún no ha publicado. */
       attachmentIds?: readonly string[];
+      /** Donde se buscan las menciones, si no es en el texto: el de una regla lleva dentro títulos de
+       * otras personas. */
+      mentionsFrom?: string;
     },
   ): Promise<{ commentId: string }> => {
-    const authorId = authorOf(input.actor);
+    // Actúa con los permisos de quien creó la regla, que no aparece como autor (DP-26).
+    const automated = input.actor.via === "automation";
+    const authorId = automated ? null : authorOf(input.actor);
     const bodyMd = parseBody(input.bodyMd);
     const task = await writableTask(tx, input.actor, input.taskId, { action: "task.comment" });
     const attachmentIds = input.attachmentIds ?? [];
@@ -47,20 +52,22 @@ export const createComment = writeUseCase(
     }
     const [row] = await tx
       .insert(comments)
-      .values({ taskId: task.taskId, parentId, authorId, bodyMd })
+      .values({ taskId: task.taskId, parentId, authorId, automated, bodyMd })
       .returning({ id: comments.id });
     const commentId = row!.id;
-    await publishAttachments(tx, {
-      ids: attachmentIds,
-      taskId: task.taskId,
-      commentId,
-      authorId,
-    });
-    const { added: mentioned } = await resolveMentions(tx, task, bodyMd);
+    if (authorId !== null) {
+      await publishAttachments(tx, {
+        ids: attachmentIds,
+        taskId: task.taskId,
+        commentId,
+        authorId,
+      });
+    }
+    const { added: mentioned } = await resolveMentions(tx, task, input.mentionsFrom ?? bodyMd);
     if (mentioned.length > 0) {
       await tx.insert(mentions).values(mentioned.map((one) => ({ commentId, ...one })));
     }
-    await watchTask(tx, task.taskId, [authorId]);
+    if (authorId !== null) await watchTask(tx, task.taskId, [authorId]);
     await emit({
       type: "comment.created",
       workspaceId: task.workspaceId,

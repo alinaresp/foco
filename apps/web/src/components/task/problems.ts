@@ -1,6 +1,6 @@
 "use client";
 
-// Texto de cada razón por la que no se guarda un cambio de la tarea. Una razón que no se conoce es
+// Texto de cada razón por la que no se guarda un cambio de la tarea o de los campos de un proyecto. Una razón que no se conoce es
 // el fallo genérico.
 import { useTranslations } from "next-intl";
 import { useCallback } from "react";
@@ -25,6 +25,19 @@ const KNOWN = [
   "attachment_empty",
   "attachment_name_invalid",
   "attachments_quota",
+  "field_gone",
+  "field_exists",
+  "field_renamed",
+  "fields_limit",
+  "options_required",
+  "option_exists",
+  "options_limit",
+  "dependency_exists",
+  "dependency_cycle",
+  "dependencies_limit",
+  "recurrence_changed",
+  "recurrence_never",
+  "task_changed",
 ] as const;
 
 /** `invalid`: el texto del formulario para un dato que no vale (`*_invalid`). */

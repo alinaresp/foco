@@ -12,8 +12,12 @@ import { useCallback, useState } from "react";
 import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
 import { useServerData } from "../api/use-server-data";
+import { TASK_BLOCKED } from "../dependencies/blocked";
 import { holdRefresh } from "../realtime/refresh";
 import { useLiveTasks } from "../realtime/use-live";
+
+/** Los canales de una conexión son 50 (`MAX_CHANNELS`), para toda la página. */
+const BLOCKERS_HEARD = 20;
 
 type Patch = (current: TaskDetail) => TaskDetail;
 /** Envía un cambio. */
@@ -21,7 +25,7 @@ export type Send = () => Promise<unknown>;
 /** `null` si se guardó; si no, la razón de `core`, `gone` (ya no existe para quien mira) o `failed`. */
 export type Save = (send: Send) => Promise<string | null>;
 /** `patch` se aplica más de una vez (pintado y, al confirmarse, en la caché): ha de ser idempotente. */
-export type Change = (patch: Patch, send: Send) => void;
+export type Change = (patch: Patch, send: Send) => Promise<string | null>;
 
 /** Una cola por tarea, fuera del componente: cerrar y reabrir el panel no adelanta un cambio a otro
  * que aún viaja. Se olvida al vaciarse. */
@@ -67,11 +71,18 @@ export function useTask(initial: TaskDetail) {
   const options = trpc.tasks.get.queryOptions({ taskId: initial.taskId });
   const { data, error } = useQuery({ ...options, initialData: initial });
   useServerData(options.queryKey, initial);
-  const { place } = data ?? initial;
+  const { place, dependencies } = data ?? initial;
+  // De quien la bloquea depende el candado, y puede estar en un tablero que no se oye.
+  // Primero las que faltan por terminar: al terminar una, entra la siguiente.
+  const blockers = dependencies
+    .filter((other) => other.relation === "blocked_by")
+    .sort((a, b) => Number(a.done) - Number(b.done))
+    .slice(0, BLOCKERS_HEARD);
   useLiveTasks([
     taskChannel(initial.taskId),
     // Sus subtareas cambian por el tablero en el que está ahora.
     ...(place === null ? [] : [boardChannel(place.board.boardId)]),
+    ...blockers.map((other) => taskChannel(other.taskId)),
   ]);
 
   /** Se queda hasta que se lee («Entendido»): otro cambio no puede tapar que uno se rechazó. */
@@ -121,15 +132,16 @@ export function useTask(initial: TaskDetail) {
     return reason;
   };
 
-  const change: Change = (patch, send) => {
+  const change: Change = async (patch, send) => {
     setPainted((current) => [...current, patch]);
-    void enqueue(send, patch).then((reason) => {
-      if (reason !== null) {
-        setPainted((current) => current.filter((other) => other !== patch));
-        setProblem(reason);
-      }
-      return settle();
-    });
+    const reason = await enqueue(send, patch);
+    if (reason !== null) {
+      setPainted((current) => current.filter((other) => other !== patch));
+      // Quien lo mandó con `ifBlocked` pregunta y lo repite: no es un problema que contar.
+      if (reason !== TASK_BLOCKED) setProblem(reason);
+    }
+    await settle();
+    return reason;
   };
 
   const clearProblem = useCallback(() => setProblem(null), []);

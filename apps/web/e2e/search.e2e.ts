@@ -137,11 +137,33 @@ test("la paleta busca, lleva a una clave y ejecuta acciones, todo con el teclado
     await page.waitForURL("**/notificaciones");
   });
 
+  await test.step("el atajo vale desde que se ve la página nueva", async () => {
+    // En el mismo instante en que aparece, antes de que corra ningún efecto posterior a pintar: desde
+    // fuera, el navegador siempre llega después.
+    await page.evaluate(() => {
+      const seen = new MutationObserver(() => {
+        if (document.querySelector("h1")?.textContent !== "Mis tareas") return;
+        seen.disconnect();
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }));
+      });
+      seen.observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+    await page
+      .getByRole("navigation", { name: "Navegación principal" })
+      .getByRole("link", { name: "Mis tareas" })
+      .click();
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(palette(page)).toHaveCount(0);
+  });
+
   await test.step("iniciar foco", async () => {
     await page.keyboard.press("Control+k");
     await field(page).fill("iniciar");
     await page.keyboard.press("Enter");
     await page.waitForURL("**/foco");
+    // La dirección cambia antes que la página: el atajo abriría la paleta de la que se va.
+    await expect(page.getByRole("heading", { level: 1, name: "Foco" })).toBeVisible();
     await page.keyboard.press("Control+k");
     await expect(options(page).first()).toBeVisible();
     await expect(options(page).filter({ hasText: "Iniciar foco" })).toHaveCount(0);

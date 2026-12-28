@@ -57,6 +57,7 @@ test("sin tocar nada, van por email la mención y la asignación; lo demás, no 
     notificationId,
     kind: "mention",
     actorName: "owner",
+    client: "web",
     resource: { type: "task", key: "FOC-1", title: "Portada" },
     columnName: null,
   });

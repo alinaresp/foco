@@ -4,12 +4,16 @@ import type { ExtractTablesWithRelations } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT, PgTransaction } from "drizzle-orm/pg-core";
 import * as attachmentTables from "./schema/attachments";
 import * as authTables from "./schema/auth";
+import * as automationTables from "./schema/automations";
 import * as commentTables from "./schema/comments";
 import * as devMailboxTables from "./schema/dev-mailbox";
 import * as eventTables from "./schema/events";
+import * as dependencyTables from "./schema/dependencies";
+import * as fieldTables from "./schema/fields";
 import * as focusTables from "./schema/focus";
 import * as grantTables from "./schema/grants";
 import * as notificationTables from "./schema/notifications";
+import * as recurrenceTables from "./schema/recurrences";
 import * as tokenTables from "./schema/tokens";
 import * as workTables from "./schema/work";
 
@@ -21,8 +25,12 @@ export const schema = {
   ...workTables,
   ...commentTables,
   ...attachmentTables,
+  ...automationTables,
+  ...dependencyTables,
+  ...fieldTables,
   ...focusTables,
   ...notificationTables,
+  ...recurrenceTables,
   ...tokenTables,
 };
 export type Schema = typeof schema;

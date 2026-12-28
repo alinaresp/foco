@@ -2,7 +2,7 @@
 
 Gestor de proyectos y tareas con **Kanban en tiempo real**, **Pomodoro ligado a tareas** y un **CLI y servidor MCP** para operar el tablero desde la terminal o desde un asistente de IA, con claves de tarea dictables como `FOC-42`.
 
-> **Estado: en desarrollo.** Funcionan las cuentas, los workspaces con invitaciones y roles, y el tablero Kanban en tiempo real, en escritorio y móvil (fases 0 y 1 del [plan](docs/plan/README.md)); y las sesiones de foco con estadísticas, los tokens personales, el CLI `foco` y su servidor MCP (fase 2); y compartir con invitados, comentarios con adjuntos, notificaciones, búsqueda y bitácora (fase 3). Todavía no está el primer despliegue en producción, y no hay ninguna release con los binarios. El stack y sus decisiones, en el [TRD](docs/TRD.md).
+> **Estado: en desarrollo.** Funcionan las cuentas, los workspaces con invitaciones y roles, y el tablero Kanban en tiempo real, en escritorio y móvil (fases 0 y 1 del [plan](docs/plan/README.md)); y las sesiones de foco con estadísticas, los tokens personales, el CLI `foco` y su servidor MCP (fase 2); y compartir con invitados, comentarios con adjuntos, notificaciones, búsqueda y bitácora (fase 3); y campos personalizados, dependencias, automatizaciones, tareas que se repiten, avisos de vencimiento, calendario y gantt (fase 4). Todavía no está el primer despliegue en producción, y no hay ninguna release con los binarios. El stack y sus decisiones, en el [TRD](docs/TRD.md).
 
 ## Documentos
 
@@ -122,6 +122,8 @@ foco auth login --url https://foco.ejemplo.com   # pide el token sin enseñarlo
 foco workspace use FOC
 foco task list --mine --due today
 foco task move FOC-42 --to Hecho
+foco search "presupuesto cocina"
+foco task link FOC-42 --type blocks --to FOC-43
 foco pomodoro start --task FOC-42 --wait
 foco board watch Desarrollo
 ```

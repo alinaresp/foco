@@ -6,6 +6,7 @@ import { createSerializer } from "nuqs/server";
 import {
   type BoardParams,
   boardParams,
+  calendarQuery,
   CHOICES,
   loadBoardParams,
   listQuery,
@@ -15,7 +16,7 @@ import {
 const PERSON = "0190b5a0-0000-7000-8000-000000000001";
 const TAG = "0190b5a0-0000-7000-8000-000000000002";
 const FOREIGN = "0190b5a0-0000-7000-8000-0000000000ff";
-const options = { people: [{ userId: PERSON }], tags: [{ tagId: TAG }] };
+const options = { people: [{ userId: PERSON }], tags: [{ tagId: TAG }], fields: [] };
 const read = (search: string) => listQuery(loadBoardParams(search), options);
 
 describe("adv.url-filters-tampering", () => {
@@ -75,6 +76,7 @@ describe("adv.url-filters-tampering", () => {
     const everyone = {
       people: many.map((userId) => ({ userId })),
       tags: many.map((tagId) => ({ tagId })),
+      fields: many.map((fieldId) => ({ fieldId })),
     };
     for (const search of [
       `?asignado=${many.join(",")}&tag=${many.join(",")}`,
@@ -82,6 +84,7 @@ describe("adv.url-filters-tampering", () => {
       `?prioridad=${"alta,".repeat(2_000)}`,
       `?${"orden=titulo&".repeat(800)}`,
       `?asignado=${",".repeat(10_000)}`,
+      `?campos=${many.join(",")}`,
     ]) {
       const query = listQuery(loadBoardParams(search), everyone);
       expect(taskListQuery.safeParse(query).success).toBe(true);
@@ -92,18 +95,52 @@ describe("adv.url-filters-tampering", () => {
     ).toMatchObject({ orden: "title", vista: "list" });
   });
 
+  test("las columnas de campos: las primeras, las elegidas que existan, o ninguna", () => {
+    const own = ["1", "2", "3", "4"].map((n) => `0190b5a0-0000-7000-8000-00000000010${n}`);
+    const shown = (search: string) =>
+      listQuery(loadBoardParams(search), {
+        ...options,
+        fields: own.map((fieldId) => ({ fieldId })),
+      }).fieldIds;
+    expect(shown("")).toEqual(own.slice(0, 3));
+    expect(shown("?campos=constructor")).toEqual(own.slice(0, 3));
+    expect(shown(`?campos=${own[3]},${FOREIGN},${own[0]}`)).toEqual([own[0]!, own[3]!]);
+    // Los que ya no existen no ocupan el sitio de uno que sí.
+    const gone = own.map((id) => id.replace("0190", "0191"));
+    expect(shown(`?campos=${[...gone, own[2]].join(",")}`)).toEqual([own[2]!]);
+    expect(shown(`?campos=${FOREIGN}`)).toBeUndefined();
+    expect(shown("?campos=ninguno")).toBeUndefined();
+    const serialize = createSerializer(boardParams);
+    expect(loadBoardParams(serialize({ campos: [] })).campos).toEqual([]);
+  });
+
+  test("un día que no existe o de otro siglo no mueve el calendario, y lo que sale vale para la API", () => {
+    for (const bad of ["2026-02-30", "9999-12-31", "-000001-01-01", "2026-01-01T00:00", "hoy"]) {
+      expect(loadBoardParams(`?dia=${bad}`).dia, bad).toBeNull();
+    }
+    for (const day of ["1970-01-01", "2026-12-28", "2199-12-31"]) {
+      expect(loadBoardParams(`?dia=${day}`).dia).toBe(day);
+      for (const scale of ["month", "week"] as const) {
+        expect(taskListQuery.safeParse(calendarQuery(scale, day)).success).toBe(true);
+      }
+    }
+  });
+
   test("cada valor de la API tiene su nombre en la URL, y se lee como se escribe", () => {
     expect(Object.values(CHOICES.orden).sort()).toEqual([...TASK_SORTS].sort());
     expect(Object.values(CHOICES.vence).sort()).toEqual([...DUE_GROUPS].sort());
     const serialize = createSerializer(boardParams);
     const all = {
-      vista: "list",
+      vista: "calendar",
+      dia: "2028-02-29",
+      escala: "week",
       asignado: [PERSON],
       tag: [TAG],
       prioridad: Object.values(CHOICES.prioridad),
       categoria: Object.values(CHOICES.categoria),
       vence: Object.values(CHOICES.vence),
       subtareas: true,
+      campos: [TAG],
       orden: "created",
       sentido: "desc",
     } satisfies BoardParams;

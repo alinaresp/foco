@@ -26,6 +26,7 @@ import { useEscape } from "./use-escape";
 import { FormMessage } from "../account/account-shell";
 import { apiError } from "../api/errors";
 import { useTRPC } from "../api/trpc";
+import { FieldsDialog } from "../fields/fields-dialog";
 import { ShareDialog } from "../share/share-dialog";
 import { Button } from "../ui/button";
 import { focusAfterClose } from "../ui/focus-soon";
@@ -86,6 +87,7 @@ const iconButtonClass =
 export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
   const t = useTranslations("shell");
   const ts = useTranslations("share");
+  const tf = useTranslations("fields");
   const trpc = useTRPC();
   const router = useRouter();
   const pathname = usePathname();
@@ -100,6 +102,7 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [folder, setFolder] = useState("");
   const [sharing, setSharing] = useState<{ id: string; name: string } | null>(null);
+  const [fielding, setFielding] = useState<{ id: string; name: string } | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const folderField = useRef<HTMLSelectElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
@@ -130,6 +133,12 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
     setSharing(null);
     if (sharedId !== undefined) focusAfterClose(`${prefix}-acciones-${sharedId}`);
   }, [prefix, sharedId]);
+
+  const fieldedId = fielding?.id;
+  const closeFields = useCallback(() => {
+    setFielding(null);
+    if (fieldedId !== undefined) focusAfterClose(`${prefix}-acciones-${fieldedId}`);
+  }, [prefix, fieldedId]);
 
   const mutations = {
     createProject: useMutation(trpc.projects.create.mutationOptions()),
@@ -397,9 +406,10 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
     key: string,
     target: Target,
     items: { label: string; mode: Mode; initial?: string }[],
-    onShare?: () => void,
+    /** Las que abren un diálogo. */
+    dialogs: { label: string; open: () => void }[] = [],
   ) {
-    if (items.length === 0 && onShare === undefined) return null;
+    if (items.length === 0 && dialogs.length === 0) return null;
     const open = menu === key;
     const triggerId = idOf(key, "acciones");
     return {
@@ -429,20 +439,20 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
               </button>
             </li>
           ))}
-          {onShare === undefined ? null : (
-            <li>
+          {dialogs.map((one) => (
+            <li key={one.label}>
               <button
                 type="button"
                 className="flex min-h-11 w-full items-center rounded-control px-2 text-left text-sm hover:bg-muted"
                 onClick={() => {
                   setMenu(null);
-                  onShare();
+                  one.open();
                 }}
               >
-                {ts("action")}
+                {one.label}
               </button>
             </li>
-          )}
+          ))}
         </ul>
       ) : null,
     };
@@ -613,7 +623,22 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
       project.projectId,
       target,
       items,
-      manage ? () => setSharing({ id: project.projectId, name: project.name }) : undefined,
+      manage
+        ? [
+            ...(project.archived
+              ? []
+              : [
+                  {
+                    label: tf("title"),
+                    open: () => setFielding({ id: project.projectId, name: project.name }),
+                  },
+                ]),
+            {
+              label: ts("action"),
+              open: () => setSharing({ id: project.projectId, name: project.name }),
+            },
+          ]
+        : [],
     );
     const hasChildren = project.folders.length > 0 || project.boards.length > 0;
     return (
@@ -711,6 +736,9 @@ export function ProjectTree({ structure }: { structure: WorkspaceStructure }) {
           </ul>
         </div>
       ) : null}
+      {fielding === null ? null : (
+        <FieldsDialog projectId={fielding.id} name={fielding.name} onClose={closeFields} />
+      )}
       {sharing === null ? null : (
         <ShareDialog
           resource={{ resourceType: "project", resourceId: sharing.id }}

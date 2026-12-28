@@ -90,7 +90,7 @@ function Comment({
     return <p className="text-muted-foreground text-sm">{t("deleted")}</p>;
   }
   const { commentId, author, allowed } = comment;
-  const name = author?.name ?? t("someone");
+  const name = author?.name ?? t(comment.automated ? "automation" : "someone");
 
   async function confirmed() {
     if (remove.isPending) return;
@@ -102,7 +102,11 @@ function Comment({
 
   return (
     <div className="flex gap-3">
-      <Avatar name={author?.name ?? "?"} image={author?.image ?? null} size="small" />
+      <Avatar
+        name={author?.name ?? (comment.automated ? "A" : "?")}
+        image={author?.image ?? null}
+        size="small"
+      />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="flex flex-wrap items-baseline gap-x-2">
           {author === null ? (
@@ -261,7 +265,7 @@ function Thread({
     ...[...editing.values()].filter((reply) => !there.has(reply.commentId)).map(gone),
     // Los ids van en orden de creación.
   ].toSorted((a, b) => (a.commentId < b.commentId ? -1 : 1));
-  const name = thread.author?.name ?? t("someone");
+  const name = thread.author?.name ?? t(thread.automated ? "automation" : "someone");
   return (
     <li className="flex flex-col gap-2">
       <Comment comment={thread} replies={replies.length} keep={keep} shared={shared} />

@@ -16,11 +16,18 @@ const CHECKED = [
   "activity",
   // Solo quita lo que uno subió y no ha publicado: no devuelve nada.
   "attachments",
+  // Reglas y su registro, solo de owner y admin; una regla no toca una tarea en la papelera
+  // (automations/run.test.ts).
+  "automations",
   "boards",
   "checklists",
   "columns",
   // Los de una tarea en la papelera se leen con ella, y no se escriben (comments/create.test.ts).
   "comments",
+  // Con una tarea en la papelera no se cambian ni se ven (dependencies/add.test.ts).
+  "dependencies",
+  // Los de un proyecto; el valor de una tarea en la papelera no se cambia (fields/set.test.ts).
+  "fields",
   "focus",
   "folders",
   // Personas con acceso, y lo compartido conmigo: su caso, en usecases/grants/shared.test.ts.
@@ -30,6 +37,8 @@ const CHECKED = [
   "notifications",
   "people",
   "projects",
+  // En la papelera ni se cambia ni crea otra (recurrences/run.test.ts).
+  "recurrences",
   // Nunca las encuentra, ni por su clave (search.trash-hidden, search/find.test.ts).
   "search",
   "session",

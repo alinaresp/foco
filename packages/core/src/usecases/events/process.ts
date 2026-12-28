@@ -1,7 +1,7 @@
 // events.process: el manejador del job `event.process` (TRD §7, punto 4), que el consumidor del
 // outbox encola una vez por evento. Relee el evento confirmado, valida su payload y crea los avisos que
 // le tocan (PRD §11), cada uno con su evento, que lleva el contador en vivo a su cuenta. Las
-// automatizaciones llegan en F4-T06, también aquí. Un evento que ya no existe (o no valida) se devuelve
+// automatizaciones las ejecuta después el worker, cada una en su transacción (`automations.run`). Un evento que ya no existe (o no valida) se devuelve
 // como `skipped` para que el job termine sin reintentos inútiles.
 import { eq } from "drizzle-orm";
 import { lockWorkspaceForWrite } from "../../auth/resolve";
@@ -16,7 +16,10 @@ export type ProcessOutcome = "processed" | "skipped";
 
 export const processEvent = writeUseCase(
   "events.process",
-  async ({ tx, emitAll }, input: { eventId: string }): Promise<ProcessOutcome> => {
+  async (
+    { tx, emitAll },
+    input: { eventId: string; now?: Temporal.Instant },
+  ): Promise<ProcessOutcome> => {
     const [row] = await tx.select(storedColumns).from(events).where(eq(events.id, input.eventId));
     const event = row === undefined ? "ya no existe" : parseStored(row);
     if (typeof event === "string") throw new NothingChanged("skipped" as const);
@@ -29,7 +32,7 @@ export const processEvent = writeUseCase(
     await lockWorkspaceForWrite(tx, workspaceId, "accept").catch((error: unknown) => {
       throw error instanceof NotFound ? new NothingChanged("skipped" as const) : error;
     });
-    const notices = await noticesOf(tx, event);
+    const notices = await noticesOf(tx, event, input.now);
     if (notices === null || notices.to.length === 0) {
       throw new NothingChanged("processed" as const);
     }

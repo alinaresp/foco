@@ -15,6 +15,9 @@ import { ActivitySection } from "../activity/activity-section";
 import { useHydrated } from "../account/use-hydrated";
 import { useTRPC } from "../api/trpc";
 import { CategoryIcon } from "../board/category-icon";
+import { useBlockedConfirm } from "../dependencies/blocked";
+import { TaskDependencies } from "../dependencies/task-dependencies";
+import { TaskFields } from "../fields/task-fields";
 import { useDuration } from "../focus/duration";
 import { FocusOnTask } from "../focus/focus-on-task";
 import { Presence } from "../realtime/presence";
@@ -27,6 +30,7 @@ import { Comments } from "./comments";
 import { Description } from "./description";
 import { AddLine, EditableLine } from "./line-form";
 import { useProblemText } from "./problems";
+import { TaskRepeat } from "./repeat";
 import { ScheduleForm, ScheduleText } from "./schedule-form";
 import { UnsavedNotice } from "./unsaved";
 import { TaskActions } from "./task-actions";
@@ -40,6 +44,7 @@ const NOTHING: TaskDetail["allowed"] = {
   addSubtask: false,
   createTags: false,
   transfer: false,
+  repeat: false,
   restore: false,
   share: false,
 };
@@ -132,6 +137,7 @@ export function TaskView({
   const id = useId();
   const { task: loaded, gone, problem, clearProblem, report, save, change } = useTask(initial);
   const [trashing, setTrashing] = useState(false);
+  const { sendAsking, dialog: blockedDialog } = useBlockedConfirm();
   const task = useMemo(
     () => (trashing ? { ...loaded, allowed: NOTHING } : loaded),
     [loaded, trashing],
@@ -201,6 +207,8 @@ export function TaskView({
     );
   }
 
+  // Una ya hecha o cerrada no está bloqueada.
+  const settled = task.column?.category === "done" || task.column?.category === "closed";
   const priority = isPriority(task.priority) ? task.priority : "none";
   const priorityName = (value: Priority) =>
     value === "none" ? t("noPriority") : tBoard(`priority.${value}`);
@@ -355,9 +363,15 @@ export function TaskView({
                 onChange={(event) => {
                   const column = options.columns.find((c) => c.columnId === event.target.value);
                   if (column === undefined) return;
-                  change(
-                    (current) => ({ ...current, column }),
-                    () => move.mutateAsync({ taskId, columnId: column.columnId }),
+                  // Tras lo pendiente: la dependencia que se acaba de añadir también cuenta.
+                  void sendAsking(
+                    { id: taskId, key: task.key },
+                    (check) =>
+                      change(
+                        (current) => ({ ...current, column }),
+                        () => move.mutateAsync({ taskId, columnId: column.columnId, ...check }),
+                      ),
+                    `${id}-columna`,
                   );
                 }}
               >
@@ -469,6 +483,8 @@ export function TaskView({
           )}
         </section>
 
+        <TaskRepeat key={`${taskId}-repetir`} task={task} save={save} />
+
         <section aria-label={t("tags")} className="flex flex-col gap-1">
           <SectionHeading>{t("tags")}</SectionHeading>
           {task.tags.length === 0 ? (
@@ -526,6 +542,17 @@ export function TaskView({
             </CheckPicker>
           ) : null}
         </section>
+
+        <TaskFields key={`${taskId}-campos`} task={task} save={save} />
+
+        <TaskDependencies
+          key={`${taskId}-dependencias`}
+          task={task}
+          settled={settled}
+          save={save}
+          inPanel={inPanel}
+        />
+        {blockedDialog}
 
         <Description
           value={task.descriptionMd}

@@ -18,6 +18,8 @@ export interface EventActor {
   tokenId?: string;
   /** Etiqueta del cliente, por ejemplo el nombre del cliente MCP; hasta 40 caracteres. */
   clientLabel?: string;
+  /** Solo lo que hace una regla: el evento que empezó la cadena y cuántas reglas van. */
+  chain?: { id: string; depth: number };
 }
 
 export interface NewEvent<T extends EventType> {
@@ -46,6 +48,7 @@ const actorSchema = z
       .string()
       .refine((label) => [...label].length <= 40, "hasta 40 caracteres")
       .optional(),
+    chain: z.strictObject({ id: z.uuid(), depth: z.number().int().positive() }).optional(),
   })
   .refine((a) => a.userId !== null || a.client === "system" || a.client === "automation", {
     message: "solo system y automation actúan sin cuenta",
@@ -70,6 +73,8 @@ function rowOf<T extends EventType>(event: NewEvent<T>) {
     actorClient: actor.client,
     tokenId: actor.tokenId,
     clientLabel: actor.clientLabel,
+    chainId: actor.chain?.id,
+    chainDepth: actor.chain?.depth,
     payload,
   };
 }
@@ -80,7 +85,7 @@ export async function emit<T extends EventType>(tx: Tx, event: NewEvent<T>): Pro
   return row;
 }
 
-/** Por `INSERT`: con sus diez datos por evento, lejos del tope de 65.535 parámetros. */
+/** Por `INSERT`: con sus doce datos por evento, lejos del tope de 65.535 parámetros. */
 const BATCH = 1000;
 
 /** Varios eventos en el orden dado, en lotes: un cambio que afecta a miles de tareas no hace una

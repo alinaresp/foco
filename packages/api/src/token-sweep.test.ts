@@ -13,7 +13,9 @@ import {
   startFocus,
 } from "@foco/core";
 import { addAttachment } from "../../core/test/attachments";
+import { addAutomation } from "../../core/test/automations";
 import { addComment } from "../../core/test/comments";
+import { addField } from "../../core/test/fields";
 import { createTestDb, type TestDb } from "../../core/test/db";
 import {
   createWorld,
@@ -22,17 +24,25 @@ import {
   type WorldPerson,
 } from "../../core/test/fixtures/world";
 import { session } from "../../core/test/invitations";
+import { mentioned } from "../../core/test/notifications";
 import { issueToken } from "../../core/test/tokens";
 import { procedures } from "../test/procedures";
 import { createApiHandler } from "./handler";
 
 const SOME_ID = "019b5f00-0000-7000-8000-000000000001";
 const SECRET = "Solo del otro workspace";
+/** Una regla que se puede guardar en cualquier proyecto. */
+const RULE = {
+  trigger: { type: "task_created" },
+  conditions: [],
+  actions: [{ type: "comment", template: "Escrito por otra persona" }],
+};
 let db: TestDb;
 let world: World;
 /** Una fila de cada clase en el otro workspace, de su dueño. */
 let theirs: Record<
   | "folderId"
+  | "fieldId"
   | "checklistId"
   | "itemId"
   | "tagId"
@@ -41,7 +51,9 @@ let theirs: Record<
   | "commentId"
   | "attachmentId"
   | "replyTo"
-  | "cursor",
+  | "cursor"
+  | "automationId"
+  | "notificationId",
   string
 > & { attachmentIds: string[] };
 beforeAll(async () => {
@@ -84,7 +96,18 @@ beforeAll(async () => {
     taskId,
     uploadedBy: world.people.outsider,
   });
+  const { fieldId } = await addField(db, { projectId, name: SECRET });
+  const automationId = await addAutomation(db, {
+    projectId,
+    createdBy: world.people.outsider,
+    name: SECRET,
+    rule: RULE,
+  });
+  const notificationId = await mentioned(db, world, "admin");
   theirs = {
+    notificationId,
+    automationId,
+    fieldId,
     attachmentId,
     attachmentIds: [attachmentId],
     commentId,
@@ -116,6 +139,7 @@ const OWN = new Set([
   "focus.status",
   "focus.updateSettings",
   "invitations.preview",
+  "notifications.list",
   "tokens.current",
   "workspaces.list",
 ]);
@@ -172,6 +196,10 @@ const contents = async () =>
       select (select count(*) from events) events, (select count(*) from tasks) tasks,
         (select count(*) from projects) projects, (select count(*) from boards) boards,
         (select count(*) from comments) comments, (select count(*) from attachments) attachments, (select count(*) from task_watchers) watchers,
+        (select count(*) from custom_field_defs) fields, (select count(*) from custom_field_values) field_values,
+        (select count(*) from task_dependencies) dependencies,
+        (select count(*) from recurrences) recurrences,
+        (select count(*) from automations) automations,
         (select count(*) from member) members, (select count(*) from invitation) invitations,
         (select count(*) from grants) grants,
         (select count(*) from api_tokens where revoked_at is null) tokens`)
@@ -191,6 +219,9 @@ function foreign(): Record<string, unknown> {
   const { ajeno } = world.work.boards;
   const task = world.work.tasks.factura.id;
   return {
+    rrule: "FREQ=DAILY",
+    seriesId: SOME_ID,
+    mode: "done",
     workspaceId: world.workspaces.otr,
     projectId: SPARE_RESOURCES.otrProject,
     boardId: ajeno.boardId,
@@ -208,6 +239,8 @@ function foreign(): Record<string, unknown> {
     ...theirs,
     taskId: task,
     afterTaskId: task,
+    otherTaskId: task,
+    relation: "blocks",
     parentId: task,
     ref: "OTR-1",
     key: "OTR",
@@ -215,6 +248,8 @@ function foreign(): Record<string, unknown> {
     trashedAt: "0",
     slug: "otro",
     ...Object.fromEntries(["title", "name", "text"].map((k) => [k, "Escrito con un token ajeno"])),
+    type: "text",
+    value: "Escrito con un token ajeno",
     role: "admin",
     level: "edit",
     category: "done",
@@ -223,8 +258,9 @@ function foreign(): Record<string, unknown> {
     email: "ajena@foco.test",
     scopes: ["read"],
     done: true,
-    // Los avisos no son de los tokens: se rechazan antes de mirar de quién es.
-    notificationId: SOME_ID,
+    enabled: true,
+    rule: RULE,
+    // `upTo` es solo de la sesión: se rechaza antes de mirar de quién es.
     upTo: SOME_ID,
     watching: true,
     bodyMd: "Escrito con un token ajeno",

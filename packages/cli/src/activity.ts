@@ -13,6 +13,12 @@ const DID: Partial<Record<Entry["kind"], string>> = {
   "task.assignees_changed": "cambió la asignación",
   "task.tag_added": "puso un tag",
   "task.tag_removed": "quitó un tag",
+  "task.field_changed": "cambió un campo",
+  "task.dependency_added": "añadió una dependencia",
+  "task.dependency_removed": "quitó una dependencia",
+  "task.recurrence_set": "cambió cada cuánto se repite",
+  "task.recurrence_cleared": "dejó de repetirla",
+  "task.recurred": "creó la siguiente tarea",
   "task.watched": "empezó a observar la tarea",
   "task.unwatched": "dejó de observar la tarea",
   "task.moved": "movió la tarea",
@@ -47,6 +53,15 @@ const CLIENT: Record<Entry["client"], string> = {
   mcp: "MCP",
   system: "automático",
   automation: "automático",
+};
+
+/** Quién, si no lo firma una cuenta. */
+const UNSIGNED: Record<Entry["client"], string> = {
+  web: "Alguien",
+  cli: "Alguien",
+  mcp: "Alguien",
+  system: "Foco",
+  automation: "Automatización",
 };
 
 /** Lo último que pasó en ella, de lo más antiguo a lo más reciente. */
@@ -85,8 +100,7 @@ export function activityLines({ entries }: Listed, timeZone: string): string {
         .toPlainDateTime()
         .toString({ smallestUnit: "minute" })
         .replace("T", " ");
-      const automatic = one.client === "system" || one.client === "automation";
-      const who = one.actorName === null ? (automatic ? "Foco" : "Alguien") : plain(one.actorName);
+      const who = one.actorName === null ? UNSIGNED[one.client] : plain(one.actorName);
       const label = plain(one.clientLabel ?? "");
       const via = one.client === "mcp" && label !== "" ? `, vía ${label},` : "";
       const details = [...one.fields.map((field) => FIELD[field]), ...one.details.map(plain)];

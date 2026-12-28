@@ -33,7 +33,8 @@ export async function commentOf(tx: Tx, taskId: string, commentId: string) {
   return { ...comment, deleted: deletedAt !== null };
 }
 
-/** La persona que comenta: con sesión o con su token. Ni el sistema ni una automatización firman. */
+/** La persona que comenta: con sesión o con su token. Ni el sistema ni una automatización firman; el de una
+ * regla no pasa por aquí. */
 export function authorOf(actor: Actor): string {
   if (actor.via === "session" || actor.via === "token") return actor.userId;
   throw new Forbidden("task", "task.comment");

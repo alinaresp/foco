@@ -100,10 +100,32 @@ export {
 export type { EventProcessData, FocusCompleteData, Jobs, JobsOptions } from "./jobs/queue";
 export { checkHealth, HEALTH_TIMEOUT_MS, pingDb } from "./health";
 export type { HealthReport, HealthScope } from "./health";
+export { createAutomation } from "./usecases/automations/create";
+export { deleteAutomation } from "./usecases/automations/delete";
+export { type Automation, listAutomations } from "./usecases/automations/list";
+export { type AutomationOptions, automationOptions } from "./usecases/automations/options";
+export { updateAutomation } from "./usecases/automations/update";
+export {
+  type AutomationRun,
+  type AutomationRuns,
+  listAutomationRuns,
+} from "./usecases/automations/runs";
+export type { AutomationRule } from "./schemas/automation";
+export { fireAutomation, timedAutomations } from "./automations/schedule";
+export { dueAutomations } from "./usecases/automations/due";
+export { runAutomation } from "./usecases/automations/run";
 export { processEvent } from "./usecases/events/process";
-export { reserveNotificationEmail } from "./notifications/email-quota";
+export {
+  confirmNotificationEmail,
+  purgeNotificationEmails,
+  releaseNotificationEmail,
+  reserveNotificationEmail,
+} from "./notifications/email-quota";
 export { notificationEmail } from "./usecases/notifications/email";
 export type { NotificationEmail } from "./usecases/notifications/email";
+export { dueReminders } from "./usecases/notifications/due";
+export { releaseDueNotices } from "./notifications/due-release";
+export { remindDue } from "./usecases/notifications/remind";
 export { listNotifications } from "./usecases/notifications/list";
 export type { NotificationList } from "./usecases/notifications/list";
 export { markAllNotificationsRead } from "./usecases/notifications/mark-all-read";
@@ -135,6 +157,22 @@ export { createBoard } from "./usecases/boards/create";
 export { renameBoard } from "./usecases/boards/rename";
 export { moveBoard } from "./usecases/boards/move";
 export { deleteBoard } from "./usecases/boards/delete";
+export { clearRecurrence } from "./usecases/recurrences/clear";
+export { dueRecurrences } from "./usecases/recurrences/due";
+export { runRecurrence } from "./usecases/recurrences/run";
+export { setRecurrence } from "./usecases/recurrences/set";
+export type { TaskRecurrence } from "./recurrences/view";
+export { addDependency } from "./usecases/dependencies/add";
+export { removeDependency } from "./usecases/dependencies/remove";
+export { dependencyKind, type DependencyKind, type DependencyView } from "./schemas/dependency";
+export type { TaskDependency } from "./work/dependencies";
+export { createField } from "./usecases/fields/create";
+export { deleteField } from "./usecases/fields/delete";
+export { listFields, type ProjectFields } from "./usecases/fields/list";
+export { setField } from "./usecases/fields/set";
+export { updateField } from "./usecases/fields/update";
+export { fieldType, type FieldOption, type FieldType, type FieldValue } from "./schemas/field";
+export type { FieldDef, PreviousField, TaskField } from "./work/fields";
 export { createColumn } from "./usecases/columns/create";
 export { renameColumn } from "./usecases/columns/rename";
 export { moveColumn } from "./usecases/columns/move";

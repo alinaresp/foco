@@ -18,6 +18,7 @@ export const OLDER = "Aviso: hay comentarios anteriores que no se muestran.\n";
 const row = ({ commentId, author, attachments, ...comment }: Written) => ({
   commentId,
   author: author === null ? null : { handle: author.handle, name: author.name },
+  automated: comment.automated,
   bodyMd: comment.bodyMd,
   createdAt: comment.createdAt,
   edited: comment.edited,
@@ -144,7 +145,11 @@ export function commentLines({ comments }: { comments: Thread[] }, timeZone: str
       .toString({ smallestUnit: "minute" })
       .replace("T", " ");
   const lines = (comment: Row, head: string, indent: string) => {
-    const who = comment.author === null ? "Alguien" : `@${plain(comment.author.handle)}`;
+    const who = comment.automated
+      ? "Automatización"
+      : comment.author === null
+        ? "Alguien"
+        : `@${plain(comment.author.handle)}`;
     const edited = comment.edited ? "  (editado)" : "";
     return [
       `${head}${who}  ${at(comment.createdAt)}${edited}\n`,

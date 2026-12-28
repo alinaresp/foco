@@ -3,6 +3,7 @@
 // Filtros y orden de la lista. Cada cambio va a la URL al momento; las casillas marcadas salen de la
 // consulta ya comprobada, así que un id que no se ofrece no cuenta ni se conserva.
 import type { TaskFilterOptions, TaskListQuery } from "@foco/core";
+import { FIELD_COLUMNS_MAX } from "@foco/core/task-list";
 import { ArrowDownNarrowWide, ArrowUpNarrowWide } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useId } from "react";
@@ -169,6 +170,22 @@ export function ListFilters({
           {t("includeSubtasks")}
         </label>
       </div>
+      {options.fields.length === 0 ? null : (
+        <CheckPicker
+          trigger={
+            query.fieldIds === undefined
+              ? t("fieldColumns")
+              : t("filterActive", { name: t("fieldColumns"), count: query.fieldIds.length })
+          }
+          legend={t("fieldColumns")}
+          empty=""
+          options={options.fields.map((field) => ({ id: field.fieldId, name: field.name }))}
+          selected={new Set(query.fieldIds)}
+          max={FIELD_COLUMNS_MAX}
+          // Sin ninguna se escribe en la URL: quitarlo de ella enseñaría las primeras.
+          onToggle={(value, on) => onChange({ campos: toggled(query.fieldIds, value, on) ?? [] })}
+        />
+      )}
     </div>
   );
 }

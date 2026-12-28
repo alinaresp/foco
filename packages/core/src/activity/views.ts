@@ -1,8 +1,9 @@
 // La bitácora (PRD §15, TRD §7): quién hizo qué, cuándo y desde qué cliente, leído de `events` con los
 // permisos de hoy. De la tarea se da el título de entonces, que es lo que queda tras purgarla.
 // - Los `pomodoro.*` y los avisos no salen nunca: son de su cuenta.
+// - Cada ejecución de una regla, tampoco: salen los cambios que hizo, y ella, en su propia lista.
 // - Los de un adjunto sin publicar, solo a quien lo subió (D104).
-// - Los de invitaciones, grants y roles, solo a quien gestiona personas (DP-06), y nunca un email.
+// - Los de invitaciones, grants, roles y reglas, solo a quien gestiona personas (DP-06), y nunca un email.
 // - Los de una tarea purgada, solo en la del workspace, que un guest no tiene.
 import { and, desc, eq, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -21,13 +22,14 @@ import { MANAGERS_ONLY } from "../realtime/outcomes";
 import { uuidOrNull } from "../schemas/id";
 import { accountCalendar } from "../work/calendar";
 import { guestGrantReaches } from "../work/tasks";
+import { signedBy } from "./signed-by";
 import { ACTIVITY_PER_PAGE, type ActivityField, type ActivityKind } from "./values";
 
 export interface ActivityEntry {
   eventId: string;
   createdAt: string;
   kind: ActivityKind;
-  /** `null` si la cuenta ya no existe o lo hizo el sistema. */
+  /** `null` si la cuenta ya no existe o si lo hizo el sistema o una regla: lo dice `client`. */
   actorName: string | null;
   client: ActorClient;
   /** El nombre del token con el que se hizo. */
@@ -156,6 +158,7 @@ export async function activityOf(
       actorName: user.name,
       liveTask: tasks.id,
       columnId: tasks.columnId,
+      taskProjectId: boards.projectId,
       key: sql<string>`coalesce(
         ${organization.key} || '-' || ${tasks.number},
         (SELECT made.payload->>'key' FROM ${events} made
@@ -166,7 +169,7 @@ export async function activityOf(
     })
     .from(events)
     .innerJoin(organization, eq(organization.id, events.workspaceId))
-    .leftJoin(user, eq(user.id, events.actorId))
+    .leftJoin(user, signedBy)
     .leftJoin(tasks, eq(tasks.id, events.taskId))
     .leftJoin(boards, eq(boards.id, tasks.boardId))
     .leftJoin(projects, eq(projects.id, events.projectId))
@@ -182,7 +185,8 @@ export async function activityOf(
               sql`(SELECT seq FROM ${events} last
                 WHERE last.id = ${before} AND last.workspace_id = ${scope.workspaceId})`,
             ),
-        sql`${events.type} NOT LIKE 'pomodoro.%' AND ${events.type} NOT LIKE 'notification.%'`,
+        sql`${events.type} NOT LIKE 'pomodoro.%' AND ${events.type} NOT LIKE 'notification.%'
+          AND ${events.type} NOT IN ('automation.ran', 'automation.notified', 'automation.due', 'task.due_soon')`,
         or(sql`${events.type} NOT LIKE 'attachment.%'`, eq(events.actorId, userId)),
         manages ? undefined : notInArray(events.type, [...MANAGERS_ONLY]),
         scope.kind === "workspace" ? undefined : or(isNull(events.taskId), isNotNull(tasks.id)),
@@ -194,12 +198,16 @@ export async function activityOf(
 
   const page = found
     .slice(0, ACTIVITY_PER_PAGE)
-    .flatMap(({ actorName, liveTask, columnId, key, projectName, boardName, ...row }) => {
-      const event = parseStored(row);
-      // De un catálogo anterior: no se sabe contar.
-      if (typeof event === "string") return [];
-      return [{ event, actorName, liveTask, columnId, key, projectName, boardName }];
-    });
+    .flatMap(
+      ({ actorName, liveTask, columnId, taskProjectId, key, projectName, boardName, ...row }) => {
+        const event = parseStored(row);
+        // De un catálogo anterior: no se sabe contar.
+        if (typeof event === "string") return [];
+        return [
+          { event, actorName, liveTask, columnId, taskProjectId, key, projectName, boardName },
+        ];
+      },
+    );
 
   const peopleIds = new Set(page.flatMap(({ event }) => peopleIn(event)));
   const people =
@@ -247,8 +255,15 @@ export async function activityOf(
         ? column.name
         : null;
     const aboutTask = event.taskId !== null;
+    // Un campo de un proyecto por el que pasó la tarea: su nombre, solo a quien lo abre (DP-24).
+    const hidden =
+      event.type === "task.field_changed" &&
+      event.projectId !== row.taskProjectId &&
+      opens?.has(event.projectId ?? "") === false;
     const name =
-      nameIn(event) ?? columnName ?? (event.type.startsWith("board.") ? row.boardName : null);
+      (hidden ? null : nameIn(event)) ??
+      columnName ??
+      (event.type.startsWith("board.") ? row.boardName : null);
     return {
       eventId: event.id,
       createdAt: event.createdAt,

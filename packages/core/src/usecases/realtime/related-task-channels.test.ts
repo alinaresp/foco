@@ -76,7 +76,7 @@ test("ws.focus-private-to-owner: un foco terminado avisa a su tarea, y ningún o
   ).toEqual([]);
 });
 
-test("ws.archived-reaches-task: al archivar un proyecto, los canales abiertos de sus tareas", async () => {
+test("ws.archived-reaches-task: al archivar un proyecto o cambiar sus campos, los canales abiertos de sus tareas", async () => {
   const { portada, boceto, nomina } = world.work.tasks;
   const open = [
     `task:${portada.id}`,
@@ -86,7 +86,13 @@ test("ws.archived-reaches-task: al archivar un proyecto, los canales abiertos de
     `project:${world.resources.project}`,
     "no es un canal",
   ];
-  for (const type of ["project.archived", "project.unarchived"]) {
+  for (const type of [
+    "project.archived",
+    "project.unarchived",
+    "field.created",
+    "field.updated",
+    "field.deleted",
+  ]) {
     const event = eventOf(type, null);
     // Ni la de otro proyecto, ni la que nadie mira.
     expect((await relatedTaskChannels(db, { event, open: () => open })).toSorted()).toEqual(

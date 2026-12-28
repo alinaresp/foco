@@ -1,7 +1,7 @@
 // De un mensaje de dominio (qué email, para quién, con qué datos) a asunto, HTML y texto plano.
 import { render } from "@react-email/components";
 import type { ReactElement } from "react";
-import { messages } from "./messages";
+import { messages, PRODUCT_NAME } from "./messages";
 import {
   type InvitationAccess,
   Invitation,
@@ -37,8 +37,9 @@ export type EmailMessage =
       /** El del aviso: con él, reintentar el envío no lo manda dos veces. */
       notificationId: string;
       about: NotificationAbout;
-      /** `null` si la cuenta ya no existe. */
+      /** `null` si la cuenta ya no existe o si no lo hizo una persona: lo dice `client`. */
       actorName: string | null;
+      client: "web" | "cli" | "mcp" | "system" | "automation";
       resource: { type: "task"; key: string; title: string } | { type: "project"; name: string };
       /** A qué columna pasó la tarea, si se sabe. */
       columnName: string | null;
@@ -46,7 +47,15 @@ export type EmailMessage =
     };
 
 export type NotificationAbout =
-  "mention" | "assignment" | "reply" | "comment" | "task_moved" | "shared";
+  | "mention"
+  | "assignment"
+  | "reply"
+  | "comment"
+  | "task_moved"
+  | "due_soon"
+  | "shared"
+  | "automation"
+  | "automation_paused";
 
 export type EmailKind = EmailMessage["kind"];
 
@@ -176,7 +185,14 @@ function build(message: EmailMessage): { subject: string; element: ReactElement 
     }
     case "notification": {
       const m = messages.notification;
-      const actor = field(message.actorName ?? "", messages.fallback.someone);
+      const actor = field(
+        message.actorName ?? "",
+        message.client === "automation"
+          ? messages.fallback.automation
+          : message.client === "system"
+            ? PRODUCT_NAME
+            : messages.fallback.someone,
+      );
       const { resource } = message;
       const what =
         resource.type === "task"

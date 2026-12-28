@@ -15,6 +15,7 @@ import { Conflict, Forbidden, Invalid, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { columnIn, columnsOf } from "../../work/columns";
 import { lockBoard, resolveBoard, resolveProject } from "../../work/resolve";
+import { checkBlocked, type IfBlocked } from "../../work/dependencies";
 import { lockColumnPositions, lockSubtasks, writableTask } from "../../work/tasks";
 import { writeUseCase } from "../define";
 
@@ -22,7 +23,13 @@ export const transferTask = writeUseCase(
   "tasks.transfer",
   async (
     { tx, emit },
-    input: { actor: Actor; taskId: string; boardId: string; columnId?: string | null },
+    input: {
+      actor: Actor;
+      taskId: string;
+      boardId: string;
+      columnId?: string | null;
+      ifBlocked?: IfBlocked;
+    },
   ): Promise<{ boardId: string; columnId: string }> => {
     const task = await writableTask(tx, input.actor, input.taskId, { lock: "update" });
     if (task.parentTaskId !== null) throw new Invalid("subtask_follows_parent", ["taskId"]);
@@ -72,11 +79,27 @@ export const transferTask = writeUseCase(
 
     // Ya bloqueadas arriba; se leen ahora con su columna.
     const subtasks = await tx
-      .select({ id: tasks.id, columnId: tasks.columnId, category: columns.category })
+      .select({
+        id: tasks.id,
+        columnId: tasks.columnId,
+        category: columns.category,
+        deletedAt: tasks.deletedAt,
+      })
       .from(tasks)
       .leftJoin(columns, eq(columns.id, tasks.columnId))
       .where(eq(tasks.parentId, task.taskId))
       .orderBy(asc(tasks.position));
+    const columnOf = (subtask: (typeof subtasks)[number]) =>
+      subtask.columnId === null ? null : (firstOf(subtask.category ?? undefined) ?? column);
+    await checkBlocked(tx, input.actor, input.ifBlocked, task, [
+      { taskId: task.taskId, category: column.category },
+      ...subtasks
+        .filter((subtask) => subtask.deletedAt === null)
+        .map((subtask) => ({
+          taskId: subtask.id,
+          category: columnOf(subtask)?.category ?? null,
+        })),
+    ]);
 
     const [last] = await tx
       .select({ position: tasks.position })
@@ -91,10 +114,7 @@ export const transferTask = writeUseCase(
       .set({ boardId: target.boardId, columnId: column.id, position })
       .where(eq(tasks.id, task.taskId));
     for (const subtask of subtasks) {
-      const columnId =
-        subtask.columnId === null
-          ? null
-          : (firstOf(subtask.category ?? undefined)?.id ?? column.id);
+      const columnId = columnOf(subtask)?.id ?? null;
       await tx
         .update(tasks)
         .set({ boardId: target.boardId, columnId })

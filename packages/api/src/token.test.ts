@@ -3,6 +3,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createLogger, createSessionLimiter, revokeToken, type Scope } from "@foco/core";
 import { Writable } from "node:stream";
+import { addAutomation, automationState } from "../../core/test/automations";
 import { createTestDb, type TestDb } from "../../core/test/db";
 import { createWorld, SPARE_RESOURCES, type World } from "../../core/test/fixtures/world";
 import { newAccount, session } from "../../core/test/invitations";
@@ -269,13 +270,22 @@ describe("workspace por cabecera", () => {
 });
 
 /** Lo que cada scope abre. Un procedimiento nuevo nace cerrado a los tokens: abrirlo pasa por aquí. */
-const BOTH = ["tasks.destinations"];
+const BOTH = [
+  "dependencies.add",
+  "dependencies.remove",
+  "recurrences.clear",
+  "recurrences.set",
+  "tasks.destinations",
+];
 /** De cualquier token, tenga el scope que tenga: solo dice quién es. */
 const ANY = ["tokens.current"];
 const OPEN: Record<Scope, string[]> = {
   read: [
+    "notifications.list",
+    "search.find",
     "activity.task",
     "comments.list",
+    "fields.list",
     "people.list",
     "tasks.filters",
     "tasks.get",
@@ -297,8 +307,10 @@ const OPEN: Record<Scope, string[]> = {
     "checklists.rename",
     "checklists.updateItem",
     "comments.create",
+    "fields.set",
     "folders.create",
     "folders.rename",
+    "notifications.markRead",
     "projects.create",
     "projects.rename",
     "tags.create",
@@ -363,6 +375,44 @@ describe("scopes", () => {
       const res = await call(path, {}, cli(value));
       expect([path, res.status, res.reason]).toEqual([path, 403, "session_only"]);
     }
+    expect(await eventCount()).toBe(before);
+  });
+
+  test("automations.crud-rejects-token-auth: ni con el token del owner y todos los scopes", async () => {
+    const projectId = world.resources.project;
+    const rule = {
+      trigger: { type: "task_created" },
+      conditions: [],
+      actions: [{ type: "comment", template: "Hola" }],
+    };
+    const automationId = await addAutomation(db, {
+      projectId,
+      createdBy: world.people.owner,
+      name: "Reservada",
+      rule,
+    });
+    const value = await issue(world.people.owner);
+    const before = await eventCount();
+    const inputs: Record<string, object> = {
+      "automations.create": { projectId, name: "Colada", rule },
+      "automations.delete": { automationId },
+      "automations.list": { workspaceId: world.workspaces.foc },
+      "automations.options": { projectId },
+      "automations.runs": { automationId },
+      "automations.update": { automationId, name: "Colada", rule, enabled: false },
+    };
+    // Todos los del router: uno nuevo tiene que entrar aquí.
+    expect(
+      paths()
+        .filter((path) => path.startsWith("automations."))
+        .toSorted(),
+    ).toEqual(Object.keys(inputs));
+    for (const [path, input] of Object.entries(inputs)) {
+      const res = await call(path, input, cli(value));
+      expect([path, res.status, res.reason]).toEqual([path, 403, "session_only"]);
+      expect(res.text).not.toContain("Reservada");
+    }
+    expect(await automationState(db, automationId)).toEqual({ enabled: true, paused: false });
     expect(await eventCount()).toBe(before);
   });
 

@@ -103,6 +103,8 @@ test("notifications.access-rechecked-on-send: cambiar lo que dice o perder el ac
       )) as unknown as { rows: { id: string }[] }
     ).rows[0]?.id;
   await until(async () => (await notificationId()) !== undefined);
+  // Que el worker de la prueba acabe con el suyo: si no, su sitio del cupo aparecería a mitad.
+  await until(async () => (await s.mailbox.list({ to: "dora@foco.test" })).length === 1);
   let run: ((data: { notificationId: string }) => Promise<void>) | undefined;
   const jobs = {
     onEventProcess: async () => {},
@@ -112,6 +114,12 @@ test("notifications.access-rechecked-on-send: cambiar lo que dice o perder el ac
   const asked: boolean[] = [];
   const titles: string[] = [];
   let quotaFull = true;
+  const reserved = async () =>
+    (
+      await s.db.execute<{ fresh: boolean }>(
+        sql`SELECT reserved_at > now() - interval '1 minute' AS fresh FROM notification_emails`,
+      )
+    ).rows;
   await handleJobs(jobs, {
     db: s.db,
     log: createLogger({ service: "worker", level: "silent" }),
@@ -144,7 +152,86 @@ test("notifications.access-rechecked-on-send: cambiar lo que dice o perder el ac
   await s.db.execute(sql`DELETE FROM notification_emails`);
   quotaFull = false;
   await run!({ notificationId: (await notificationId())! });
+  // Al final no salió: no gasta sitio.
+  expect(await reserved()).toEqual([]);
   expect(asked).toEqual([false, true, false]);
   expect(titles).toHaveLength(2);
   expect(titles[1]).toBe("Otro título");
+
+  // Un reintento que ya no tiene nada que mandar no devuelve el sitio del intento anterior: aunque no
+  // conste, aquel email pudo salir.
+  for (const sent of [false, true]) {
+    await s.db.execute(sql`DELETE FROM notification_emails`);
+    await s.db
+      .execute(sql`INSERT INTO notification_emails (notification_id, user_id, actor_id, sent_at)
+      SELECT id, ${person.id}, ${owner.id}, CASE WHEN ${sent} THEN now() END
+      FROM notifications WHERE user_id = ${person.id}`);
+    await run!({ notificationId: (await notificationId())! });
+    expect(await reserved()).toHaveLength(1);
+  }
+  expect(titles).toHaveLength(2);
+});
+
+test("notifications.email-flood: la hora cuenta desde que sale, no desde el primer intento", async () => {
+  const [owner, person] = [await s.account("gala@foco.test"), await s.account("hugo@foco.test")];
+  const workspaceId = await s.workspace("CUP", owner.id, [[person.id, "member"]]);
+  const board = await addBoard(s.db, {
+    workspaceId,
+    projectId: await addProject(s.db, { workspaceId }),
+  });
+  const { id: taskId } = await addTask(s.db, {
+    workspaceId,
+    boardId: board.boardId,
+    columnId: board.columns.active,
+  });
+  await setAssignees(s.db, { actor: owner.actor, taskId, userIds: [person.id] });
+  const found = async <T extends Record<string, unknown>>(table: string) =>
+    (
+      await s.db.execute<T>(
+        sql`SELECT * FROM ${sql.identifier(table)} WHERE user_id = ${person.id}`,
+      )
+    ).rows;
+  // Que el worker de la prueba acabe con el suyo, también de apuntarlo.
+  await until(async () => (await s.mailbox.list({ to: "hugo@foco.test" })).length === 1);
+  await until(async () => (await found("notification_emails"))[0]?.["sent_at"] != null);
+  const [notification] = await found<{ id: string }>("notifications");
+  let run: ((data: { notificationId: string }) => Promise<void>) | undefined;
+  let refuse = true;
+  await handleJobs(
+    {
+      onEventProcess: async () => {},
+      onFocusComplete: async () => {},
+      onNotificationEmail: async (handler: typeof run) => void (run = handler),
+    } as unknown as Jobs,
+    {
+      db: s.db,
+      log: createLogger({ service: "worker", level: "silent" }),
+      appUrl: APP_URL,
+      mailer: {
+        notification: async (_params, stillDue) => {
+          expect(await stillDue()).toBe(true);
+          if (refuse) throw new Error("el proveedor lo rechaza");
+        },
+      },
+    },
+  );
+  const data = { notificationId: notification!.id };
+  await s.db.execute(sql`DELETE FROM notification_emails WHERE user_id = ${person.id}`);
+  await expect(run!(data)).rejects.toThrow("el proveedor lo rechaza");
+  // Sigue con su sitio mientras se reintenta, y también si para entonces ya no hay nada que mandar: el
+  // intento que falló pudo salir.
+  expect(await found("notification_emails")).toHaveLength(1);
+  await s.db.execute(sql`UPDATE notifications SET read_at = now() WHERE user_id = ${person.id}`);
+  await run!(data);
+  expect(await found("notification_emails")).toHaveLength(1);
+  await s.db.execute(sql`UPDATE notifications SET read_at = NULL WHERE user_id = ${person.id}`);
+  await s.db.execute(sql`UPDATE notification_emails SET reserved_at = now() - interval '50 minutes'
+    WHERE user_id = ${person.id}`);
+  refuse = false;
+  await run!(data);
+  const { rows } = await s.db.execute<{ fresh: boolean }>(
+    sql`SELECT reserved_at > now() - interval '1 minute' AS fresh FROM notification_emails
+      WHERE user_id = ${person.id}`,
+  );
+  expect(rows).toEqual([{ fresh: true }]);
 });

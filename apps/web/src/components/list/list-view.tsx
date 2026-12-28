@@ -8,23 +8,23 @@ import type { TaskFilterOptions, TaskList, TaskListQuery } from "@foco/core";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useQueryStates } from "nuqs";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { useTRPC } from "../api/trpc";
 import { useServerData } from "../api/use-server-data";
-import { useOnBoard, VIEW_REGION_ID } from "../board/board-place";
+import { VIEW_REGION_ID } from "../board/board-place";
 import { MoveDialog } from "../board/move-dialog";
 import { isTrashKey, isTyping, useShortcutPrefs } from "../board/shortcuts";
 import { TransferDialog } from "../board/transfer-dialog";
+import { useBoardParams } from "../board/use-board-params";
 import { useQuickMove } from "../board/use-quick-move";
 import { taskPath } from "../shell/paths";
 import { useLiveTasks } from "../realtime/use-live";
 import { Button } from "../ui/button";
 import { ListFilters } from "./list-filters";
 import { ListTable } from "./list-table";
-import { type BoardParams, boardParams, listQuery } from "./params";
+import { listQuery } from "./params";
 
 interface ListViewProps {
   boardId: string;
@@ -44,6 +44,8 @@ export function ListView(props: ListViewProps) {
 
 const CLEAR_ID = "quitar-filtros";
 const FALLBACK = [CLEAR_ID, VIEW_REGION_ID];
+/** Cómo se ve la lista, no qué tareas salen. */
+const NOT_FILTERS = new Set(["sort", "direction", "fieldIds"]);
 const sameQuery = (a: TaskListQuery, b: TaskListQuery) => JSON.stringify(a) === JSON.stringify(b);
 
 function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewProps) {
@@ -51,18 +53,17 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
   const board = useTranslations("board");
   const trpc = useTRPC();
   const router = useRouter();
-  // Con una tarea abierta en el panel la URL es la suya: la lista de detrás conserva sus filtros.
-  const onBoard = useOnBoard();
-  const [current, setParams] = useQueryStates(boardParams);
-  const [kept, setKept] = useState<BoardParams>(current);
-  if (onBoard && kept !== current) setKept(current);
-  const params = onBoard ? current : kept;
+  const [params, setParams] = useBoardParams();
 
   const optionsQuery = trpc.tasks.filters.queryOptions({ boardId });
   const { data: loadedOptions } = useQuery({ ...optionsQuery, initialData: initialOptions });
   useServerData(optionsQuery.queryKey, initialOptions);
   const options = loadedOptions ?? initialOptions;
   const query = useMemo(() => listQuery(params, options), [params, options]);
+  const shown = useMemo(
+    () => options.fields.filter((field) => query.fieldIds?.includes(field.fieldId) === true),
+    [options.fields, query.fieldIds],
+  );
   useLiveTasks([boardChannel(boardId)]);
 
   // Lo del servidor es de cuando se cargó: al volver mucho después al mismo filtro se relee.
@@ -111,7 +112,7 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
     return () => element.removeEventListener("keydown", onKey);
   }, [openMove, prefs, router, tasks, trash, write]);
 
-  const filtered = Object.keys(query).some((name) => name !== "sort" && name !== "direction");
+  const filtered = Object.keys(query).some((name) => !NOT_FILTERS.has(name));
   const clear = () =>
     void setParams({
       asignado: null,
@@ -176,6 +177,7 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
         <ListTable
           list={data}
           tags={options.tags}
+          fields={shown}
           sort={query.sort ?? "position"}
           direction={query.direction ?? "asc"}
           onSort={(orden, sentido) => void setParams({ orden, sentido })}
@@ -198,6 +200,7 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
           onTransfer={quick.openTransfer}
         />
       )}
+      {quick.dialog}
     </section>
   );
 }

@@ -11,6 +11,8 @@ import {
   startFocus,
 } from "@foco/core";
 import { addAttachment } from "../../core/test/attachments";
+import { addAutomation } from "../../core/test/automations";
+import { addField } from "../../core/test/fields";
 import { addComment } from "../../core/test/comments";
 import { createTestDb, type TestDb } from "../../core/test/db";
 import { createWorld, SPARE_RESOURCES, type World } from "../../core/test/fixtures/world";
@@ -21,6 +23,12 @@ import { procedures } from "../test/procedures";
 import { createApiHandler } from "./handler";
 
 const SECRET = "Solo del equipo";
+/** Una regla que se puede guardar en cualquier proyecto. */
+const RULE = {
+  trigger: { type: "task_created" },
+  conditions: [],
+  actions: [{ type: "comment", template: "Escrito por otra persona" }],
+};
 let db: TestDb;
 let world: World;
 type Values = Record<string, unknown>;
@@ -65,7 +73,20 @@ beforeAll(async () => {
     scopes: ["read"],
     expiresInDays: null,
   });
+  const { fieldId } = await addField(db, { projectId, name: SECRET });
+  const visibleField = await addField(db, {
+    projectId: world.resources.project,
+    name: "A la vista",
+  });
+  const automationId = await addAutomation(db, {
+    projectId,
+    createdBy: admin,
+    name: SECRET,
+    rule: RULE,
+  });
   hidden = {
+    automationId,
+    fieldId,
     notificationId: await mentioned(db, world, "member"),
     tokenId: token.tokenId,
     invitationId: world.invitations.outsiderToFoc,
@@ -79,6 +100,7 @@ beforeAll(async () => {
     afterColumnId: interno.columns.closed,
     taskId: nomina,
     afterTaskId: nomina,
+    otherTaskId: nomina,
     parentId: nomina,
     ref: `FOC-${String(rows[0]!["number"])}`,
     tagId,
@@ -91,6 +113,7 @@ beforeAll(async () => {
     add: [outsider],
   };
   shared = {
+    fieldId: visibleField.fieldId,
     ...(await inTask(portada, "A la vista")),
     projectId: world.resources.project,
     resourceId: world.resources.project,
@@ -101,6 +124,7 @@ beforeAll(async () => {
     afterColumnId: null,
     taskId: portada,
     afterTaskId: null,
+    otherTaskId: world.work.tasks.texto.id,
     parentId: null,
     ref: "FOC-1",
     tagId: known,
@@ -115,6 +139,7 @@ afterAll(() => db.close());
 const plain = (): Values => ({
   workspaceId: world.workspaces.foc,
   upTo: crypto.randomUUID(),
+  relation: "blocks",
   remove: [],
   resourceType: "project",
   key: "FOC",
@@ -126,6 +151,8 @@ const plain = (): Values => ({
   text: "equipo",
   bodyMd: "Escrito por un guest",
   changes: { title: "Escrito por un guest" },
+  type: "text",
+  value: "Escrito por un guest",
   role: "member",
   level: "view",
   category: "done",
@@ -134,6 +161,11 @@ const plain = (): Values => ({
   email: "ajena@foco.test",
   scopes: ["read"],
   done: true,
+  enabled: true,
+  rule: RULE,
+  rrule: "FREQ=DAILY",
+  seriesId: crypto.randomUUID(),
+  mode: "done",
   watching: true,
   from: "2026-12-01",
   to: "2026-12-31",
@@ -249,6 +281,9 @@ test("adv.guest.session-sweep: lo que nadie le ha compartido se contesta como lo
           });
           tried += 1;
           if (real.text.includes(SECRET)) wrong.push(`${where}: ${real.text}`);
+          if (real.status >= 500 || none.status >= 500) {
+            wrong.push(`${where}: ${real.status} ${real.text} · ${none.status} ${none.text}`);
+          }
           if (secret.every((name) => ONLY_POSITION.has(name))) continue;
           if (real.status < 400 || real.status >= 500 || real.status !== none.status) {
             wrong.push(`${where}: ${real.status} ${real.text} ≠ ${none.status} ${none.text}`);

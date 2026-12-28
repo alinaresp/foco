@@ -15,6 +15,7 @@ export const messages = {
   fallback: {
     greeting: "Hola:",
     someone: "Alguien",
+    automation: "Automatización",
     workspace: "un workspace",
     project: "un proyecto",
   },
@@ -69,7 +70,11 @@ export const messages = {
       reply: (actor: string, what: What) => `${actor} respondió en ${named(what)}`,
       comment: (actor: string, what: What) => `${actor} comentó en ${named(what)}`,
       task_moved: (actor: string, what: What) => `${actor} cambió de columna ${named(what)}`,
+      due_soon: (_actor: string, what: What) => `Vence pronto: ${named(what)}`,
       shared: (actor: string, what: What) => `${actor} te compartió ${named(what)}`,
+      automation: (actor: string, what: What) => `${actor}: mira ${named(what)}`,
+      automation_paused: (actor: string, what: What) =>
+        `${actor} pausó una automatización de ${named(what)}`,
     },
     body: {
       mention: (actor: string) => `${actor} te mencionó en un comentario de esta tarea:`,
@@ -81,8 +86,12 @@ export const messages = {
         column === ""
           ? `${actor} cambió de columna una tarea que observas:`
           : `${actor} movió a «${column}» una tarea que observas:`,
+      due_soon: () => "Está a punto de vencer una tarea que tienes asignada:",
       shared: (actor: string, _column: string, project: boolean) =>
         `${actor} te compartió ${project ? "este proyecto" : "esta tarea"}:`,
+      automation: () => "Una automatización te avisa de esta tarea:",
+      automation_paused: () =>
+        "Una automatización está en pausa porque quien la creó ya no tiene permiso para lo que hace. Es de este proyecto:",
     },
     resource: named,
     openTask: "Abrir la tarea",

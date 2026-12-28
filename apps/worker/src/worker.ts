@@ -24,7 +24,14 @@ import {
   overdueFocus,
   pingDb,
   purgeExpiredCredentials,
+  purgeNotificationEmails,
+  dueRecurrences,
+  dueReminders,
+  fireAutomation,
+  timedAutomations,
+  remindDue,
   purgeTrash,
+  runRecurrence,
   releaseQuarantined,
   socketSession,
   verifyToken,
@@ -61,6 +68,12 @@ export interface WorkerOptions {
   storage: Storage;
   /** Cada cuánto borra las sesiones y verificaciones caducadas y limpia los adjuntos; 1 h (TRD §9). */
   purgeMs?: number;
+  /** Cada cuánto se miran las tareas que se repiten. */
+  recurrenceMs?: number;
+  /** Cada cuánto se miran las automatizaciones por horario y por vencimiento. */
+  automationMs?: number;
+  /** Cada cuánto se mira qué vence pronto. */
+  reminderMs?: number;
   /** Sin terminar una pasada del outbox durante más de esto, `/health` da 503; 2 min (TRD §13). */
   stallMs?: number;
   /** Sockets abiertos a la vez por una cuenta; `MAX_SOCKETS_PER_ACCOUNT`. */
@@ -505,6 +518,7 @@ export function startWorker(options: WorkerOptions): Worker {
     purging ??= Promise.all([
       emptyTrash().catch(report("purga de la papelera")),
       purgeExpiredCredentials(db).catch(report("borrado de credenciales caducadas")),
+      purgeNotificationEmails(db).catch(report("limpieza del cupo de emails")),
       cleanAttachments(db, options.storage).catch(report("limpieza de adjuntos")),
     ]).finally(() => {
       purging = null;
@@ -512,6 +526,51 @@ export function startWorker(options: WorkerOptions): Worker {
   };
   purge();
   const purgeTimer = setInterval(purge, options.purgeMs ?? 3_600_000);
+  // Las tareas que se repiten (D120). Mirarlas cada poco, y no al terminar una, vale igual si el worker
+  // estaba parado, y deja un momento para deshacer. Una serie que falla no frena a las demás.
+  let repeating: Promise<void> | null = null;
+  const repeat = () => {
+    repeating ??= (async () => {
+      for (const recurrenceId of await dueRecurrences(db, {})) {
+        if (stopped) return;
+        await runRecurrence(db, { recurrenceId }).catch(report("crear la siguiente tarea"));
+      }
+    })()
+      .catch(report("tareas que se repiten"))
+      .finally(() => {
+        repeating = null;
+      });
+  };
+  const repeatTimer = setInterval(repeat, options.recurrenceMs ?? 10_000);
+  // Lo que está a punto de vencer (PRD §11).
+  let reminding: Promise<void> | null = null;
+  const remind = () => {
+    reminding ??= (async () => {
+      for (const taskId of await dueReminders(db, {})) {
+        if (stopped) return;
+        await remindDue(db, { taskId }).catch(report("avisar de un vencimiento"));
+      }
+    })()
+      .catch(report("avisos de vencimiento"))
+      .finally(() => {
+        reminding = null;
+      });
+  };
+  let firing: Promise<void> | null = null;
+  const fire = () => {
+    firing ??= (async () => {
+      for (const automationId of await timedAutomations(db, {})) {
+        if (stopped) return;
+        await fireAutomation(db, { automationId }).catch(report("disparar una automatización"));
+      }
+    })()
+      .catch(report("automatizaciones por tiempo"))
+      .finally(() => {
+        firing = null;
+      });
+  };
+  const fireTimer = setInterval(fire, options.automationMs ?? 10_000);
+  const reminderTimer = setInterval(remind, options.reminderMs ?? 60_000);
   const closeIdle = (nowMs = Date.now()) => {
     for (const ws of hub.all()) {
       if (!isIdle(ws.data.limits, nowMs)) continue;
@@ -534,6 +593,9 @@ export function startWorker(options: WorkerOptions): Worker {
       clearInterval(sweep);
       clearInterval(idle);
       clearInterval(purgeTimer);
+      clearInterval(repeatTimer);
+      clearInterval(reminderTimer);
+      clearInterval(fireTimer);
       openGate();
       await listener?.stop();
       for (const ws of hub.all()) {
@@ -543,6 +605,9 @@ export function startWorker(options: WorkerOptions): Worker {
       await server.stop(true);
       await running?.catch(() => undefined);
       await purging;
+      await reminding;
+      await firing;
+      await repeating;
     },
   };
 }

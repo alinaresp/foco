@@ -24,14 +24,15 @@ const inlineLink = "text-link inline-flex min-h-11 min-w-11 items-center underli
 function Entry({ one, timeZone }: { one: ActivityEntry; timeZone: string }) {
   const t = useTranslations("activity");
   const { task, client, clientLabel } = one;
-  const automatic = client === "system" || client === "automation";
   const details = [...one.fields.map((field) => t(`field.${field}`)), ...one.details];
   const label = clientLabel === null || clientLabel === "" ? null : clientLabel;
   return (
     <li className="border-border flex flex-col gap-1 border-b py-3 last:border-b-0">
       <p className="wrap-anywhere text-sm">
         {one.actorName === null ? (
-          <span>{t(automatic ? "foco" : "someone")}</span>
+          <span>
+            {t(client === "automation" ? "automation" : client === "system" ? "foco" : "someone")}
+          </span>
         ) : (
           <bdi className="font-semibold" data-user-content>
             {one.actorName}

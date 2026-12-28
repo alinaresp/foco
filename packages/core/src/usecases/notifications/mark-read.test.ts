@@ -5,7 +5,7 @@ import { createWorld, type World } from "../../../test/fixtures/world";
 import { session } from "../../../test/invitations";
 import { mentioned } from "../../../test/notifications";
 import { notifications } from "../../db/schema/notifications";
-import { NotFound } from "../../errors";
+import { Forbidden, NotFound } from "../../errors";
 import { listNotifications } from "./list";
 import { markNotificationRead } from "./mark-read";
 
@@ -29,6 +29,23 @@ test("marca solo ese, y repetirlo no cambia nada", async () => {
   const before = await eventState(db);
   await markNotificationRead(db, input);
   expect(await eventState(db)).toEqual(before);
+});
+
+test("con un token hace falta `write`", async () => {
+  const notificationId = await mentioned(db, world, "member");
+  const as = (scope: string) =>
+    ({
+      via: "token",
+      tokenId: crypto.randomUUID(),
+      userId: world.people.member,
+      scopes: [scope],
+      client: "cli",
+    }) as unknown as Parameters<typeof markNotificationRead>[1]["actor"];
+  await expect(
+    markNotificationRead(db, { actor: as("read"), notificationId }),
+  ).rejects.toBeInstanceOf(Forbidden);
+  const mine = await listNotifications(db, { actor: session(world.people.member) });
+  expect(mine.notifications[0]!.read).toBe(false);
 });
 
 test("notifications.markRead-foreign-returns-not-found", async () => {

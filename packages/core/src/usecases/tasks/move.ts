@@ -13,6 +13,7 @@ import { tasks } from "../../db/schema/work";
 import { Invalid, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { columnIn } from "../../work/columns";
+import { checkBlocked, type IfBlocked } from "../../work/dependencies";
 import { resolveProject } from "../../work/resolve";
 import { lockColumnPositions, resolveTask, writableTask } from "../../work/tasks";
 import { NothingChanged, writeUseCase } from "../define";
@@ -49,11 +50,15 @@ export const moveTask = writeUseCase(
       /** Tarjeta tras la que queda; `null`, la primera; sin indicar, la última; `"next"`, la que tiene
        * ahora debajo en su columna, para quien no sabe cuál es (un tablero que no se enseña entero). */
       afterTaskId?: string | null;
+      ifBlocked?: IfBlocked;
     },
   ): Promise<{ columnId: string; position: string }> => {
     const task = await writableTask(tx, input.actor, input.taskId);
     const column = await columnIn(tx, task.boardId, input.columnId);
     if (column === undefined) throw new NotFound("column");
+    await checkBlocked(tx, input.actor, input.ifBlocked, task, [
+      { taskId: task.taskId, category: column.category },
+    ]);
 
     let position = task.position;
     if (task.parentTaskId !== null) {

@@ -2,6 +2,7 @@
 // y quién observa la tarea.
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   foreignKey,
   index,
@@ -29,6 +30,8 @@ export const comments = pgTable(
       .references(() => tasks.id, { onDelete: "cascade" }),
     /** El comentario al que responde, que nunca es a su vez una respuesta. */
     parentId: uuid("parent_id"),
+    /** Lo escribió una regla: no lo firma nadie (PRD DP-26). */
+    automated: boolean("automated").default(false).notNull(),
     /** Nulo si la cuenta ya no existe. */
     authorId: uuid("author_id").references(() => user.id, { onDelete: "set null" }),
     bodyMd: text("body_md").notNull(),
@@ -50,6 +53,7 @@ export const comments = pgTable(
     index("comments_parent_idx").on(table.parentId),
     index("comments_author_idx").on(table.authorId),
     index("comments_search_idx").using("gin", table.searchVector),
+    check("comments_automated_unsigned", sql`NOT ${table.automated} OR ${table.authorId} IS NULL`),
     check("comments_not_own_parent", sql`${table.parentId} <> ${table.id}`),
     check(
       "comments_body_unless_deleted",

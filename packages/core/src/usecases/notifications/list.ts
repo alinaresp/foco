@@ -1,5 +1,5 @@
 // Los avisos de la cuenta (FLUJO §19), los últimos primero y por páginas: solo los de lo que puede ver
-// hoy. Solo la persona, con su sesión.
+// hoy. Son de la cuenta: con un token salen las de todos sus workspaces (DP-05), y hace falta `read`.
 import { lt } from "drizzle-orm";
 import type { Actor } from "../../auth/can";
 import { notifications } from "../../db/schema/notifications";
@@ -22,7 +22,9 @@ export const listNotifications = readUseCase(
   "notifications.list",
   async (tx, input: { actor: Actor; before?: string | null }): Promise<NotificationList> => {
     const { actor } = input;
-    if (actor.via !== "session") throw new Forbidden("account", "notifications.read");
+    if (actor.via === "system") throw new Forbidden("account", "notifications.read");
+    if (actor.via === "token" && !actor.scopes.includes("read"))
+      throw new Forbidden("account", "notifications.read");
     const asked = input.before ?? null;
     const before = asked === null ? null : uuidOrNull(asked);
     if (asked !== null && before === null) throw new Invalid("cursor_invalid", ["before"]);
