@@ -15,7 +15,7 @@ import { useTRPC } from "../api/trpc";
 import { useServerData } from "../api/use-server-data";
 import { VIEW_REGION_ID } from "../board/board-place";
 import { MoveDialog } from "../board/move-dialog";
-import { isTrashKey, isTyping, useShortcutPrefs } from "../board/shortcuts";
+import { isTrashKey, isTyping, matchesKey, useShortcutPrefs } from "../board/shortcuts";
 import { TransferDialog } from "../board/transfer-dialog";
 import { useBoardParams } from "../board/use-board-params";
 import { useQuickMove } from "../board/use-quick-move";
@@ -91,16 +91,13 @@ function BoardList({ boardId, initial, initialQuery, initialOptions }: ListViewP
     if (element === null || !write || !prefs.singleKey) return;
     const onKey = (event: KeyboardEvent) => {
       if (isTyping(event.target) || !(event.target instanceof HTMLElement)) return;
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
       const id = event.target.closest<HTMLElement>("[data-task-id]")?.dataset.taskId;
       const task = tasks?.find((other) => other.id === id);
       if (task === undefined) return;
-      const isKey = (key: string) =>
-        event.key.toLowerCase() === key && (!event.shiftKey || /^[0-9]$/.test(key));
-      if (isKey(prefs.moveKey)) {
+      if (matchesKey(event, prefs.moveKey, prefs)) {
         event.preventDefault();
         openMove(task.id);
-      } else if (isKey(prefs.editKey)) {
+      } else if (matchesKey(event, prefs.editKey, prefs)) {
         event.preventDefault();
         router.push(taskPath(task.key), { scroll: false });
       } else if (isTrashKey(event, prefs)) {

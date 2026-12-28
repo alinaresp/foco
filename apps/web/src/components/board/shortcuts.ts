@@ -97,16 +97,26 @@ export function saveShortcutPrefs(prefs: ShortcutPrefs): boolean {
   return true;
 }
 
+/** Un dígito puede necesitar Mayús (AZERTY); una letra con Mayús no es el atajo. */
+const shiftFits = (event: KeyboardEvent, key: string) => !event.shiftKey || /^[0-9]$/.test(key);
+
+/** Si es el atajo de una tecla `key`, y están activos. */
+export function matchesKey(event: KeyboardEvent, key: string, prefs: ShortcutPrefs): boolean {
+  return (
+    prefs.singleKey &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    event.key.toLowerCase() === key &&
+    shiftFits(event, key)
+  );
+}
+
 /** Si la tecla envía a la papelera. Mantenida pulsada no cuenta: se llevaría una tarea tras otra. */
 export function isTrashKey(event: KeyboardEvent, prefs: ShortcutPrefs): boolean {
-  if (!prefs.singleKey || event.repeat || event.altKey || event.ctrlKey || event.metaKey) {
-    return false;
-  }
-  if (prefs.trashKey === "") return event.key === "Delete" && !event.shiftKey;
-  return (
-    event.key.toLowerCase() === prefs.trashKey &&
-    (!event.shiftKey || /^[0-9]$/.test(prefs.trashKey))
-  );
+  if (event.repeat) return false;
+  if (prefs.trashKey === "") return !event.shiftKey && matchesKey(event, "delete", prefs);
+  return matchesKey(event, prefs.trashKey, prefs);
 }
 
 /** Un evento de teclado que nace en un campo de texto, un select o un diálogo no es un atajo. */
