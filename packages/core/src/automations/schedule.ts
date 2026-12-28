@@ -54,7 +54,7 @@ export function nextRun(
 }
 
 /** Lo que se guarda de una regla a la que no le toca a ninguna hora. */
-export const NO_RUN = { nextAt: null, nextZone: null };
+export const NO_RUN = { nextAt: null, nextZone: null, lastAt: null };
 
 /** Cuándo le toca a una regla que se guarda, se activa o se acaba de disparar (`fired`). */
 export async function firstRun(
@@ -63,12 +63,13 @@ export async function firstRun(
   createdBy: string | null,
   now: Temporal.Instant = Temporal.Now.instant(),
   fired?: Temporal.Instant,
-): Promise<{ nextAt: string | null; nextZone: string | null }> {
+): Promise<{ nextAt: string | null; nextZone: string | null; lastAt: string | null }> {
   if (rule.trigger.type !== "schedule") return NO_RUN;
   const { timeZone } = await accountCalendar(tx, createdBy, now);
   return {
     nextAt: nextRun(rule.trigger.cron, timeZone, now, fired).toString(),
     nextZone: timeZone,
+    lastAt: fired?.toString() ?? null,
   };
 }
 
@@ -187,20 +188,24 @@ export function fireAutomation(
     const { timeZone } = await accountCalendar(tx, automation.createdBy, now);
     if (trigger === "schedule") {
       if (automation.nextAt === null) return 0;
-      const nextAt = Temporal.Instant.from(automation.nextAt);
-      if (Temporal.Instant.compare(nextAt, now) > 0) {
-        if (automation.nextZone !== timeZone) {
-          await tx
-            .update(automations)
-            .set(await firstRun(tx, rule, automation.createdBy, now))
-            .where(mine);
-        }
-        return 0;
+      let nextAt = Temporal.Instant.from(automation.nextAt);
+      if (automation.nextZone !== timeZone) {
+        // Antes de mirar si le toca: a esa hora puede no ser aún la suya en la zona nueva.
+        const due = Temporal.Instant.compare(nextAt, now) < 0 ? nextAt : now;
+        // Un instante antes: si en la zona nueva es a esa misma hora, le toca.
+        const since = due.subtract({ milliseconds: 1 });
+        const last = automation.lastAt === null ? [] : [Temporal.Instant.from(automation.lastAt)];
+        const next = await firstRun(tx, rule, automation.createdBy, since, ...last);
+        await tx.update(automations).set(next).where(mine);
+        nextAt = Temporal.Instant.from(next.nextAt!);
       }
-      // Tras una parada del worker se dispara una vez, no una por cada hora perdida.
+      if (Temporal.Instant.compare(nextAt, now) > 0) return 0;
+      // Tras una parada del worker se dispara una vez, no una por cada hora perdida, y cuenta como la del
+      // día en que se dispara. Unos segundos tarde, no: la de las 23:59 es de su día.
+      const late = Temporal.Instant.compare(nextAt.add({ hours: 1 }), now) < 0;
       await tx
         .update(automations)
-        .set(await firstRun(tx, rule, automation.createdBy, now, nextAt))
+        .set(await firstRun(tx, rule, automation.createdBy, now, late ? now : nextAt))
         .where(mine);
     }
     if (project.archived) return 0;

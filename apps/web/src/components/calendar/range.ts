@@ -11,6 +11,9 @@ const DAY_MS = 86_400_000;
 const at = (day: string) => Date.parse(`${day}T00:00:00Z`);
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const plus = (day: string, days: number) => dayOf(at(day) + days * DAY_MS);
+/** Un día como número, contando desde 1970, y al revés: para medir distancias. */
+export const dayNumber = (day: string): number => at(day) / DAY_MS;
+export const numberedDay = (number: number): string => dayOf(number * DAY_MS);
 /** El lunes de su semana. */
 const monday = (day: string) => plus(day, -((new Date(at(day)).getUTCDay() + 6) % 7));
 /** El día 1 del mes que está a `months` del suyo. */

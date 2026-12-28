@@ -39,6 +39,8 @@ export const automations = pgTable(
     nextAt: timestamp("next_at", { withTimezone: true, mode: "string" }),
     /** Con qué zona horaria se calculó: si quien la creó se cambia de zona, se vuelve a calcular. */
     nextZone: text("next_zone"),
+    /** La última hora a la que se disparó: ese día, en la zona que sea, ya no le toca otra vez. */
+    lastAt: timestamp("last_at", { withTimezone: true, mode: "string" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" })
       .defaultNow()
       .notNull(),

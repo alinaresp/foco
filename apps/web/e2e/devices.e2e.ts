@@ -73,6 +73,7 @@ for (const { device, engine, email, key } of PHONES) {
       for (const path of [
         `${url}?vista=lista`,
         `${url}?vista=calendario`,
+        `${url}?vista=gantt`,
         "/me",
         `/w/${slug}/papelera`,
       ]) {

@@ -1,4 +1,4 @@
-// Tablero (FLUJO §7): su ruta, su nombre y la vista que pide la URL, de columnas, de lista o de calendario. Un
+// Tablero (FLUJO §7): su ruta, su nombre y la vista que pide la URL, de columnas, de lista, de calendario o de gantt. Un
 // tablero fuera de la estructura visible es la 404 normal; un parámetro que no se entiende se ignora.
 import { boardChannel } from "@foco/core/realtime-protocol";
 import type { Metadata } from "next";
@@ -9,9 +9,11 @@ import { buttonClass } from "../../../../../../../../components/ui/button";
 import { BoardView } from "../../../../../../../../components/board/board-view";
 import { MoreViews, ViewSwitch } from "../../../../../../../../components/board/view-switch";
 import { CalendarView } from "../../../../../../../../components/calendar/calendar-view";
+import { GanttView } from "../../../../../../../../components/gantt/gantt-view";
 import { ListView } from "../../../../../../../../components/list/list-view";
 import {
   calendarQuery,
+  GANTT_QUERY,
   listQuery,
   loadBoardParams,
 } from "../../../../../../../../components/list/params";
@@ -55,6 +57,9 @@ export default async function BoardPage(props: Params) {
   // Los filtros se comprueban con lo que quien mira puede elegir antes de pedir nada.
   const loaded = await loadFromApi(async (api) => {
     if (view === "board") return { list: await api.tasks.list({ boardId }), filters: null };
+    if (view === "gantt") {
+      return { list: await api.tasks.list({ boardId, query: GANTT_QUERY }), filters: null };
+    }
     if (view === "calendar") {
       const query = calendarQuery(scale, day);
       return { list: await api.tasks.list({ boardId, query }), filters: null };
@@ -80,10 +85,7 @@ export default async function BoardPage(props: Params) {
         </h1>
         <div className="flex flex-wrap items-center gap-2">
           {structure.role === "guest" ? null : (
-            <MoreViews
-              href={boardPath(structure.slug, project.slug, board.slug)}
-              current={view === "calendar"}
-            />
+            <MoreViews href={boardPath(structure.slug, project.slug, board.slug)} view={view} />
           )}
           <Presence channel={boardChannel(boardId)} />
           {/* En móvil está en Mis tareas, a la que un guest no llega. */}
@@ -108,6 +110,8 @@ export default async function BoardPage(props: Params) {
           initialScale={scale}
           initialDay={day}
         />
+      ) : view === "gantt" ? (
+        <GanttView boardId={boardId} initial={loaded.list} />
       ) : loaded.filters === null ? (
         <BoardView boardId={boardId} initial={loaded.list} />
       ) : (

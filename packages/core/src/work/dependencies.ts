@@ -201,6 +201,26 @@ export async function checkBlocked(
   if ((await blockersOf(tx, actor, done)).size > 0) throw new Conflict("task_blocked");
 }
 
+/** Las que bloquean, entre unas tareas que quien llama ya puede leer. */
+export async function blocksAmong(
+  tx: Tx,
+  taskIds: readonly string[],
+): Promise<{ fromTaskId: string; toTaskId: string }[]> {
+  if (taskIds.length === 0) return [];
+  const ids = [...taskIds];
+  return tx
+    .select({ fromTaskId: taskDependencies.fromTaskId, toTaskId: taskDependencies.toTaskId })
+    .from(taskDependencies)
+    .where(
+      and(
+        eq(taskDependencies.type, "blocks"),
+        inArray(taskDependencies.fromTaskId, ids),
+        inArray(taskDependencies.toTaskId, ids),
+      ),
+    )
+    .orderBy(taskDependencies.createdAt, taskDependencies.fromTaskId, taskDependencies.toTaskId);
+}
+
 /** Quién bloquea cada tarea: las claves de las que el actor puede leer y no están hechas, cerradas ni en
  * la papelera. Una ya hecha o cerrada no está bloqueada. */
 export async function blockersOf(

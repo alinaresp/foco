@@ -95,6 +95,25 @@ test("ver el mes y la semana, y cambiar fechas arrastrando", async ({ page }) =>
     await failed.getByRole("button", { name: "Reintentar" }).click();
     await isOn(page, "Tabique", "2027-03-19");
     await expect.poll(async () => (await dueOf()).dueDate).toBe("2027-03-19");
+    // Sin red, lo mismo: no se queda esperando a que vuelva.
+    await page.context().setOffline(true);
+    await drag(page, "Tabique", "2027-03-25");
+    await expect(failed).toBeVisible();
+    await isOn(page, "Tabique", "2027-03-19");
+    await page.context().setOffline(false);
+    // Otra persona cambia el tablero a mitad del arrastre: se suelta y se guarda igual.
+    const from = (await task(page, "Tabique").boundingBox())!;
+    const to = (await cell(page, "2027-03-25").boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+    await add("Recién llegada", { dueDate: "2027-03-30" });
+    await expect(task(page, "Recién llegada")).toBeVisible();
+    await page.mouse.up();
+    await expect.poll(async () => (await dueOf()).dueDate).toBe("2027-03-25");
+    await isOn(page, "Tabique", "2027-03-25");
+    await drag(page, "Tabique", "2027-03-19");
+    await expect.poll(async () => (await dueOf()).dueDate).toBe("2027-03-19");
     // Antes de empezar, no: se dice por qué.
     await drag(page, "Zócalo", "2027-03-03");
     await expect(toast(page, "no puede vencer antes de empezar")).toBeVisible();
@@ -154,6 +173,7 @@ test("ver el mes y la semana, y cambiar fechas arrastrando", async ({ page }) =>
     await page.goto(url);
     await page.getByRole("link", { name: "Calendario" }).click();
     await page.waitForURL("**?vista=calendario");
+    await page.goto(`${url}?vista=calendario&dia=2027-08-01`);
     await expect(calendar(page).getByText("No vence ninguna tarea en estas fechas.")).toBeVisible();
     await page.goto(`${url}?vista=calendario&dia=2027-03-01`);
     const day = calendar(page).locator("section").filter({ hasText: "lunes, 22 de marzo" });

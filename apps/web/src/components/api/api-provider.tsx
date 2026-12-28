@@ -23,7 +23,8 @@ export function ApiProvider({ children }: { children: ReactNode }) {
         defaultOptions: {
           // Un 4xx no mejora al repetirlo; la caché vive mientras la pantalla esté abierta.
           queries: { retry: false, staleTime: 30_000, refetchOnWindowFocus: false },
-          mutations: { retry: false },
+          // Sin red, un cambio falla ya, y se deshace y se dice: en pausa saldría solo mucho después.
+          mutations: { retry: false, networkMode: "always" },
         },
       }),
   );

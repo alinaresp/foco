@@ -1,6 +1,5 @@
-// Cambio de vista del tablero (FLUJO §7): tablero, lista o calendario, en la URL. El gantt, en
-// F4-T11.
-import { CalendarDays, Columns3, List } from "lucide-react";
+// Cambio de vista del tablero (FLUJO §7): tablero, lista, calendario o gantt, en la URL.
+import { CalendarDays, ChartGantt, Columns3, List } from "lucide-react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 
@@ -15,7 +14,7 @@ export function ViewSwitch({
   inBottomNav,
 }: {
   href: string;
-  view: "board" | "list" | "calendar";
+  view: "board" | "list" | "calendar" | "gantt";
   /** En móvil ya ofrece el tablero y la lista la navegación inferior, y lo demás `MoreViews`. */
   inBottomNav: boolean;
 }) {
@@ -49,24 +48,40 @@ export function ViewSwitch({
         <CalendarDays aria-hidden="true" className="size-5" />
         {t("viewCalendar")}
       </Link>
+      <Link
+        href={`${href}?vista=gantt`}
+        prefetch={false}
+        className={linkClass}
+        aria-current={view === "gantt" ? "page" : undefined}
+      >
+        <ChartGantt aria-hidden="true" className="size-5" />
+        {t("viewGantt")}
+      </Link>
     </nav>
   );
 }
 
 /** En móvil, junto al nombre del tablero: las vistas que no caben en la navegación inferior. */
-export function MoreViews({ href, current }: { href: string; current: boolean }) {
+export function MoreViews({ href, view }: { href: string; view: string }) {
   const t = useTranslations("board");
+  const views = [
+    { id: "calendar", param: "calendario", icon: CalendarDays, label: t("viewCalendar") },
+    { id: "gantt", param: "gantt", icon: ChartGantt, label: t("viewGantt") },
+  ];
   return (
-    <nav aria-label={t("views")} className="md:hidden">
-      <Link
-        href={`${href}?vista=calendario`}
-        prefetch={false}
-        aria-label={t("viewCalendar")}
-        aria-current={current ? "page" : undefined}
-        className={`${linkClass} min-w-11 justify-center`}
-      >
-        <CalendarDays aria-hidden="true" className="size-5" />
-      </Link>
+    <nav aria-label={t("views")} className="flex gap-1 md:hidden">
+      {views.map(({ id, param, icon: Icon, label }) => (
+        <Link
+          key={id}
+          href={`${href}?vista=${param}`}
+          prefetch={false}
+          aria-label={label}
+          aria-current={view === id ? "page" : undefined}
+          className={`${linkClass} min-w-11 justify-center`}
+        >
+          <Icon aria-hidden="true" className="size-5" />
+        </Link>
+      ))}
     </nav>
   );
 }

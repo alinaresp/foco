@@ -4,24 +4,23 @@
 // vencen. Por mes o por semana; en móvil, una agenda con lo mismo. El mes y la semana van en la URL.
 // Arrastrar cambia la fecha al momento; si el servidor la rechaza, la tarea vuelve a su día.
 import { boardChannel } from "@foco/core/realtime-protocol";
-import type { TaskCard, TaskList } from "@foco/core";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { TaskList } from "@foco/core";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 import dynamic from "next/dynamic";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { useTRPC } from "../api/trpc";
 import { useServerData } from "../api/use-server-data";
 import { VIEW_REGION_ID } from "../board/board-place";
-import { formatDay } from "../board/format";
-import { useSendQueue } from "../board/send-queue";
+import { useDateChange } from "../board/use-date-change";
 import { useBoardParams } from "../board/use-board-params";
 import { calendarQuery } from "../list/params";
 import { useLiveTasks } from "../realtime/use-live";
 import { Button } from "../ui/button";
-import { useToasts } from "../ui/toast";
+import { useWide } from "../ui/use-wide";
 import type { CalendarItem } from "./calendar-grid";
 import { CalendarTask } from "./calendar-task";
 import { longDay, ownRange, rangeTitle, type Scale, shiftDay } from "./range";
@@ -33,14 +32,6 @@ function Loading() {
 
 // Solo se descarga donde se ve: ni en móvil ni en las demás vistas.
 const CalendarGrid = dynamic(() => import("./calendar-grid"), { ssr: false, loading: Loading });
-
-const WIDE = "(width >= 48rem)";
-const subscribe = (changed: () => void) => {
-  const query = window.matchMedia(WIDE);
-  query.addEventListener("change", changed);
-  return () => query.removeEventListener("change", changed);
-};
-const isWide = () => window.matchMedia(WIDE).matches;
 
 interface CalendarViewProps {
   boardId: string;
@@ -70,72 +61,40 @@ function BoardCalendar({
   const t = useTranslations("calendar");
   const board = useTranslations("board");
   const trpc = useTRPC();
-  const queryClient = useQueryClient();
-  const { toast, announce } = useToasts();
   const [params, setParams] = useBoardParams();
   const scale = params.escala ?? "month";
-  const day = params.dia ?? loadedToday;
+  /** Hoy según la última respuesta: la página puede seguir abierta mañana. */
+  const [{ today, readAt }, setToday] = useState({ today: loadedToday, readAt: 0 });
+  const day = params.dia ?? today;
   useLiveTasks([boardChannel(boardId)]);
 
   const [loadedAt] = useState(() => Date.now());
   const initialInput = { boardId, query: calendarQuery(initialScale, initialDay) };
   useServerData(trpc.tasks.list.queryKey(initialInput), initial);
   const query = calendarQuery(scale, day);
-  const { data, error, isPlaceholderData, refetch } = useQuery({
+  const { data, dataUpdatedAt, error, isPlaceholderData, refetch } = useQuery({
     ...trpc.tasks.list.queryOptions({ boardId, query }),
     ...(query.dueFrom === initialInput.query.dueFrom && query.dueTo === initialInput.query.dueTo
       ? { initialData: initial, initialDataUpdatedAt: loadedAt }
       : {}),
     placeholderData: keepPreviousData,
   });
-  const today = data?.today ?? loadedToday;
+  // Manda la respuesta más reciente, no el día mayor: al cambiar de zona, hoy puede ser ayer.
+  if (data !== undefined && dataUpdatedAt > readAt) {
+    setToday({ today: data.today, readAt: dataUpdatedAt });
+  }
 
-  /** Adónde se ha soltado cada tarea, hasta que lo diga el servidor. */
-  const [moved, setMoved] = useState<ReadonlyMap<string, string>>(new Map());
-  const update = useMutation(trpc.tasks.update.mutationOptions());
-  const save = useSendQueue();
+  const { withDates, change } = useDateChange();
   const items = useMemo<CalendarItem[]>(() => {
     const categories = new Map(data?.columns.map(({ id, category }) => [id, category]));
-    return (data?.tasks ?? []).flatMap((card) => {
-      const shown = moved.get(card.id) ?? card.dueDate;
+    return (data?.tasks ?? []).map(withDates).flatMap((card) => {
+      const shown = card.dueDate;
       const category = card.columnId === null ? null : (categories.get(card.columnId) ?? null);
       return shown === null ? [] : [{ card, day: shown, category }];
     });
-  }, [data, moved]);
+  }, [data, withDates]);
 
-  async function move(card: TaskCard, to: string) {
-    const { id: taskId, key } = card;
-    setMoved((now) => new Map(now).set(taskId, to));
-    const reason = await save(taskId, () =>
-      update.mutateAsync({ taskId, changes: { dueDate: to } }),
-    );
-    if (reason === null) {
-      announce(t("moved", { key, day: formatDay(to, card.dueTime) }));
-    } else if (reason === "start_after_due") {
-      toast({ message: t("beforeStart", { key }) });
-    } else {
-      toast({
-        message: t("notMoved", { key }),
-        ...(reason === "failed"
-          ? { action: { label: board("retry"), run: () => void move(card, to) } }
-          : {}),
-      });
-    }
-    // Lo rechazado vuelve a su día ya; lo guardado sigue donde se soltó hasta releerlo.
-    const settle = () =>
-      setMoved((now) => {
-        // Se ha vuelto a mover mientras tanto: manda lo último.
-        if (now.get(taskId) !== to) return now;
-        const rest = new Map(now);
-        rest.delete(taskId);
-        return rest;
-      });
-    if (reason !== null) settle();
-    await queryClient.invalidateQueries(trpc.tasks.pathFilter());
-    settle();
-  }
-
-  const wide = useSyncExternalStore(subscribe, isWide, () => false);
+  const wide = useWide();
   const go = (to: string | null) => void setParams({ dia: to });
   const own = ownRange(scale, day);
   const days = Map.groupBy(
@@ -226,7 +185,11 @@ function BoardCalendar({
             day={day}
             today={today}
             items={items}
-            onMove={data?.allowed.write === true ? (card, to) => void move(card, to) : null}
+            onMove={
+              data?.allowed.write === true
+                ? (card, dueDate) => void change(card, { dueDate })
+                : null
+            }
           />
         ) : (
           <Loading />

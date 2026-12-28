@@ -11,6 +11,7 @@ import { organization } from "../../db/schema/auth";
 import { checklistItems, tags, taskAssignees, tasks, taskTags } from "../../db/schema/work";
 import { Forbidden, Invalid, NotFound } from "../../errors";
 import { LIST_LIMIT, type TaskListQuery } from "../../schemas/task-list";
+import { addDependency } from "../dependencies/add";
 import { listTasks } from "./list";
 import { trashTask } from "./trash";
 
@@ -144,6 +145,39 @@ describe("listar tareas de un tablero", () => {
     expect(result.tasks.map((t) => t.dueTime)).toEqual(["17:00", "09:00", null, null]);
   });
 
+  test("para el gantt: las que tienen alguna fecha y quién bloquea a quién entre ellas", async () => {
+    const other = await addBoard(db, {
+      workspaceId: world.workspaces.foc,
+      projectId: world.resources.project,
+    });
+    const { boardId } = other;
+    const base = {
+      workspaceId: world.workspaces.foc,
+      boardId,
+      columnId: other.columns.active,
+    };
+    const add = (title: string, dates: object) =>
+      addTask(db, { ...base, title, ...dates }).then(({ id }) => id);
+    const one = await add("Una", { startDate: "2026-12-22" });
+    const two = await add("Dos", { dueDate: "2026-12-23" });
+    const undated = await add("Sin fechas", {});
+    const gone = await add("Fuera", { dueDate: "2026-12-23" });
+    const actor = session(world.people.owner);
+    const join = (taskId: string, otherTaskId: string, relation: "blocks" | "relates_to") =>
+      addDependency(db, { actor, taskId, otherTaskId, relation });
+    await join(one, two, "blocks");
+    await join(one, undated, "blocks");
+    await join(gone, two, "blocks");
+    await join(two, undated, "relates_to");
+    await trashTask(db, { actor, taskId: gone });
+    const read = (query: TaskListQuery) =>
+      listTasks(db, { actor: session(world.people.guestView), boardId, query });
+    const result = await read({ dated: true, includeLinks: true, sort: "due" });
+    expect(result.tasks.map((t) => t.title)).toEqual(["Dos", "Una"]);
+    expect(result.links).toEqual([{ fromTaskId: one, toTaskId: two }]);
+    expect((await read({ dated: true })).links).toEqual([]);
+  });
+
   test("trash.hidden-everywhere (listado): una tarea en la papelera no sale con ningún filtro", async () => {
     for (const query of [
       {},
@@ -172,6 +206,7 @@ describe("listar tareas de un tablero", () => {
   test("una consulta mal formada es Invalid; un tablero inexistente, NotFound", async () => {
     await expect(list({ sort: "nada" as "title" })).rejects.toBeInstanceOf(Invalid);
     await expect(list({ dueFrom: "2026-02-30" })).rejects.toBeInstanceOf(Invalid);
+    await expect(list({ dueTo: "0000-01-01" })).rejects.toBeInstanceOf(Invalid);
     await expect(list({ assigneeIds: ["no-uuid"] })).rejects.toBeInstanceOf(Invalid);
     await expect(
       listTasks(db, { actor: session(world.people.member), boardId: crypto.randomUUID() }),

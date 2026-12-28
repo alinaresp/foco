@@ -11,6 +11,7 @@ import {
   exists,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lte,
   or,
@@ -23,6 +24,7 @@ import { boards, columns, projects, taskAssignees, tasks, taskTags } from "../..
 import { Invalid, NotFound } from "../../errors";
 import { accountCalendar, dueGroup, dueSql } from "../../work/calendar";
 import { cardExtras } from "../../work/cards";
+import { blocksAmong } from "../../work/dependencies";
 import { fieldValuesOf } from "../../work/fields";
 import { peopleOf, type TaskPerson } from "../../work/people";
 import { resolveBoard, resolveProject } from "../../work/resolve";
@@ -54,6 +56,8 @@ export interface TaskList {
   tasks: TaskCard[];
   /** Tarea → campo → valor, de los campos pedidos en `fieldIds`; sin valor, no está. */
   fieldValues: Record<string, Record<string, FieldValue>>;
+  /** Quién bloquea a quién, entre las devueltas y si se pide (`includeLinks`). */
+  links: { fromTaskId: string; toTaskId: string }[];
   /** Falta alguna: la suma de `hidden` no es cero. */
   truncated: boolean;
   today: string;
@@ -144,6 +148,10 @@ export const listTasks = readUseCase(
 
     if (query.dueFrom !== undefined) filters.push(gte(tasks.dueDate, query.dueFrom));
     if (query.dueTo !== undefined) filters.push(lte(tasks.dueDate, query.dueTo));
+
+    if (query.dated === true) {
+      filters.push(or(isNotNull(tasks.startDate), isNotNull(tasks.dueDate)));
+    }
 
     const dir = query.direction === "desc" ? desc : asc;
     const parent = sql`(SELECT p.position FROM tasks p WHERE p.id = ${tasks.parentId})`;
@@ -261,6 +269,13 @@ export const listTasks = readUseCase(
         page.map((row) => row.id),
         query.fieldIds ?? [],
       ),
+      links:
+        query.includeLinks === true
+          ? await blocksAmong(
+              tx,
+              page.map((row) => row.id),
+            )
+          : [],
       truncated,
       today: calendar.today.toString(),
     };

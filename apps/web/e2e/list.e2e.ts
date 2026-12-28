@@ -242,6 +242,6 @@ test("adv.url-filters-tampering: lo inválido se ignora y nada ajeno filtra", as
   await page.goto(`${url}?vista=lista&prioridad=alta,peor&tag=${foreign.tagId}`);
   await expect(page.getByText("Tareas: 1")).toBeVisible();
   // Una vista que no existe es el tablero.
-  await page.goto(`${url}?vista=gantt&vista=lista`);
+  await page.goto(`${url}?vista=inventada&vista=lista`);
   await expect(page.getByRole("region", { name: "Columnas del tablero" })).toBeVisible();
 });

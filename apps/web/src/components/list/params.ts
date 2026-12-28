@@ -100,7 +100,7 @@ const fieldColumns = createParser<string[]>({
 });
 
 export const boardParams = {
-  vista: createParser(named({ lista: "list", calendario: "calendar" })),
+  vista: createParser(named({ lista: "list", calendario: "calendar", gantt: "gantt" })),
   /** Del calendario: el mes o la semana de este día; sin él, los de hoy. */
   dia: createParser<string>({ parse: (text) => (isDay(text) ? text : null), serialize: (d) => d }),
   escala: createParser(named({ semana: "week" })),
@@ -133,6 +133,14 @@ export function calendarQuery(scale: Scale, day: string) {
   const { from, to } = visibleRange(scale, day);
   return { dueFrom: from, dueTo: to, includeSubtasks: true, sort: "due" } satisfies TaskListQuery;
 }
+
+/** Lo que tiene alguna fecha, con las flechas entre ellas. */
+export const GANTT_QUERY = {
+  dated: true,
+  includeSubtasks: true,
+  includeLinks: true,
+  sort: "due",
+} as const satisfies TaskListQuery;
 
 /** La consulta de la API: sin lo que está vacío ni los ids que no se ofrecen a quien mira. */
 export function listQuery(params: BoardParams, options: Selectable): TaskListQuery {

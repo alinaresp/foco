@@ -237,6 +237,55 @@ test("si quien la creó se cambia de zona, le toca a su hora de ahora", async ()
   expect(await fireAutomation(db, { automationId, now: at("2026-01-05T00:00:00Z") })).toBe(1);
 });
 
+test("cambiar de zona ni la adelanta ni la repite el mismo día", async () => {
+  await add();
+  const zone = (timezone: string) =>
+    db.update(user).set({ timezone }).where(eq(user.id, world.people.admin));
+  const automationId = await rule(schedule("0 9 * * *"), [], "2026-01-05T09:00:00Z");
+  const fire = (now: string) => fireAutomation(db, { automationId, now: at(now) });
+  // A las 9:01 UTC son las 4:01 en Nueva York: aún no le toca.
+  await zone("America/New_York");
+  expect(await fire("2026-01-05T09:01:00Z")).toBe(0);
+  expect(await nextOf(automationId)).toBe("2026-01-05T14:00:00Z");
+  expect(await fire("2026-01-05T14:00:00Z")).toBe(1);
+  // Ya se disparó el día 5: en Los Ángeles, donde aún no son las 9 del 5, le toca el 6.
+  await zone("America/Los_Angeles");
+  expect(await fire("2026-01-05T15:00:00Z")).toBe(0);
+  expect(await nextOf(automationId)).toBe("2026-01-06T17:00:00Z");
+  // Con el worker parado varios días y otra zona, una sola vez.
+  await zone("UTC");
+  expect(await fire("2026-01-09T12:00:00Z")).toBe(1);
+  expect(await nextOf(automationId)).toBe("2026-01-10T09:00:00Z");
+});
+
+test("cambiar a una zona con la misma hora no se salta la que ya tocaba", async () => {
+  await add();
+  const automationId = await rule(schedule("0 9 * * *"), [], "2026-01-05T09:00:00Z");
+  await db.update(user).set({ timezone: "Europe/London" }).where(eq(user.id, world.people.admin));
+  expect(await fireAutomation(db, { automationId, now: at("2026-01-05T09:00:08Z") })).toBe(1);
+  expect(await nextOf(automationId)).toBe("2026-01-06T09:00:00Z");
+});
+
+test("la que se recupera tras una parada es la de ese día, también al cambiar de zona", async () => {
+  await add();
+  const automationId = await rule(schedule("0 9 * * *"), [], "2026-01-05T09:00:00Z");
+  const fire = (now: string) => fireAutomation(db, { automationId, now: at(now) });
+  expect(await fire("2026-01-09T12:00:00Z")).toBe(1);
+  await db
+    .update(user)
+    .set({ timezone: "America/New_York" })
+    .where(eq(user.id, world.people.admin));
+  expect(await fire("2026-01-09T14:30:00Z")).toBe(0);
+  expect(await nextOf(automationId)).toBe("2026-01-10T14:00:00Z");
+});
+
+test("unos segundos tarde, al otro lado de la medianoche, no se salta el día siguiente", async () => {
+  await add();
+  const automationId = await rule(schedule("59 23 * * *"), [], "2026-01-05T23:59:00Z");
+  expect(await fireAutomation(db, { automationId, now: at("2026-01-06T00:00:05Z") })).toBe(1);
+  expect(await nextOf(automationId)).toBe("2026-01-06T23:59:00Z");
+});
+
 test("parada, archivado su proyecto o sin quien la creó: no actúa", async () => {
   await add();
   const now = at("2026-01-05T09:00:00Z");

@@ -26,6 +26,7 @@ export function BottomNav({ structure }: { structure: WorkspaceStructure }) {
   const pathname = usePathname();
   const view = useSearchParams().get("vista");
   const list = view === "lista";
+  const other = view === "calendario" || view === "gantt";
   const last = useLastBoard(structure.slug, boardLinks(structure));
   // El abierto puede ser de un proyecto archivado: también tiene su lista.
   const open = boardLinks(structure, { archived: true }).find((board) => board.path === pathname);
@@ -40,9 +41,7 @@ export function BottomNav({ structure }: { structure: WorkspaceStructure }) {
                 href={board.path}
                 prefetch={false}
                 className={itemClass}
-                aria-current={
-                  open !== undefined && !list && view !== "calendario" ? "page" : undefined
-                }
+                aria-current={open !== undefined && !list && !other ? "page" : undefined}
               >
                 <Columns3 aria-hidden="true" className="size-5" />
                 {t("board")}

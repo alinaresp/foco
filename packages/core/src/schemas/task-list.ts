@@ -21,6 +21,9 @@ export const FIELD_COLUMNS_MAX = 3;
 
 export const TASK_SORTS = ["position", "due", "priority", "created", "title"] as const;
 
+/** Postgres no admite el año 0. */
+const day = z.iso.date().refine((text) => !text.startsWith("0000"));
+
 export const taskListQuery = z.strictObject({
   assigneeIds: z.array(z.uuid()).max(50).optional(),
   tagIds: z.array(z.uuid()).max(50).optional(),
@@ -29,8 +32,12 @@ export const taskListQuery = z.strictObject({
   columnIds: z.array(z.uuid()).max(50).optional(),
   due: z.array(z.enum(DUE_GROUPS)).max(DUE_GROUPS.length).optional(),
   /** Que venzan entre estos dos días, incluidos: lo que se ve de un calendario. */
-  dueFrom: z.iso.date().optional(),
-  dueTo: z.iso.date().optional(),
+  dueFrom: day.optional(),
+  dueTo: day.optional(),
+  /** Con fecha de inicio o de vencimiento: lo que cabe en un gantt. */
+  dated: z.boolean().optional(),
+  /** Traer también quién bloquea a quién entre las tareas devueltas. No filtra. */
+  includeLinks: z.boolean().optional(),
   /** La vista de tablero no las quiere (son parte de su padre); la lista puede mostrarlas. */
   includeSubtasks: z.boolean().optional(),
   /** De qué campos personalizados del proyecto traer el valor de cada tarea. No filtra. */

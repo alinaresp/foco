@@ -4,7 +4,7 @@
 // del sistema de diseño. Cada tarea va el día que vence, aunque tenga hora. Es un enlace, y se arrastra
 // a otro día si quien mira puede escribir. Lo que se suelta solo dice qué tarea y qué día.
 import type { TaskCard } from "@foco/core";
-import FullCalendar, { type EventDisplayInfo } from "@fullcalendar/react";
+import FullCalendar, { type EventApi, type EventDisplayInfo } from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/react/daygrid";
 import interactionPlugin from "@fullcalendar/react/interaction";
 import "@fullcalendar/react/skeleton.css";
@@ -62,6 +62,10 @@ export default function CalendarGrid({
       }}
     />
   );
+  const drop = ({ event }: { event: EventApi }) => {
+    const { card } = event.extendedProps["item"] as CalendarItem;
+    onMove?.(card, event.startStr.slice(0, 10));
+  };
   return (
     <FullCalendar
       // Otro mes u otra semana es otra rejilla: empieza ya en su sitio.
@@ -91,10 +95,9 @@ export default function CalendarGrid({
           dropped.current = false;
         });
       }}
-      eventDrop={({ event }) => {
-        const { card } = event.extendedProps["item"] as CalendarItem;
-        onMove?.(card, event.startStr.slice(0, 10));
-      }}
+      eventDrop={drop}
+      // Si el tablero se relee a mitad del arrastre, FullCalendar cree que se suelta en otro calendario.
+      eventReceive={drop}
       dayMaxEvents={scale === "month" ? PER_DAY : false}
       moreLinkContent={({ num }) => t("more", { count: num })}
       moreLinkHint={(num) => t("more", { count: num })}

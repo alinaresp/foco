@@ -82,6 +82,7 @@ test("mobile.touch-targets-min-size y a11y.axe-pages a 375, 412 y 768 px", async
     },
     { name: "lista", path: `${url}?vista=lista` },
     { name: "calendario", path: `${url}?vista=calendario&dia=2027-03-10` },
+    { name: "gantt", path: `${url}?vista=gantt` },
     {
       name: "panel de la tarea",
       path: url,

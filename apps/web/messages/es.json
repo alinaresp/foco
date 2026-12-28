@@ -441,10 +441,27 @@
     "close": "Cerrar",
     "loading": "Cargando el calendario…",
     "empty": "No vence ninguna tarea en estas fechas.",
-    "failed": "No se ha podido cargar el calendario.",
-    "moved": "{key} vence ahora el {day}",
-    "notMoved": "No se ha podido cambiar la fecha de {key}: ha vuelto a su día.",
+    "failed": "No se ha podido cargar el calendario."
+  },
+  "dates": {
+    "due": "{key} vence ahora el {day}",
+    "start": "{key} empieza ahora el {day}",
+    "both": "{key} va ahora del {start} al {due}",
+    "failed": "No se ha podido cambiar la fecha de {key}: ha vuelto a su día.",
     "beforeStart": "{key} no puede vencer antes de empezar: ha vuelto a su día. Cambia antes su fecha de inicio."
+  },
+  "gantt": {
+    "region": "Gantt del tablero",
+    "tasks": "Tareas",
+    "today": "Hoy",
+    "help": "Arrastra una barra para moverla y sus extremos para estirarla. Arrastra el punto del final hasta otra barra para que la bloquee.",
+    "until": "→",
+    "starts": "Empieza",
+    "loading": "Cargando el gantt…",
+    "empty": "Ninguna tarea de este tablero tiene fechas. Ponle una de inicio o de vencimiento a alguna para verla aquí.",
+    "failed": "No se ha podido actualizar el gantt.",
+    "linked": "{from} bloquea ahora a {to}",
+    "notLinked": "No se han podido unir {from} y {to}."
   },
   "board": {
     "breadcrumb": "Ruta",
@@ -517,6 +534,7 @@
     "viewBoard": "Tablero",
     "viewList": "Lista",
     "viewCalendar": "Calendario",
+    "viewGantt": "Gantt",
     "moveNotDone": "No se ha podido mover {key}.",
     "subtaskOf": "Subtarea de",
     "moveElsewhere": "Otro tablero o proyecto…",
