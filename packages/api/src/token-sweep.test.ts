@@ -24,6 +24,7 @@ import {
   type WorldPerson,
 } from "../../core/test/fixtures/world";
 import { session } from "../../core/test/invitations";
+import { mentioned } from "../../core/test/notifications";
 import { issueToken } from "../../core/test/tokens";
 import { procedures } from "../test/procedures";
 import { createApiHandler } from "./handler";
@@ -51,7 +52,8 @@ let theirs: Record<
   | "attachmentId"
   | "replyTo"
   | "cursor"
-  | "automationId",
+  | "automationId"
+  | "notificationId",
   string
 > & { attachmentIds: string[] };
 beforeAll(async () => {
@@ -101,7 +103,9 @@ beforeAll(async () => {
     name: SECRET,
     rule: RULE,
   });
+  const notificationId = await mentioned(db, world, "admin");
   theirs = {
+    notificationId,
     automationId,
     fieldId,
     attachmentId,
@@ -135,6 +139,7 @@ const OWN = new Set([
   "focus.status",
   "focus.updateSettings",
   "invitations.preview",
+  "notifications.list",
   "tokens.current",
   "workspaces.list",
 ]);
@@ -255,8 +260,7 @@ function foreign(): Record<string, unknown> {
     done: true,
     enabled: true,
     rule: RULE,
-    // Los avisos no son de los tokens: se rechazan antes de mirar de quién es.
-    notificationId: SOME_ID,
+    // `upTo` es solo de la sesión: se rechaza antes de mirar de quién es.
     upTo: SOME_ID,
     watching: true,
     bodyMd: "Escrito con un token ajeno",

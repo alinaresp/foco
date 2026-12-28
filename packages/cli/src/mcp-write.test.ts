@@ -32,25 +32,32 @@ async function connected(scopes?: Parameters<typeof s.loggedIn>[1]) {
   return { ...made, foco, ok, denied };
 }
 
-/** Las tools hasta F3 en la tabla del TRD, con su scope. */
-function documented(): Map<string, string> {
+/** Las tools de la tabla del TRD, con los scopes que pide cada una. */
+function documented(): Map<string, string[]> {
   const trd = readFileSync(new URL("../../../docs/TRD.md", import.meta.url), "utf8");
   const section = trd.slice(trd.indexOf("**Tools MCP.**"));
-  const tools = new Map<string, string>();
-  for (const [, names, scope] of section.matchAll(/^\| (.*?) \| `(\w+)` \| F[23] \|$/gm)) {
+  const tools = new Map<string, string[]>();
+  for (const [, names, scopes] of section.matchAll(
+    /^\| (.*?) \| (`\w+`(?: y `\w+`)*) \| F[234] \|$/gm,
+  )) {
     // Entre paréntesis, los parámetros.
     for (const [, name] of names!.replaceAll(/\([^)]*\)/g, "").matchAll(/`(\w+)`/g)) {
       expect(tools.has(name!), name).toBe(false);
-      tools.set(name!, scope!);
+      tools.set(name!, scopes!.replaceAll("`", "").split(" y "));
     }
   }
-  const [, total] = /Total: .*?(\d+) en F3/.exec(section)!;
+  const [, total] = /Total: .*?(\d+) en F4/.exec(section)!;
   expect(tools.size).toBe(Number(total));
   return tools;
 }
 
 /** Argumentos con los que cada tool haría su trabajo. */
 const ARGS: Record<string, Record<string, unknown>> = {
+  search: { text: "portada" },
+  mark_notification_read: { notification: crypto.randomUUID() },
+  set_custom_field: { task: "FOC-4", field: "Nota", value: "x" },
+  add_dependency: { task: "FOC-4", type: "blocks", other: "FOC-1" },
+  remove_dependency: { task: "FOC-4", other: "FOC-1" },
   get_board: { board: "campana" },
   get_task: { task: "FOC-4" },
   create_task: { title: "Una", board: "campana" },
@@ -90,7 +97,7 @@ describe("mcp.tools-scope-table", () => {
         expect((input as { description?: string }).description, `${name}.${key}`).toMatch(/\S/);
       }
       expect(annotations, name).toMatchObject({
-        readOnlyHint: /^(?:get|list)_|_status$|_stats$|_settings_get$/.test(name),
+        readOnlyHint: /^(?:get|list)_|^search$|_status$|_stats$|_settings_get$/.test(name),
         // Anular la sesión (`discard`) pierde el tiempo que llevaba.
         destructiveHint: name.startsWith("delete_") || name === "pomodoro_stop",
       });
@@ -108,7 +115,9 @@ describe("mcp.tools-scope-table", () => {
     const events = async () =>
       (await s.db.execute("SELECT count(*)::int AS n FROM events")).rows[0] as unknown;
     const before = await events();
-    for (const [name, scope] of documented()) {
+    for (const [name, scope] of [...documented()].flatMap(([name, scopes]) =>
+      scopes.map((scope) => [name, scope] as const),
+    )) {
       const { reason, message } = await without[scope]!.denied(name, ARGS[name]);
       expect([name, reason, message]).toEqual([
         name,
@@ -127,8 +136,9 @@ describe("mcp.tools-scope-table", () => {
 test("mcp.scope.read-token-write-tools-error: con un token de lectura, ninguna escribe", async () => {
   const { ok, denied } = await connected(["read"]);
   const before = await ok("get_task", { task: "FOC-4" });
-  for (const [name, scope] of documented()) {
-    if (scope === "read") continue;
+  for (const [name, scopes] of documented()) {
+    const scope = scopes.find((one) => one !== "read");
+    if (scope === undefined) continue;
     expect((await denied(name, ARGS[name])).message).toBe(`Tu token no tiene el scope ${scope}.`);
   }
   expect(await ok("get_task", { task: "FOC-4" })).toEqual(before);

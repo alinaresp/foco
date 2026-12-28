@@ -18,6 +18,7 @@
     "./mentions": "./src/schemas/mention.ts",
     "./mentioned-handles": "./src/schemas/mentioned-handles.ts",
     "./automation-forms": "./src/schemas/automation.ts",
+    "./dependency-forms": "./src/schemas/dependency.ts",
     "./field-forms": "./src/schemas/field.ts",
     "./recurrence-forms": "./src/schemas/recurrence.ts",
     "./search-forms": "./src/schemas/search.ts",

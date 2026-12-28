@@ -58,6 +58,12 @@ const REASONS: Record<string, string> = {
   too_many_checklists: "La tarea ya tiene todas las checklists que caben.",
   too_many_items: "La checklist ya tiene todos los ítems que caben.",
   no_changes: "No hay nada que cambiar.",
+  text_invalid: "La búsqueda no vale: pasa de 200 caracteres o lleva caracteres de control.",
+  field_value_invalid: "Ese valor no vale para ese campo.",
+  dependency_exists: "Ya hay una dependencia entre esas dos tareas: quítala antes de poner otra.",
+  dependency_cycle: "No se puede: las tareas se bloquearían entre sí.",
+  dependency_self: "Una tarea no se une consigo misma.",
+  dependencies_limit: "Una tarea admite hasta 50 dependencias.",
   comment_invalid: "El comentario no vale: está vacío o pasa de 5000 caracteres.",
   checklist_grew:
     "La checklist tiene ítems nuevos desde que la leíste. No se ha borrado: vuelve a intentarlo.",

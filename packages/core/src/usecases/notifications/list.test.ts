@@ -75,13 +75,15 @@ test("los de lo que ya no puede ver ni salen ni cuentan; al volver a poder, sí"
   expect((await listNotifications(db, { actor })).notifications).toHaveLength(1);
 });
 
-test("un token no los lee", async () => {
-  const actor = {
+test("un token los lee con `read`; cuántos hay sin leer, solo la sesión", async () => {
+  const [reads, writes] = ["read", "write"].map((scope) => ({
     via: "token",
     tokenId: crypto.randomUUID(),
     userId: world.people.member,
-    scopes: ["read"],
-  } as unknown as Parameters<typeof listNotifications>[1]["actor"];
-  await expect(listNotifications(db, { actor })).rejects.toBeInstanceOf(Forbidden);
-  await expect(unreadNotifications(db, { actor })).rejects.toBeInstanceOf(Forbidden);
+    scopes: [scope],
+  })) as unknown as Parameters<typeof listNotifications>[1]["actor"][];
+  await mentioned(db, world, "member");
+  expect((await listNotifications(db, { actor: reads! })).notifications).toHaveLength(1);
+  await expect(listNotifications(db, { actor: writes! })).rejects.toBeInstanceOf(Forbidden);
+  await expect(unreadNotifications(db, { actor: reads! })).rejects.toBeInstanceOf(Forbidden);
 });

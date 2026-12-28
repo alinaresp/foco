@@ -128,6 +128,78 @@ test("ver el plan, mover, estirar y unir barras", async ({ page }) => {
     await expect(gantt(page).getByText(`Bloqueada por ${walls.key}`)).toHaveCount(1);
   });
 
+  await test.step("si falla el primero de dos arrastres seguidos, solo se deshace ese", async () => {
+    const gate = () => {
+      let open!: () => void;
+      return { opened: new Promise<void>((resolve) => (open = resolve)), open };
+    };
+    const [failing, saving] = [gate(), gate()];
+    let first = true;
+    await page.route("**/api/trpc/tasks.update*", async (route) => {
+      if (!first) {
+        await saving.opened;
+        return route.continue();
+      }
+      first = false;
+      await failing.opened;
+      await route.fulfill({ status: 500, body: "fallo" });
+    });
+    await pull(page, roof.taskId, "move", 1);
+    await pull(page, roof.taskId, "start", -2);
+    expect(await widthOf(page, roof.taskId)).toBe(5 * DAY - 4);
+    failing.open();
+    // Con el segundo aún sin guardar: lo del primero ya no se ve.
+    await expect.poll(() => widthOf(page, roof.taskId)).toBe(4 * DAY - 4);
+    saving.open();
+    await expect.poll(() => datesOf(page, roof.taskId)).toEqual([`${YEAR}-03-14`, `${YEAR}-03-17`]);
+    await expect.poll(() => widthOf(page, roof.taskId)).toBe(4 * DAY - 4);
+    await page.unroute("**/api/trpc/tasks.update*");
+  });
+
+  await test.step("soltar el punto sobre la columna de tareas no une con lo que tapa", async () => {
+    const before = await page.locator("[data-link]").count();
+    const dot = (await bar(page, paint.taskId).locator("[data-grip=link]").boundingBox())!;
+    const name = gantt(page).getByRole("link", { name: /^Tejado/ });
+    await page.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
+    await page.mouse.down();
+    const scroller = page.locator("[data-gantt]").locator("xpath=ancestor::div[3]");
+    const scrolled = await scroller.evaluate((element, taskId) => {
+      const bar = document.querySelector(`[data-bar="${taskId}"] rect`)!.getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      element.scrollLeft += bar.left - box.left - 20;
+      return element.scrollLeft;
+    }, roof.taskId);
+    expect(scrolled).toBeGreaterThan(0);
+    const box = (await name.boundingBox())!;
+    // Donde se suelta hay una barra, tapada por la columna.
+    const under = (await bar(page, roof.taskId).locator("rect").first().boundingBox())!;
+    expect(under.x).toBeLessThan(box.x + 30);
+    expect(under.x + under.width).toBeGreaterThan(box.x + 30);
+    let sent = 0;
+    page.on("request", (request) => {
+      if (request.url().includes("dependencies.add")) sent += 1;
+    });
+    await page.mouse.move(box.x + 30, box.y + box.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    expect([sent, await page.locator("[data-link]").count()]).toEqual([0, before]);
+    await page.reload();
+  });
+
+  await test.step("si crece el lienzo a mitad del arrastre, se mueve lo que se ve", async () => {
+    const box = (await bar(page, roof.taskId).locator("rect").first().boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + DAY, y, { steps: 3 });
+    const early = await add("Permisos", { startDate: `${YEAR}-01-04`, dueDate: `${YEAR}-01-05` });
+    await expect(gantt(page).getByRole("link", { name: /^Permisos/ })).toBeVisible();
+    await page.mouse.up();
+    await expect.poll(() => datesOf(page, roof.taskId)).toEqual([`${YEAR}-03-15`, `${YEAR}-03-18`]);
+    await mutate(page, "tasks.trash", { taskId: early.taskId });
+    await expect(gantt(page).getByRole("link", { name: /^Permisos/ })).toHaveCount(0);
+  });
+
   await test.step("pulsar una barra abre su tarea, y al cerrarla se vuelve", async () => {
     await bar(page, roof.taskId).locator("rect").first().click();
     await page.waitForURL("**/t/**");

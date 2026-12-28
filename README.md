@@ -122,6 +122,8 @@ foco auth login --url https://foco.ejemplo.com   # pide el token sin enseñarlo
 foco workspace use FOC
 foco task list --mine --due today
 foco task move FOC-42 --to Hecho
+foco search "presupuesto cocina"
+foco task link FOC-42 --type blocks --to FOC-43
 foco pomodoro start --task FOC-42 --wait
 foco board watch Desarrollo
 ```

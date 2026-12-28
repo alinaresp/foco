@@ -12,7 +12,9 @@ export const markNotificationRead = writeUseCase(
   "notifications.markRead",
   async ({ tx, emit }, input: { actor: Actor; notificationId: string }): Promise<void> => {
     const { actor } = input;
-    if (actor.via !== "session") throw new Forbidden("account", "notifications.write");
+    if (actor.via === "system") throw new Forbidden("account", "notifications.write");
+    if (actor.via === "token" && !actor.scopes.includes("write"))
+      throw new Forbidden("account", "notifications.write");
     const id = uuidOrNull(input.notificationId);
     if (id === null) throw new NotFound("notification");
     const [found] = await tx

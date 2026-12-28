@@ -37,7 +37,7 @@ test("a11y.lighthouse: 95 o más en accesibilidad en las pantallas con y sin ses
     role: "member",
   });
   const settings = `/w/${slug}/ajustes`;
-  // Cada grupo, en su propio Chrome y a la vez: la nota de accesibilidad no depende de la velocidad.
+  // Cada grupo, en su propio Chrome y de dos en dos: cuatro a la vez no caben en un equipo con poca memoria.
   const groups = [
     {
       name: "sin-sesion",
@@ -138,5 +138,11 @@ test("a11y.lighthouse: 95 o más en accesibilidad en las pantallas con y sin ses
       );
     }
   };
-  await Promise.all(groups.map(audit));
+  const pending = [...groups];
+  const auditNext = async () => {
+    for (let group = pending.shift(); group !== undefined; group = pending.shift()) {
+      await audit(group);
+    }
+  };
+  await Promise.all([auditNext(), auditNext()]);
 });

@@ -172,10 +172,13 @@ describe("listar tareas de un tablero", () => {
     await trashTask(db, { actor, taskId: gone });
     const read = (query: TaskListQuery) =>
       listTasks(db, { actor: session(world.people.guestView), boardId, query });
-    const result = await read({ dated: true, includeLinks: true, sort: "due" });
-    expect(result.tasks.map((t) => t.title)).toEqual(["Dos", "Una"]);
+    const result = await read({ dated: true, includeLinks: true });
+    // Por donde empiezan, aunque solo una tenga vencimiento.
+    expect(result.tasks.map((t) => t.title)).toEqual(["Una", "Dos"]);
     expect(result.links).toEqual([{ fromTaskId: one, toTaskId: two }]);
     expect((await read({ dated: true })).links).toEqual([]);
+    const back = await read({ dated: true, direction: "desc" });
+    expect(back.tasks.map((t) => t.title)).toEqual(["Dos", "Una"]);
   });
 
   test("trash.hidden-everywhere (listado): una tarea en la papelera no sale con ningún filtro", async () => {

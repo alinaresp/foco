@@ -281,6 +281,8 @@ const BOTH = [
 const ANY = ["tokens.current"];
 const OPEN: Record<Scope, string[]> = {
   read: [
+    "notifications.list",
+    "search.find",
     "activity.task",
     "comments.list",
     "fields.list",
@@ -308,6 +310,7 @@ const OPEN: Record<Scope, string[]> = {
     "fields.set",
     "folders.create",
     "folders.rename",
+    "notifications.markRead",
     "projects.create",
     "projects.rename",
     "tags.create",

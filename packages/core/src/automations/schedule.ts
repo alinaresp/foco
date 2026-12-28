@@ -191,10 +191,11 @@ export function fireAutomation(
       let nextAt = Temporal.Instant.from(automation.nextAt);
       if (automation.nextZone !== timeZone) {
         // Antes de mirar si le toca: a esa hora puede no ser aún la suya en la zona nueva.
-        const due = Temporal.Instant.compare(nextAt, now) < 0 ? nextAt : now;
-        // Un instante antes: si en la zona nueva es a esa misma hora, le toca.
-        const since = due.subtract({ milliseconds: 1 });
+        // O haber pasado ya, con el worker parado: se busca desde la última vez que se disparó. Sin
+        // ninguna, desde un instante antes: si en la zona nueva es a esa misma hora, le toca.
         const last = automation.lastAt === null ? [] : [Temporal.Instant.from(automation.lastAt)];
+        const due = Temporal.Instant.compare(nextAt, now) < 0 ? nextAt : now;
+        const since = last[0] ?? due.subtract({ milliseconds: 1 });
         const next = await firstRun(tx, rule, automation.createdBy, since, ...last);
         await tx.update(automations).set(next).where(mine);
         nextAt = Temporal.Instant.from(next.nextAt!);

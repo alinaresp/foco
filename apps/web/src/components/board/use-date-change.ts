@@ -22,31 +22,30 @@ export function useDateChange() {
   const { toast, announce } = useToasts();
   const update = useMutation(trpc.tasks.update.mutationOptions());
   const save = useSendQueue();
-  const [moved, setMoved] = useState<ReadonlyMap<string, Partial<Dates>>>(new Map());
+  const [moved, setMoved] = useState<readonly { taskId: string; changes: Partial<Dates> }[]>([]);
 
   /** La tarea con las fechas que se acaban de soltar. */
   const withDates = useCallback(
-    (card: TaskCard): TaskCard => ({ ...card, ...moved.get(card.id) }),
+    (card: TaskCard): TaskCard =>
+      moved
+        .filter(({ taskId }) => taskId === card.id)
+        .reduce((shown, { changes }) => ({ ...shown, ...changes }), card),
     [moved],
   );
 
   async function change(card: TaskCard, changes: Partial<Dates>) {
     const { id: taskId, key } = card;
-    // Dos arrastres seguidos: el segundo no deshace lo pintado por el primero.
-    const painted = { ...moved.get(taskId), ...changes };
-    setMoved((now) => new Map(now).set(taskId, painted));
+    // Cada cambio por separado: si uno falla, se quita ese y no los que han venido después.
+    const painted = { taskId, changes };
+    setMoved((now) => [...now, painted]);
     const reason = await save(taskId, () => update.mutateAsync({ taskId, changes }));
     if (reason === null) {
-      const { startDate, dueDate } = { ...card, ...changes };
-      const start = startDate === null ? "" : formatDay(startDate, card.startTime);
-      const due = dueDate === null ? "" : formatDay(dueDate, card.dueTime);
-      announce(
-        changes.startDate === undefined
-          ? t("due", { key, day: due })
-          : dueDate === null
-            ? t("start", { key, day: start })
-            : t("both", { key, start, due }),
-      );
+      // Solo lo que se ha guardado: la otra fecha puede estar aún pendiente.
+      const start = changes.startDate ? formatDay(changes.startDate, card.startTime) : null;
+      const due = changes.dueDate ? formatDay(changes.dueDate, card.dueTime) : null;
+      if (start !== null && due !== null) announce(t("both", { key, start, due }));
+      else if (start !== null) announce(t("start", { key, day: start }));
+      else if (due !== null) announce(t("due", { key, day: due }));
     } else if (reason === "start_after_due") {
       toast({ message: t("beforeStart", { key }) });
     } else {
@@ -57,14 +56,7 @@ export function useDateChange() {
           : {}),
       });
     }
-    const settle = () =>
-      setMoved((now) => {
-        // Se ha vuelto a mover mientras tanto: manda lo último.
-        if (now.get(taskId) !== painted) return now;
-        const rest = new Map(now);
-        rest.delete(taskId);
-        return rest;
-      });
+    const settle = () => setMoved((now) => now.filter((one) => one !== painted));
     if (reason !== null) settle();
     await queryClient.invalidateQueries(trpc.tasks.pathFilter());
     settle();

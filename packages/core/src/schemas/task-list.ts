@@ -34,7 +34,8 @@ export const taskListQuery = z.strictObject({
   /** Que venzan entre estos dos días, incluidos: lo que se ve de un calendario. */
   dueFrom: day.optional(),
   dueTo: day.optional(),
-  /** Con fecha de inicio o de vencimiento: lo que cabe en un gantt. */
+  /** Con fecha de inicio o de vencimiento: lo que cabe en un gantt. Sin `sort`, por donde empieza cada
+   * una. */
   dated: z.boolean().optional(),
   /** Traer también quién bloquea a quién entre las tareas devueltas. No filtra. */
   includeLinks: z.boolean().optional(),

@@ -1,5 +1,6 @@
 // `foco task`: todo lo que se hace con una tarea, por su clave (`FOC-42`) o su UUID, sin salir de la
 // terminal (PRD §16). Una clave ya dice su workspace, aunque el activo sea otro (PRD §5.6).
+import { type DependencyKind, dependencyKind } from "@foco/core/dependency-forms";
 import { type Command, Option } from "commander";
 import { CliError, EXIT } from "../errors";
 import {
@@ -14,6 +15,7 @@ import {
 import { activityLines, activityRows } from "../activity";
 import { commentLines, commentRows, OLDER, THREADS } from "../comments";
 import type { Io } from "../io";
+import { assignField, linkTasks, RELATIONS, shownValue, unlinkTasks } from "../links";
 import { taskRows, trashRows } from "../listings";
 import {
   assignTask,
@@ -266,6 +268,47 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
     });
 
   task
+    .command("field")
+    .description("Pone el valor de un campo personalizado; sin nada tras el igual, lo vacía")
+    .argument("<tarea>", REF)
+    .argument("<campo=valor>", 'entre comillas si lleva espacios: "Fecha de entrega=2027-01-31"')
+    .action(async (ref: string, typed: string) => {
+      const now = await assignField(await openSession(io), ref, typed);
+      const { value } = now;
+      const shown = typeof value === "boolean" ? (value ? "sí" : "no") : String(value);
+      print(
+        now,
+        () =>
+          `✔ ${now.key}: ${plain(now.field)}${value === null ? ", sin valor" : ` = ${plain(shown)}`}\n`,
+      );
+    });
+
+  task
+    .command("link")
+    .description("Une una tarea con otra del mismo workspace")
+    .argument("<tarea>", REF)
+    .addOption(
+      new Option("--type <relación>", "qué es la primera de la segunda")
+        .choices(dependencyKind.options)
+        .makeOptionMandatory(),
+    )
+    .requiredOption("--to <tarea>", "la otra tarea")
+    .action(async (ref: string, { type, to }: { type: DependencyKind; to: string }) => {
+      const made = await linkTasks(await openSession(io), ref, to, type);
+      print(made, () => `✔ ${made.key} ${RELATIONS[type]} ${made.to}\n`);
+    });
+
+  task
+    .command("unlink")
+    .description("Quita la dependencia entre dos tareas")
+    .argument("<tarea>", REF)
+    .requiredOption("--to <tarea>", "la otra tarea")
+    .action(async (ref: string, { to }: { to: string }) => {
+      const gone = await unlinkTasks(await openSession(io), ref, to);
+      print(gone, () => `✔ ${gone.key} y ${gone.unlinked} ya no están unidas\n`);
+    });
+
+  task
     .command("trash")
     .description("Envía una tarea, con sus subtareas, a la papelera")
     .argument("<tarea>", REF)
@@ -310,6 +353,7 @@ function described(task: Omit<Task, "options">): string {
     ["Dedicado", task.dedicatedMs === 0 ? "" : `${Math.round(task.dedicatedMs / 60_000)} min`],
     ["Asignada a", task.assignees.map(({ handle }) => `@${handle}`).join(" ")],
     ["Tags", task.tags.map(({ name }) => name).join(", ")],
+    ...task.fields.map((field): [string, string] => [field.name, shownValue(field, field.value)]),
   ];
   const parts = [
     `${task.key}  ${plain(task.title)}${task.trashed ? "  (en la papelera)" : ""}\n`,
@@ -324,6 +368,20 @@ function described(task: Omit<Task, "options">): string {
     parts.push(
       `\n${plain(name)} (${done}/${items.length})\n`,
       ...items.map((item) => `  [${item.done ? "x" : " "}] ${plain(item.text)}\n`),
+    );
+  }
+  if (task.dependencies.length > 0) {
+    parts.push(
+      `\nDependencias\n`,
+      table(
+        null,
+        task.dependencies.map(({ relation, key, title, done }) => [
+          `  ${RELATIONS[relation]}`,
+          key,
+          title,
+          done ? "terminada" : "",
+        ]),
+      ),
     );
   }
   if (task.subtasks.length > 0) {

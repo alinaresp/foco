@@ -266,6 +266,24 @@ test("cambiar a una zona con la misma hora no se salta la que ya tocaba", async 
   expect(await nextOf(automationId)).toBe("2026-01-06T09:00:00Z");
 });
 
+test("la que ya había pasado en la zona nueva, con el worker parado, se recupera", async () => {
+  await add();
+  const zone = (timezone: string) =>
+    db.update(user).set({ timezone }).where(eq(user.id, world.people.admin));
+  const automationId = await rule(schedule("0 9 * * *"), [], "2026-01-04T14:00:00Z");
+  const fire = (now: string) => fireAutomation(db, { automationId, now: at(now) });
+  await zone("America/New_York");
+  await db
+    .update(automations)
+    .set({ nextZone: "America/New_York" })
+    .where(eq(automations.id, automationId));
+  expect(await fire("2026-01-04T14:00:05Z")).toBe(1);
+  await zone("UTC");
+  expect(await fire("2026-01-05T13:00:00Z")).toBe(1);
+  expect(await fire("2026-01-05T14:05:00Z")).toBe(0);
+  expect(await nextOf(automationId)).toBe("2026-01-06T09:00:00Z");
+});
+
 test("la que se recupera tras una parada es la de ese día, también al cambiar de zona", async () => {
   await add();
   const automationId = await rule(schedule("0 9 * * *"), [], "2026-01-05T09:00:00Z");

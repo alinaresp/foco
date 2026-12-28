@@ -139,7 +139,6 @@ export const GANTT_QUERY = {
   dated: true,
   includeSubtasks: true,
   includeLinks: true,
-  sort: "due",
 } as const satisfies TaskListQuery;
 
 /** La consulta de la API: sin lo que está vacío ni los ids que no se ofrecen a quien mira. */

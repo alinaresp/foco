@@ -153,13 +153,20 @@ export const listTasks = readUseCase(
       filters.push(or(isNotNull(tasks.startDate), isNotNull(tasks.dueDate)));
     }
 
+    const sort = query.sort ?? (query.dated === true ? "start" : "position");
     const dir = query.direction === "desc" ? desc : asc;
     const parent = sql`(SELECT p.position FROM tasks p WHERE p.id = ${tasks.parentId})`;
     // Una subtarea va con su padre aunque esté en otra columna.
     const parentColumn = sql`(SELECT pc.position FROM tasks p JOIN columns pc ON pc.id = p.column_id
       WHERE p.id = ${tasks.parentId})`;
     const order: SQL[] = (() => {
-      switch (query.sort ?? "position") {
+      switch (sort) {
+        case "start":
+          // El del gantt: por donde empieza cada barra y, a la vez, la más corta.
+          return [
+            dir(sql`coalesce(${tasks.startDate}, ${tasks.dueDate})`),
+            dir(sql`coalesce(${tasks.dueDate}, ${tasks.startDate})`),
+          ];
         case "position":
           // Columna, y dentro, cada subtarea justo tras su padre.
           return [
@@ -206,7 +213,7 @@ export const listTasks = readUseCase(
       // En el orden del tablero, las primeras serían las de las primeras columnas y las demás
       // saldrían vacías sin estarlo. Entran por turnos, una de cada columna: la que tiene pocas sale
       // entera y las largas se reparten el resto.
-      if ((query.sort ?? "position") === "position") {
+      if (sort === "position") {
         const turns = tx
           .select({
             id: tasks.id,

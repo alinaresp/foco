@@ -41,7 +41,7 @@ const dateOf = (day: number) => new Date(ms(day)).getUTCDate();
 
 /** Lo que se está arrastrando. `link`: del punto del final, buscando otra barra. */
 type Drag = { taskId: string; pointer: number } & (
-  { grip: Grip; days: number } | { grip: "link"; x: number; y: number }
+  { grip: Grip; days: number } | { grip: "link"; x: number; y: number; over: boolean }
 );
 
 export interface GanttHandle {
@@ -72,7 +72,7 @@ export function GanttChart({
   const canvas = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   /** Dónde empezó, en el lienzo: se resta al soltar aunque se haya desplazado entretanto. */
-  const origin = useRef({ x: 0, y: 0 });
+  const origin = useRef({ x: 0, y: 0, over: false });
 
   const bars = useMemo(() => items.map(({ card }) => barOf(card)), [items]);
   const rowOf = useMemo(() => new Map(items.map(({ card }, row) => [card.id, row])), [items]);
@@ -154,9 +154,22 @@ export function GanttChart({
     return () => observer.disconnect();
   }, [look]);
 
-  const at = (event: ReactMouseEvent) => {
+  /** El punto, medido desde 1970 y no desde el borde del lienzo, que puede crecer a mitad de un arrastre. */
+  const at = ({ clientX, clientY }: ReactMouseEvent) => {
     const box = canvas.current!.getBoundingClientRect();
-    return { x: event.clientX - box.left, y: event.clientY - box.top };
+    const { clientLeft, clientTop, clientWidth, clientHeight } = scroller.current!;
+    const view = scroller.current!.getBoundingClientRect();
+    const [left, top] = [view.left + clientLeft, view.top + clientTop];
+    return {
+      x: clientX - box.left + first * DAY,
+      y: clientY - box.top,
+      /** Sobre el dibujo a la vista: no sobre la cabecera, la columna de tareas ni las barras de desplazamiento. */
+      over:
+        clientX > left + NAMES &&
+        clientX < left + clientWidth &&
+        clientY > top + HEADER &&
+        clientY < top + clientHeight,
+    };
   };
   const start = (event: ReactPointerEvent, taskId: string, grip: Drag["grip"]) => {
     if (event.button !== 0 || drag !== null) return;
@@ -180,11 +193,12 @@ export function GanttChart({
     }
   };
   /** La tarea cuya barra hay en ese punto, con la fila entera de alto. */
-  const barAt = ({ x, y }: { x: number; y: number }): GanttItem | null => {
+  const barAt = ({ x, y, over }: ReturnType<typeof at>): GanttItem | null => {
+    if (!over) return null;
     const row = Math.floor(y / ROW);
     const bar = bars[row] ?? null;
     if (bar === null) return null;
-    return x >= xOf(bar.from) && x <= xOf(bar.to + 1) ? (items[row] ?? null) : null;
+    return x >= bar.from * DAY && x <= (bar.to + 1) * DAY ? (items[row] ?? null) : null;
   };
   const open = ({ card }: GanttItem) => router.push(taskPath(card.key), { scroll: false });
   const drop = (event: ReactPointerEvent) => {
@@ -454,9 +468,9 @@ export function GanttChart({
             })}
             {drag?.grip === "link" ? (
               <line
-                x1={origin.current.x}
+                x1={origin.current.x - first * DAY}
                 y1={origin.current.y}
-                x2={drag.x}
+                x2={drag.x - first * DAY}
                 y2={drag.y}
                 strokeWidth="2"
                 strokeDasharray="4 4"
