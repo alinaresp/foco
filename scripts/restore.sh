@@ -109,10 +109,18 @@ GRANT USAGE ON SCHEMA public TO PUBLIC;
 COMMENT ON SCHEMA public IS 'standard public schema';
 SQL
 revoke="$(mktemp)"
-# Lo que da acceso y pudo revocarse después de la copia (F2-T06 añade aquí los tokens personales).
+# Lo que da acceso y pudo revocarse después de la copia. Los tokens se quedan, revocados, para que su
+# dueño vea cuáles tiene que crear de nuevo; una copia antigua aún no tiene esa tabla.
 cat >"$revoke" <<'SQL'
 DELETE FROM public.session;
 DELETE FROM public.verification;
+DO $$
+BEGIN
+  IF to_regclass('public.api_tokens') IS NOT NULL THEN
+    UPDATE public.api_tokens SET revoked_at = now() WHERE revoked_at IS NULL;
+  END IF;
+END
+$$;
 SQL
 chmod 644 "$wipe" "$revoke"
 
@@ -189,8 +197,8 @@ echo "== restaurando la base"
 # copia entera: si se corta, psql termina con la transacción abierta y no cambia nada. Sin dueños
 # ni permisos de la copia: el usuario de la URL pasa a ser el dueño, como al migrar. pipefail: el
 # fallo de pg_restore es el del paso, aunque psql termine bien. Antes de confirmar se borran las
-# sesiones y los códigos de verificación de la copia (revoke.sql): una sesión revocada después de
-# la copia no vuelve a valer; todos entran de nuevo.
+# sesiones y los códigos de verificación de la copia y se revocan sus tokens (revoke.sql): lo revocado
+# después de la copia no vuelve a valer; todos entran de nuevo y crean otros tokens.
 pg bash -o pipefail -c '{ cat /restore/wipe.sql && pg_restore --no-owner --no-acl --file=- /restore/db.dmp \
   && cat /restore/revoke.sql && echo "COMMIT;"; } | psql --quiet --no-psqlrc --set=ON_ERROR_STOP=1 --dbname="$DB_URL" >/dev/null'
 
