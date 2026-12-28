@@ -2,6 +2,7 @@
 // llega siempre como dato (adv.mcp.prompt-injection-*) y que nada de lo que entre lo tira.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addComment } from "../../core/test/comments";
+import { mentioned } from "../../core/test/notifications";
 import { assistant } from "../test/mcp";
 import { CLOSE, inside, OPEN } from "../test/reply";
 import { setUp } from "../test/support";
@@ -159,15 +160,27 @@ describe("tools de lectura", () => {
   test("trash.hidden-everywhere (MCP): lo de la papelera no sale en ningún listado", async () => {
     const { foco, call } = await connected();
     const key = await create(foco, "--title", "Se va", "--board", "campana");
+    const other = await create(foco, "--title", "Se queda", "--board", "campana");
+    await foco("task", "link", other, "--type", "blocks", "--to", key);
     const seen = async () =>
       [
         await call("list_tasks", {}),
         await call("list_tasks", { board: "campana" }),
         await call("get_board", { board: "campana" }),
+        await call("search", { text: key }),
+        await call("get_task", { task: other }),
       ].map(({ text }) => text.includes(`"${key}"`));
-    expect(await seen()).toEqual([true, true, true]);
+    expect(await seen()).toEqual([true, true, true, true, true]);
     await foco("task", "trash", key);
-    expect(await seen()).toEqual([false, false, false]);
+    expect(await seen()).toEqual([false, false, false, false, false]);
+    // Ni los avisos que hablaban de ella.
+    await mentioned(s.db, s.world, "member");
+    const told = async () => (await call("list_notifications")).text.includes('"FOC-1"');
+    expect(await told()).toBe(true);
+    await foco("task", "trash", "FOC-1");
+    expect(await told()).toBe(false);
+    await foco("task", "restore", "FOC-1");
+    expect(await told()).toBe(true);
     expect((await call("get_task", { task: key })).data).toMatchObject({ trashed: true });
   });
 

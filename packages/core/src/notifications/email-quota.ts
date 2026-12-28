@@ -18,12 +18,18 @@ export function reserveNotificationEmail(
   const { notificationId } = input;
   return withTransaction(db, async (tx) => {
     const [row] = await tx
-      .select({ userId: notifications.userId, actorId: events.actorId })
+      .select({
+        userId: notifications.userId,
+        actorId: events.actorId,
+        workspaceId: events.workspaceId,
+      })
       .from(notifications)
       .innerJoin(events, eq(events.id, notifications.eventId))
       .where(eq(notifications.id, notificationId));
     if (row === undefined) return "none";
-    const { userId, actorId } = row;
+    const { userId } = row;
+    // Lo del sistema (repetir una tarea, un vencimiento) lo preparó alguien del workspace: comparten cupo.
+    const actorId = row.actorId ?? row.workspaceId;
     if (actorId === null) return "kept";
     // De uno en uno por pareja: dos envíos a la vez no se quedan con el último sitio.
     await tx.execute(

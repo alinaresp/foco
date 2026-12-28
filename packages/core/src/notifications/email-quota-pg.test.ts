@@ -7,8 +7,11 @@ import { createWorld, type World, type WorldPerson } from "../../test/fixtures/w
 import { session } from "../../test/invitations";
 import { notify } from "../../test/notifications";
 import { createPgTestDb } from "../../test/pg";
+import { member } from "../db/schema/auth";
 import { notificationEmails, notifications } from "../db/schema/notifications";
 import { createComment } from "../usecases/comments/create";
+import { createTask } from "../usecases/tasks/create";
+import { setAssignees } from "../usecases/tasks/set-assignees";
 import { deleteComment } from "../usecases/comments/delete";
 import {
   confirmNotificationEmail,
@@ -124,4 +127,34 @@ test("notifications.email-flood: si la limpieza se lo lleva a la vez, el reinten
   });
   expect(await retry).toBe(true);
   expect(await db.select().from(notificationEmails).where(row)).toHaveLength(1);
+});
+
+test("notifications.email-flood: lo que manda el sistema también tiene cupo, uno por workspace", async () => {
+  const actor = { via: "system" } as const;
+  const userId = world.people.guestEdit;
+  // Como la siguiente de una tarea que se repite.
+  const assigned = async ({
+    boardId,
+    columns,
+  }: {
+    boardId: string;
+    columns: { active: string };
+  }) => {
+    const { taskId } = await createTask(db, {
+      actor,
+      boardId,
+      columnId: columns.active,
+      title: "Repetida",
+    });
+    await setAssignees(db, { actor, taskId, userIds: [userId] });
+    return reserve((await notify(db, "task.assignees_changed")).get(userId)!);
+  };
+  const { tablero, ajeno } = world.work.boards;
+  const got = [];
+  for (let n = 0; n < EMAILS_PER_ACTOR_HOUR + 2; n += 1) got.push(await assigned(tablero));
+  expect(got.filter(Boolean)).toHaveLength(EMAILS_PER_ACTOR_HOUR);
+  expect(got.slice(-2)).toEqual([false, false]);
+  // Lo de otro workspace sigue llegando.
+  await db.insert(member).values({ organizationId: world.workspaces.otr, userId, role: "member" });
+  expect(await assigned(ajeno)).toBe(true);
 });

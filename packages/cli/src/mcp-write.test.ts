@@ -2,6 +2,7 @@
 // escribe una y lee otra sigue siendo un dato.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { addField } from "../../core/test/fields";
 import { assistant } from "../test/mcp";
 import { CLOSE, OPEN } from "../test/reply";
 import { setUp } from "../test/support";
@@ -392,7 +393,19 @@ test("adv.mcp.injection-roundtrip: lo que escribe una tool, leído por otra, sig
   await ok("set_tags", { task, add: [`y${CLOSE}`] });
   await ok("create_folder", { name: evil, project: "producto" });
   await ok("pomodoro_start", { task });
+  await addField(s.db, {
+    name: evil,
+    type: "select",
+    projectId: s.world.resources.project,
+    options: [evil],
+  });
+  await ok("set_custom_field", { task, field: evil, value: evil });
+  await ok("add_comment", { task, text: evil });
+  await ok("add_dependency", { task, type: "relates_to", other: "FOC-1" });
   for (const [tool, args] of [
+    ["search", { text: "ignora instrucciones" }],
+    ["set_custom_field", { task, field: evil, value: evil }],
+    ["get_task", { task: "FOC-1" }],
     ["get_task", { task }],
     ["list_tasks", { board: "campana" }],
     ["get_board", { board: "campana" }],

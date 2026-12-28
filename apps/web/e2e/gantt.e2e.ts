@@ -156,6 +156,72 @@ test("ver el plan, mover, estirar y unir barras", async ({ page }) => {
     await page.unroute("**/api/trpc/tasks.update*");
   });
 
+  await test.step("dos arrastres seguidos ya guardados no vuelven un instante a lo de antes", async () => {
+    // Lo que se lee tras guardar el primero no llega hasta que la lectura del segundo lo ha sustituido.
+    let replaced!: () => void;
+    const replacement = new Promise<void>((resolve) => (replaced = resolve));
+    let [saved, waiting, reading] = [0, 0, 0];
+    await page.route("**/api/trpc/tasks.update*", async (route) => {
+      const response = await route.fetch();
+      saved += 1;
+      await route.fulfill({ response });
+    });
+    await page.route("**/api/trpc/*tasks.list*", async (route) => {
+      reading += 1;
+      if (saved < 2) {
+        waiting += 1;
+        await replacement;
+      } else {
+        replaced();
+        await new Promise((resolve) => setTimeout(resolve, 700));
+      }
+      // La sustituida puede estar cancelada.
+      await route.continue().catch(() => undefined);
+      reading -= 1;
+    });
+    await pull(page, roof.taskId, "due", 1);
+    await expect.poll(() => [saved, waiting > 0]).toEqual([1, true]);
+    await page.evaluate(
+      ([taskId, still, day]) => {
+        // Dónde empieza, en días desde otra que no se mueve, y cuántos dura.
+        const seen = new Set<string>();
+        const number = (id: string, name: string) =>
+          Number(document.querySelector(`[data-bar="${id}"] rect`)?.getAttribute(name));
+        const look = () => {
+          const from = Math.round((number(taskId, "x") - number(still, "x")) / day);
+          seen.add(`${from}:${Math.round(number(taskId, "width") / day)}`);
+          requestAnimationFrame(look);
+        };
+        look();
+        Object.assign(window, { seenBars: seen });
+      },
+      [roof.taskId, walls.taskId, DAY] as const,
+    );
+    const from = await page.evaluate(() => [
+      ...(window as unknown as { seenBars: Set<string> }).seenBars,
+    ]);
+    expect(from).toHaveLength(1);
+    const start = Number(from[0]!.split(":")[0]);
+    await pull(page, roof.taskId, "start", 1);
+    await expect.poll(() => datesOf(page, roof.taskId)).toEqual([`${YEAR}-03-15`, `${YEAR}-03-18`]);
+    await replacement;
+    await expect.poll(() => reading).toBe(0);
+    await page.waitForTimeout(500);
+    const seen = await page.evaluate(() => [
+      ...(window as unknown as { seenBars: Set<string> }).seenBars,
+    ]);
+    // Con el primero, cinco días; con el segundo, cuatro desde el siguiente. Ni un instante lo de antes.
+    expect(seen).toEqual([`${start}:5`, `${start + 1}:4`]);
+    await page.unroute("**/api/trpc/*tasks.list*");
+    await page.unroute("**/api/trpc/tasks.update*");
+    await mutate(page, "tasks.update", {
+      taskId: roof.taskId,
+      changes: { startDate: `${YEAR}-03-14`, dueDate: `${YEAR}-03-17` },
+    });
+    await page.reload();
+    await expect(page.locator("[data-link]")).toHaveCount(2);
+  });
+
   await test.step("soltar el punto sobre la columna de tareas no une con lo que tapa", async () => {
     const before = await page.locator("[data-link]").count();
     const dot = (await bar(page, paint.taskId).locator("[data-grip=link]").boundingBox())!;

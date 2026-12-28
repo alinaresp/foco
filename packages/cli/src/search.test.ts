@@ -4,6 +4,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { addComment } from "../../core/test/comments";
 import { addField } from "../../core/test/fields";
 import { mentioned } from "../../core/test/notifications";
+import { member } from "../../core/src/db/schema/auth";
+import { grants } from "../../core/src/db/schema/grants";
 import { assistant } from "../test/mcp";
 import { setUp } from "../test/support";
 
@@ -159,11 +161,22 @@ test("poner el valor de un campo según su tipo, y vaciarlo", async () => {
   const set = (typed: string) => data("task", "field", "FOC-1", typed);
   const huge = await foco("task", "field", "FOC-1", `Coste a=b=${"9".repeat(400)}`);
   expect([huge.code, huge.err]).toEqual([2, expect.stringContaining("tan grande")]);
+  const tiny = await foco("task", "field", "FOC-1", `Coste a=b=0,${"0".repeat(400)}1`);
+  expect([tiny.code, tiny.err]).toEqual([2, expect.stringContaining("tan pequeño")]);
   expect(await set("coste a=b=12,5")).toEqual({ key: "FOC-1", field: "Coste a=b", value: 12.5 });
   expect(await set("Entrega=2027-01-31")).toMatchObject({ value: "2027-01-31" });
   expect(await set("Pagado=sí")).toMatchObject({ value: true });
   expect(await set("Estado=listo")).toMatchObject({ value: "Listo" });
   expect(await set("Nota=a = b")).toMatchObject({ field: "Nota", value: "a = b" });
+  // Un campo nuevo no cambia en silencio a cuál va lo que ya se escribía.
+  await addField(s.db, { name: "Nota=a", type: "text", projectId, options: [] });
+  const either = await foco("task", "field", "FOC-1", "Nota=a = b");
+  expect([either.code, either.err]).toEqual([2, expect.stringContaining("más de un campo")]);
+  // Y el id que se pide a cambio no se confunde con otro nombre.
+  const task = await data<{ fields: { fieldId: string; name: string }[] }>("task", "show", "FOC-1");
+  const { fieldId } = task.fields.find(({ name }) => name === "Nota")!;
+  await addField(s.db, { name: `${fieldId}=a`, type: "text", projectId, options: [] });
+  expect(await set(`${fieldId}=a = b`)).toMatchObject({ field: "Nota", value: "a = b" });
   const shown = (await foco("task", "show", "FOC-1")).out;
   for (const line of [/Coste a=b +12.5/, /Pagado +sí/, /Estado +Listo/, /Nota +a = b/]) {
     expect(shown).toMatch(line);
@@ -229,6 +242,21 @@ test("unir y separar tareas; lo que cerraría un ciclo no se une", async () => {
   expect([none.code, none.err]).toEqual([5, expect.stringContaining("No hay ninguna")]);
   expect((await call("remove_dependency", { task: two, other: three })).isError).toBe(false);
   expect((await call("get_task", { task: two })).data).toMatchObject({ dependencies: [] });
+
+  // deps.cross-workspace: que se pueda ver no la acerca.
+  const otr = s.world.workspaces.otr;
+  const userId = s.world.people.member;
+  await s.db.insert(member).values({ organizationId: otr, userId, role: "guest" });
+  await s.db.insert(grants).values({
+    workspaceId: otr,
+    userId,
+    resourceType: "task",
+    resourceId: s.world.work.tasks.factura.id,
+    level: "view",
+    grantedBy: s.world.people.outsider,
+  });
+  expect((await foco("task", "show", "OTR-1")).code).toBe(0);
+  expect((await link(one, "blocks", "OTR-1")).code).toBe(5);
 
   // Hace falta poder cambiar las dos.
   const viewer = await connected("guestView");

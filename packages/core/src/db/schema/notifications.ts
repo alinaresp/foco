@@ -85,7 +85,7 @@ export const notificationEmails = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    /** Sin FK, como en `events`: la cuenta puede dejar de existir. */
+    /** Quien lo provocó o, si fue el sistema, su workspace. Sin FK, como en `events`: puede dejar de existir. */
     actorId: uuid("actor_id").notNull(),
     reservedAt: instant("reserved_at").defaultNow().notNull(),
     /** Nulo mientras se intenta: entonces el sitio aún se puede devolver. */

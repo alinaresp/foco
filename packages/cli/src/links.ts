@@ -4,7 +4,7 @@ import type { FieldValue } from "@foco/core/field-forms";
 import { CliError, EXIT } from "./errors";
 import { pick, quoted, same } from "./refs";
 import type { Session } from "./session";
-import { editable, type Task } from "./task-ref";
+import { editable, forTask, getTask, type Task } from "./task-ref";
 
 type Field = Task["fields"][number];
 
@@ -20,6 +20,8 @@ function valueOf(field: Field, typed: string): FieldValue {
       const value = Number(text);
       // Demasiado grande sería infinito, que en JSON es `null`: vaciaría el campo.
       if (!Number.isFinite(value)) throw wrong(field, "no admite un número tan grande.");
+      // Y uno minúsculo se quedaría en cero.
+      if (value === 0 && /[1-9]/.test(text)) throw wrong(field, "no admite un número tan pequeño.");
       return value;
     }
     case "checkbox": {
@@ -95,16 +97,29 @@ export async function assignField(opened: Session, ref: string, typed: string) {
   if (cuts.length > 1) {
     const { found } = await editable(opened, ref);
     const names = new Set(found.fields.map(({ name }) => same(name)));
-    cut = cuts.findLast((at) => names.has(same(typed.slice(0, at)))) ?? cut;
+    // Un id manda sobre cualquier nombre, como al elegir el campo.
+    const byId = cuts.find((at) =>
+      found.fields.some(({ fieldId }) => fieldId === typed.slice(0, at).trim()),
+    );
+    const known =
+      byId !== undefined ? [byId] : cuts.filter((at) => names.has(same(typed.slice(0, at))));
+    if (known.length > 1) {
+      throw new CliError(
+        EXIT.usage,
+        "Vale para más de un campo: escribe su id en vez de su nombre.",
+        "field_ambiguous",
+      );
+    }
+    cut = known[0] ?? cut;
   }
   const value = typed.slice(cut + 1);
   return setTaskField(opened, ref, typed.slice(0, cut), value.trim() === "" ? null : value);
 }
 
-/** Las dos tareas, que hay que poder cambiar. */
+/** Las dos tareas. Si la otra se puede unir, lo dice la API: de otro workspace no existe. */
 async function pairOf(opened: Session, ref: string, to: string) {
   const { session, found } = await editable(opened, ref);
-  const { found: other } = await editable(session, to);
+  const other = await getTask(forTask(session, to), to);
   return { session, found, other };
 }
 
