@@ -106,13 +106,19 @@ Los hooks de git (lefthook) ejecutan `bun lint --staged` y `bun fmt --staged` an
 
 _Grabado contra una instancia de prueba, con las esperas recortadas._
 
-**Instalar.** Un solo archivo, sin nada más. Cada [release](https://github.com/alinaresp/foco/releases) lleva el de Linux (`foco-linux-x64`), macOS con Apple Silicon (`foco-macos-arm64`) y Windows (`foco-windows-x64.exe`), sin firmar, así que el sistema puede pedir confirmación la primera vez. Mientras no haya ninguna release, el del sistema actual sale de `bun run cli:build`, en `dist/foco`.
+**Instalar.** Un solo archivo, sin nada más. Cada [release](https://github.com/alinaresp/foco/releases) lleva el de Linux (`foco-linux-x64`), macOS con Apple Silicon (`foco-macos-arm64`) y Windows (`foco-windows-x64.exe`), sin el certificado de Apple ni el de Windows, así que el sistema puede pedir confirmación la primera vez. Mientras no haya ninguna release, el del sistema actual sale de `bun run cli:build`, en `dist/foco`.
 
 ```bash
 # En Linux; en macOS, foco-macos-arm64. ~/.local/bin tiene que estar en el PATH.
 mkdir -p ~/.local/bin
 curl -fLo ~/.local/bin/foco https://github.com/alinaresp/foco/releases/latest/download/foco-linux-x64
 chmod +x ~/.local/bin/foco
+```
+
+Cada binario lleva la firma de la CI que lo compiló. Con el [CLI de GitHub](https://cli.github.com) se comprueba que salió de este repositorio y que nadie lo ha cambiado después:
+
+```bash
+gh attestation verify ~/.local/bin/foco --repo alinaresp/foco
 ```
 
 **Usar.** El token se crea en la web, en Ajustes › Tokens, con los scopes que haga falta: `read`, `write` y `pomodoro`.
@@ -176,7 +182,7 @@ Para que un fallo bloquee la fusión, en GitHub, **Settings › Rules › Rulese
 
 En `main` no se usa el rebase porque crearía otra vez los mismos commits y las dos ramas dejarían de compartir historia.
 
-[`.github/workflows/binaries.yml`](.github/workflows/binaries.yml) compila `foco` y prueba el binario en Linux, macOS y Windows, sin el contenedor `dev` ([TRD D84](docs/TRD.md#15-decisiones)), en cada PR, en cada push a `develop` y al publicar una release, a la que adjunta los tres con la [licencia](LICENSE) después de buscar secretos en ellos.
+[`.github/workflows/binaries.yml`](.github/workflows/binaries.yml) compila `foco` y prueba el binario en Linux, macOS y Windows, sin el contenedor `dev` ([TRD D84](docs/TRD.md#15-decisiones)), en cada PR, en cada push a `develop` y al publicar una release, a la que adjunta los tres con la [licencia](LICENSE) después de buscar secretos en ellos y de firmar su procedencia.
 
 ## Despliegue en Coolify
 

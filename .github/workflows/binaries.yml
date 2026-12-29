@@ -92,6 +92,9 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      # Para firmar la procedencia: la identidad de esta ejecución y guardar la firma en el repo.
+      id-token: write
+      attestations: write
     env:
       COMPOSE_PROJECT_NAME: foco-ci
     steps:
@@ -107,6 +110,11 @@ jobs:
         run: scripts/ci.sh prepare
       - name: Buscar secretos en los binarios
         run: docker compose -f compose.dev.yml -f docker/compose.ci.yml exec -T dev bash scripts/check-secrets.sh artifacts
+      # De qué workflow y commit salió cada uno: se comprueba con `gh attestation verify` (README).
+      - name: Firmar la procedencia
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: artifacts/*
       - name: Adjuntar
         env:
           GH_TOKEN: ${{ github.token }}
