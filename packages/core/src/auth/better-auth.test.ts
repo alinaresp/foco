@@ -522,18 +522,63 @@ describe("auth.rate-limit-sign-in", () => {
     expect(statuses.every((status) => status === 401)).toBe(true);
   });
 
-  test("por email: 50 intentos contra el mismo email desde IPs distintas → 429 tras el límite", async () => {
+  /** Cada intento, 7 s después del anterior: por debajo del límite por IP y minuto. */
+  async function spaced(tries: readonly (() => Promise<{ status: number }>)[]): Promise<number[]> {
+    const start = Date.now();
     const statuses: number[] = [];
-    for (let index = 0; index < attempts; index++) {
-      statuses.push((await t.signIn("ana@foco.test", "contraseña-equivocada")).status);
+    try {
+      for (const [index, attempt] of tries.entries()) {
+        setSystemTime(start + index * 7_000);
+        statuses.push((await attempt()).status);
+      }
+    } finally {
+      setSystemTime();
     }
-    const max = RATE_LIMITS.signInPerEmail.points;
-    expect(statuses.slice(0, max).every((status) => status === 401 || status === 403)).toBe(true);
-    expect(statuses.slice(max).every((status) => status === 429)).toBe(true);
-    // El límite es del email, no de la IP: con la contraseña buena también se bloquea.
-    expect((await t.signIn("ana@foco.test", STRONG_PASSWORD)).status).toBe(429);
-    // Y no se cruza con otros emails.
+    return statuses;
+  }
+  const times = (count: number, attempt: () => Promise<{ status: number }>) =>
+    Array.from({ length: count }, () => attempt);
+  const failed = (count: number) => Array<number>(count).fill(401);
+
+  test("por email e IP: quien prueba contraseñas se queda fuera; la dueña, desde otra IP, entra", async () => {
+    await t.signedIn("sara@foco.test");
+    const ip = freshIp();
+    const wrong = () => t.signIn("sara@foco.test", "contraseña-equivocada", ip);
+    const { points } = RATE_LIMITS.signInPerEmailAndIp;
+    const statuses = await spaced([
+      ...times(points, wrong),
+      () => t.signIn("sara@foco.test", STRONG_PASSWORD, ip),
+      // Lo que ya se rechaza no gasta el tope del email: aquí bastaría para agotarlo.
+      ...times(RATE_LIMITS.signInPerEmail.points, wrong),
+      () => t.signIn("sara@foco.test"),
+      () => t.signIn("otra@fuera.test", "contraseña-equivocada", ip),
+    ]);
+    expect(statuses.slice(0, points)).toEqual(failed(points));
+    expect(new Set(statuses.slice(points, -2))).toEqual(new Set([429]));
+    expect(statuses.slice(-2)).toEqual([200, 401]);
+  });
+
+  test("por email: un ataque repartido entre muchas IP también se corta", async () => {
+    const { points } = RATE_LIMITS.signInPerEmail;
+    const statuses: number[] = [];
+    for (let index = 0; index < points + 5; index++) {
+      statuses.push((await t.signIn("repartido@fuera.test", "contraseña-equivocada")).status);
+    }
+    expect(statuses).toEqual([...failed(points), ...Array<number>(5).fill(429)]);
     expect((await t.signIn("otro@fuera.test", "contraseña-equivocada")).status).toBe(401);
+  });
+
+  test("entrar bien pone a cero los fallos de esa IP y no gasta el tope del email", async () => {
+    await t.signedIn("flor@foco.test");
+    const ip = freshIp();
+    const wrong = () => t.signIn("flor@foco.test", "contraseña-equivocada", ip);
+    const right = () => t.signIn("flor@foco.test", STRONG_PASSWORD, ip);
+    const almost = RATE_LIMITS.signInPerEmailAndIp.points - 1;
+    const statuses = await spaced([...times(almost, wrong), right, ...times(almost, wrong), right]);
+    expect(statuses).toEqual([...failed(almost), 200, ...failed(almost), 200]);
+    for (let index = 0; index < RATE_LIMITS.signInPerEmail.points; index++) {
+      expect((await t.signIn("flor@foco.test")).status).toBe(200);
+    }
   });
 });
 

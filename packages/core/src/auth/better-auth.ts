@@ -3,6 +3,7 @@
 // toda mutación de workspaces, miembros e invitaciones es un caso de uso de `core` que escribe en
 // las tablas del plugin y emite su evento (D21). Aquí solo hay identidad: registro limitado,
 // verificación obligatoria, política de contraseñas y límites de tasa.
+import { forwardedIp } from "../limits/ip";
 import { hasControlOrDirection } from "../schemas/text";
 import {
   betterAuth,
@@ -35,6 +36,7 @@ import {
   SIGNUP_PROOF_PATTERN,
 } from "../schemas/account";
 import { createIpLimits } from "./ip-limits";
+import { createSignInLimits, type SignInAttempt } from "./sign-in-limits";
 import { checkPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy";
 import {
   accountAdditionalFields,
@@ -110,8 +112,10 @@ export const RATE_LIMITS = {
   emailsPerIp: { window: 60, max: 1 },
   /** Resto de `/api/auth/*` por IP y minuto. */
   defaultPerIp: { window: 60, max: 100 },
-  /** Intentos de inicio de sesión por email cada 15 minutos, vengan de la IP que vengan. */
-  signInPerEmail: { points: 10, durationSeconds: 15 * 60 },
+  /** Intentos de inicio de sesión por email e IP cada 15 minutos (sign-in-limits.ts). */
+  signInPerEmailAndIp: { points: 10, durationSeconds: 15 * 60 },
+  /** Los mismos por email, vengan de la IP que vengan. */
+  signInPerEmail: { points: 50, durationSeconds: 15 * 60 },
   /** Emails de verificación por cuenta y minuto, los pida el registro, la entrada o el reenvío. */
   verificationEmailsPerEmail: { points: 1, durationSeconds: 60 },
   /** Consultas de disponibilidad de handle por IP y minuto (se consulta mientras se escribe). */
@@ -241,6 +245,8 @@ function signupProofOf(request: Request, email: string): string {
 }
 /** Inicio (reloj de la base) de cada inicio de sesión, para la sesión que abra (`authenticatedAt`). */
 const authenticatedAtByRequest = new WeakMap<object, Date>();
+/** Intento de entrada que gastó la petición, para devolverlo si entra. */
+const signInByRequest = new WeakMap<object, SignInAttempt>();
 /** Cuenta cuyo token de recuperación trae la petición, leída antes de que Better Auth lo consuma. */
 const resetUserByRequest = new WeakMap<object, string>();
 /** Hash de la contraseña que escribió la petición (hook de `account`): ata la sesión a ese cambio. */
@@ -340,9 +346,9 @@ function handleAvailability() {
 
 export function createAuth(deps: AuthDeps) {
   const signupEmails = new Set(deps.signupEmails.map((email) => email.toLowerCase()));
-  const signInPerEmail = new RateLimiterMemory({
-    points: RATE_LIMITS.signInPerEmail.points,
-    duration: RATE_LIMITS.signInPerEmail.durationSeconds,
+  const signInLimits = createSignInLimits({
+    perEmailAndIp: RATE_LIMITS.signInPerEmailAndIp,
+    perEmail: RATE_LIMITS.signInPerEmail,
   });
   const verificationPerEmail = new RateLimiterMemory({
     points: RATE_LIMITS.verificationEmailsPerEmail.points,
@@ -730,6 +736,12 @@ export function createAuth(deps: AuthDeps) {
           keepSessionCookie(ctx.context.responseHeaders, ctx.context.authCookies.sessionToken.name);
         }
         if (ctx.path === "/reset-password") return signInAfterReset(ctx);
+        if (ctx.path === "/sign-in/email") {
+          if (ctx.context.newSession && ctx.request !== undefined) {
+            await signInByRequest.get(ctx.request)?.succeeded();
+          }
+          return;
+        }
         // Solo por HTTP: una llamada desde el servidor (`auth.api.listSessions`) recibe su lista.
         if (ctx.path === "/list-sessions" && ctx.request !== undefined) {
           return withoutSessionTokens(ctx.context.returned);
@@ -764,12 +776,12 @@ export function createAuth(deps: AuthDeps) {
           authenticatedAtByRequest.set(ctx.request, await databaseNow());
         }
         if (ctx.path === "/sign-in/email" && typeof body["email"] === "string") {
-          try {
-            await signInPerEmail.consume(body["email"].trim().toLowerCase());
-          } catch (error) {
-            if (!(error instanceof RateLimiterRes)) throw error;
+          const ip = forwardedIp(ctx.headers ?? new Headers());
+          const attempt = await signInLimits.take(body["email"], ip);
+          if (attempt === null) {
             throw reject("TOO_MANY_REQUESTS", "TOO_MANY_ATTEMPTS", "Too many sign-in attempts");
           }
+          if (ctx.request !== undefined) signInByRequest.set(ctx.request, attempt);
         }
         // Las rutas que cambian la cuenta o la sesión leen la sesión de la base, no de la cookie
         // cacheada: una sesión revocada o cerrada al restablecer la contraseña ya no vale (TRD §9).
