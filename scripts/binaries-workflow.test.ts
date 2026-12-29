@@ -69,7 +69,7 @@ describe("binarios por sistema operativo", () => {
     for (const system of ["ubuntu-", "macos-", "windows-"]) expect(matrix).toContain(system);
     expect(Object.keys(workflow.on)).toContain("pull_request");
     expect(workflow.on.release?.types).toContain("published");
-    // Lo que ya está verde en develop es lo que pasa a main sin volver a fusionarse (README).
+    // También lo ya integrado en develop, no solo cada PR por separado.
     expect(workflow.on.push?.branches).toContain("develop");
     expect(job.if).toBeUndefined();
   });

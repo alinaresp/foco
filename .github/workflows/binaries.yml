@@ -9,7 +9,7 @@ on:
     branches: [develop, main]
     # edited: cambiar la rama base de un PR cambia qué se fusiona (como en ci.yml).
     types: [opened, synchronize, reopened, edited]
-  # develop pasa a main tal cual, sin PR: GitHub exige sus checks en ese mismo commit (README).
+  # Lo ya integrado, con los hash que deja la fusión.
   push:
     branches: [develop]
   release:

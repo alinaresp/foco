@@ -106,12 +106,12 @@ Los hooks de git (lefthook) ejecutan `bun lint --staged` y `bun fmt --staged` an
 
 _Grabado contra una instancia de prueba, con las esperas recortadas._
 
-**Instalar.** Un solo archivo, sin nada más. Cada [release](https://github.com/alinaresp/focus/releases) lleva el de Linux (`foco-linux-x64`), macOS con Apple Silicon (`foco-macos-arm64`) y Windows (`foco-windows-x64.exe`), sin firmar, así que el sistema puede pedir confirmación la primera vez. Mientras no haya ninguna release, el del sistema actual sale de `bun run cli:build`, en `dist/foco`.
+**Instalar.** Un solo archivo, sin nada más. Cada [release](https://github.com/alinaresp/foco/releases) lleva el de Linux (`foco-linux-x64`), macOS con Apple Silicon (`foco-macos-arm64`) y Windows (`foco-windows-x64.exe`), sin firmar, así que el sistema puede pedir confirmación la primera vez. Mientras no haya ninguna release, el del sistema actual sale de `bun run cli:build`, en `dist/foco`.
 
 ```bash
 # En Linux; en macOS, foco-macos-arm64. ~/.local/bin tiene que estar en el PATH.
 mkdir -p ~/.local/bin
-curl -fLo ~/.local/bin/foco https://github.com/alinaresp/focus/releases/latest/download/foco-linux-x64
+curl -fLo ~/.local/bin/foco https://github.com/alinaresp/foco/releases/latest/download/foco-linux-x64
 chmod +x ~/.local/bin/foco
 ```
 
@@ -167,15 +167,14 @@ Para el CLI (en el equipo de quien lo usa): `FOCO_URL`, `FOCO_TOKEN` y `FOCO_WOR
 
 `audit` puede fallar sin que el PR tenga la culpa: basta con que se publique un aviso alto o crítico. Se arregla subiendo el paquete o, si no nos alcanza, añadiéndolo con su motivo a la lista de `scripts/ci.sh`. [Dependabot](.github/dependabot.yml) avisa una vez al mes de las versiones nuevas de paquetes, actions e imágenes base; sus PR no se fusionan: la subida se hace como una tarea más.
 
-Para que un fallo bloquee la fusión, en GitHub: **Settings › Branches**, una regla para `develop` y otra para `main` con **Require status checks to pass**, **Require branches to be up to date before merging** (un PR se prueba contra la base actual, no contra la que tenía) y esos diez checks y los tres `binario (…)` marcados como obligatorios. Sin **Require a pull request before merging** en la de `main`, por lo que sigue.
+Para que un fallo bloquee la fusión, en GitHub, **Settings › Rules › Rulesets**, una regla para `develop` y otra para `main`. Las dos impiden borrar la rama, forzar una subida y subir sin PR, y exigen los nueve checks de arriba, `commits` y los tres `binario (…)`. Se diferencian en cómo se fusiona:
 
-**De `develop` a `main`**, al cerrar una fase, no se pasa con un PR: «Rebase and merge» crea commits nuevos aunque baste un avance rápido, y las dos ramas dejarían de compartir historia. Se sube el mismo commit, con los checks de `develop` ya en verde:
+| Rama | Llega desde | Fusión | Además |
+|---|---|---|---|
+| `develop` | La rama de un hito | **Rebase and merge** | Historia lineal, y la rama del PR al día con `develop` |
+| `main` | `develop`, al cerrar una fase | **Create a merge commit** | `commits` falla si el PR viene de otra rama o de un fork |
 
-```sh
-git fetch origin && git push origin origin/develop:main
-```
-
-Según la documentación de GitHub, una rama protegida admite ese push si el commit ya tiene superados sus checks obligatorios, y uno omitido (`commits`, que solo corre en los PR) cuenta como superado. Está sin comprobar en este repo hasta el cierre de la primera fase.
+En `main` no se usa el rebase porque crearía otra vez los mismos commits y las dos ramas dejarían de compartir historia.
 
 [`.github/workflows/binaries.yml`](.github/workflows/binaries.yml) compila `foco` y prueba el binario en Linux, macOS y Windows, sin el contenedor `dev` ([TRD D84](docs/TRD.md#15-decisiones)), en cada PR, en cada push a `develop` y al publicar una release, a la que adjunta los tres con la [licencia](LICENSE) después de buscar secretos en ellos.
 
