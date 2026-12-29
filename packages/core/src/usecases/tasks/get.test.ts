@@ -73,6 +73,7 @@ describe("leer una tarea", () => {
         createTags: true,
         transfer: true,
         repeat: true,
+        focus: true,
         restore: false,
       },
       column: { name: "Por hacer", category: "not_started" },
@@ -129,6 +130,12 @@ describe("leer una tarea", () => {
       });
     await expect(token(["pomodoro"])).rejects.toBeInstanceOf(NotFound);
     expect((await token(["read"])).allowed.write).toBe(false);
+    // Iniciar un foco en ella no exige `write`.
+    expect((await token(["read"])).allowed.focus).toBe(false);
+    expect((await token(["read", "pomodoro"])).allowed).toMatchObject({
+      write: false,
+      focus: true,
+    });
   });
 
   test("un guest con grant de tarea la ve sin contenedores ni opciones; su subtarea también", async () => {
@@ -172,6 +179,7 @@ describe("leer una tarea", () => {
         createTags: false,
         transfer: false,
         repeat: false,
+        focus: true,
         restore: false,
         share: false,
       });
@@ -211,6 +219,7 @@ describe("leer una tarea", () => {
       createTags: false,
       transfer: true,
       repeat: true,
+      focus: true,
       restore: false,
       share: false,
     });
@@ -247,6 +256,7 @@ describe("leer una tarea", () => {
       createTags: false,
       transfer: false,
       repeat: false,
+      focus: false,
       restore: true,
       share: false,
     });

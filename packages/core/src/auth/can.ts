@@ -25,6 +25,7 @@ export const ACTIONS = [
   "task.read",
   "task.comment",
   "task.write",
+  "task.focus",
   "task.purge",
   "resource.people",
   "comment.moderate",
@@ -82,6 +83,7 @@ const TOKEN_SCOPE: Record<Action, Scope | null> = {
   "task.comment": "write",
   "task.write": "write",
   "structure.create": "write",
+  "task.focus": "pomodoro",
   "pomodoro.use": "pomodoro",
   "workspace.manage": null,
   "workspace.delete": null,
@@ -116,6 +118,7 @@ const ROLE_ACTIONS: Record<Exclude<MemberRole, "guest">, ReadonlySet<Action>> = 
     "task.read",
     "task.comment",
     "task.write",
+    "task.focus",
     "resource.people",
   ]),
 };
@@ -143,8 +146,24 @@ const GUEST_LEVEL: Partial<Record<Action, GrantLevel>> = {
   "resource.people": "view",
   "task.comment": "comment",
   "task.write": "edit",
+  "task.focus": "edit",
   "project.write": "edit",
 };
+
+/** Los niveles de grant con los que un guest puede hacerla: para filtrar en SQL con la misma regla. */
+export function guestLevels(action: Action): GrantLevel[] {
+  const needed = GUEST_LEVEL[action];
+  if (needed === undefined) return [];
+  const levels = Object.keys(LEVEL_RANK) as GrantLevel[];
+  return levels.filter((level) => LEVEL_RANK[level] >= LEVEL_RANK[needed]);
+}
+
+/** Si la vía del actor admite la acción, antes de mirar su rol o sus grants. */
+export function scopeAllows(actor: Actor, action: Action): boolean {
+  const scope = TOKEN_SCOPE[action];
+  if (scope === null) return actor.via === "session" || actor.via === "system";
+  return actor.via !== "token" || actor.scopes.includes(scope);
+}
 
 /** Recurso al que apunta la acción: una acción de proyecto con una tarea se evalúa sobre su
  * proyecto, para que un grant de tarea nunca dé acceso al proyecto (PRD §5.3). */
@@ -177,9 +196,7 @@ export async function can(
 ): Promise<boolean> {
   if (actor.via === "system") return true;
   const resource = targetOf(action, requested);
-  const scope = TOKEN_SCOPE[action];
-  if (scope === null && actor.via !== "session") return false;
-  if (actor.via === "token" && scope !== null && !actor.scopes.includes(scope)) return false;
+  if (!scopeAllows(actor, action)) return false;
 
   if (resource.kind === "account") {
     // Una automatización actúa solo dentro de su workspace, nunca sobre la cuenta.

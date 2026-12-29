@@ -3,8 +3,9 @@ import { eq, sql } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
 import { createTestDb, type TestDb } from "../../../test/db";
 import { createWorld, type World } from "../../../test/fixtures/world";
-import { newAccount, session } from "../../../test/invitations";
+import { newAccount, session, token } from "../../../test/invitations";
 import { addBoard, addProject, addTask } from "../../../test/work";
+import type { Actor } from "../../auth/can";
 import { member, organization, user } from "../../db/schema/auth";
 import { grants } from "../../db/schema/grants";
 import { projects, taskAssignees, tasks } from "../../db/schema/work";
@@ -79,6 +80,43 @@ describe("Mis tareas", () => {
     expect(titles(jp.groups.overdue)).toEqual(["Del domingo"]);
     expect(titles(jp.groups.today)).toEqual(["Del lunes"]);
     expect(titles(jp.groups.week)).toEqual(["Del domingo siguiente"]);
+  });
+
+  test("can.focus-needs-edit: dice a cuáles puede dedicar foco, con lo asignado de solo lectura en su sitio", async () => {
+    const guest = (await newAccount(db, "foco")).id;
+    const [read, comment, edit] = await Promise.all(
+      ["Solo la ve", "La comenta", "La edita"].map((title) => assigned(guest, { title })),
+    );
+    const workspaceId = world.workspaces.foc;
+    await db.insert(member).values({ organizationId: workspaceId, userId: guest, role: "guest" });
+    await db.insert(grants).values(
+      [
+        { task: read!, level: "view" },
+        { task: comment!, level: "comment" },
+        { task: edit!, level: "edit" },
+      ].map(({ task, level }) => ({
+        userId: guest,
+        workspaceId,
+        resourceType: "task",
+        resourceId: task.id,
+        level,
+        grantedBy: world.people.owner,
+      })),
+    );
+    const focusable = async (actor: Actor) =>
+      Object.fromEntries(
+        (await myTasks(db, { actor, workspaceId })).groups.none.map((t) => [t.title, t.focusable]),
+      );
+    const wanted = { "Solo la ve": false, "La comenta": false, "La edita": true };
+    expect(await focusable(session(guest))).toEqual(wanted);
+    expect(await focusable({ ...token(guest), scopes: ["read", "pomodoro"] } as Actor)).toEqual(
+      wanted,
+    );
+    const reader = await focusable({ ...token(guest), scopes: ["read"] } as Actor);
+    expect(Object.values(reader)).toEqual([false, false, false]);
+    const me = await person("Europe/Madrid");
+    await assigned(me, { title: "De un miembro" });
+    expect(await focusable(session(me))).toEqual({ "De un miembro": true });
   });
 
   test("trae lo público de los asignados de lo devuelto, y de nadie más", async () => {

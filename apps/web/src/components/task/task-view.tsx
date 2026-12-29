@@ -45,6 +45,7 @@ const NOTHING: TaskDetail["allowed"] = {
   createTags: false,
   transfer: false,
   repeat: false,
+  focus: false,
   restore: false,
   share: false,
 };
@@ -297,7 +298,7 @@ export function TaskView({
           </EditableLine>
           {task.trashed || trashing ? null : (
             <div className="flex flex-wrap items-start gap-2">
-              <FocusOnTask taskId={taskId} archived={task.archived} />
+              <FocusOnTask taskId={taskId} allowed={task.allowed.focus} />
               {/* En un proyecto archivado ya no se empieza a observar nada. */}
               {task.archived && !task.watching ? null : (
                 <Button

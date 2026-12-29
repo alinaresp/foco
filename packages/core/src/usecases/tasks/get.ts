@@ -79,6 +79,8 @@ export interface TaskDetail {
     transfer: boolean;
     /** De ella saldrán otras: hace falta escribir en el proyecto, y no ser una subtarea. */
     repeat: boolean;
+    /** Dedicarle foco: no basta con leerla (PRD DP-32). */
+    focus: boolean;
     /** Está en la papelera y puede volver; una subtarea, no antes que su padre. */
     restore: boolean;
     /** Ver y dar accesos a invitados: owner y admin, con sesión (PRD §6.4). */
@@ -254,6 +256,7 @@ export const getTask = readUseCase(
         // Lo mismo que crear una subtarea: escribir en el proyecto y no ser una de ellas.
         transfer: write && addSubtask,
         repeat: write && addSubtask,
+        focus: live && (await can(tx, actor, "task.focus", task)),
         restore: task.trashed && mayWrite && !parentTrashed,
         // En un proyecto archivado se ven y se revocan los accesos; darlos lo rechaza `core`.
         share:

@@ -9,8 +9,14 @@
 // movimiento con la tarea ya bloqueada esperaría la columna que un borrado de columna tiene, y el
 // borrado esperaría la tarea: un ciclo que ningún test puede forzar (no hay sentencia entre ambos
 // bloqueos donde abrir la ventana), por eso queda escrito aquí.
-import { and, eq, ne, or, type SQL, sql } from "drizzle-orm";
-import { type Actor, authorize, type ResolvedResource } from "../auth/can";
+import { and, eq, inArray, ne, or, type SQL, sql } from "drizzle-orm";
+import {
+  type Action,
+  type Actor,
+  authorize,
+  guestLevels,
+  type ResolvedResource,
+} from "../auth/can";
 import type { Tx } from "../db/client";
 import { member, organization } from "../db/schema/auth";
 import { grants } from "../db/schema/grants";
@@ -33,10 +39,12 @@ export const TASK_KEY = /^([A-Za-z]{2,5})-([1-9]\d{0,8})$/;
  * Algún grant del usuario alcanza la fila de `tasks` de la consulta (con `boards` unida): sobre su
  * proyecto, ella o su padre. Es la regla de lectura de un guest en `can()`, como filtro SQL para
  * resolver y listar sin traer lo que luego se descartaría; `can()` sigue decidiendo (TRD D49).
+ * Con una acción, solo los grants cuyo nivel la permite.
  */
-export function guestGrantReaches(userId: string): SQL {
-  return sql`EXISTS (SELECT 1 FROM ${grants} WHERE ${grants.userId} = ${userId}
+export function guestGrantReaches(userId: string, action: Action = "task.read"): SQL<boolean> {
+  return sql<boolean>`EXISTS (SELECT 1 FROM ${grants} WHERE ${grants.userId} = ${userId}
     AND ${grants.workspaceId} = ${tasks.workspaceId}
+    AND ${inArray(grants.level, guestLevels(action))}
     AND ((${grants.resourceType} = 'project' AND ${grants.resourceId} = ${boards.projectId})
       OR (${grants.resourceType} = 'task'
         AND ${grants.resourceId} IN (${tasks.id}, ${tasks.parentId}))))`;

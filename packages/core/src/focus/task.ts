@@ -1,5 +1,5 @@
-// La tarea a la que se liga un foco: cualquiera que el actor pueda leer y no esté en la papelera ni en
-// un proyecto archivado, que es de solo lectura (PRD §7).
+// La tarea a la que se liga un foco: cualquiera que el actor pueda trabajar (un guest, con `edit`: PRD DP-32)
+// y no esté en la papelera ni en un proyecto archivado, que es de solo lectura (PRD §7).
 import { type Actor, authorize } from "../auth/can";
 import type { Tx } from "../db/client";
 import { Conflict } from "../errors";
@@ -24,7 +24,7 @@ class Moved extends Error {
  * bloquearlo no se vería un archivado a medio confirmar. */
 export async function taskToFocus(tx: Tx, actor: Actor, ref: string): Promise<ResolvedTask> {
   const found = await resolveTask(tx, ref, undefined, actor);
-  await authorize(tx, actor, "task.read", found);
+  await authorize(tx, actor, "task.focus", found);
   let { projectId } = found;
   for (let move = 0; move < MAX_MOVES; move++) {
     try {
@@ -45,8 +45,8 @@ async function lockedTask(
 ): Promise<ResolvedTask> {
   const project = await resolveProject(tx, projectId, "share");
   const task = await resolveTask(tx, taskId, "share");
-  // Antes de seguirla: quien ya no puede leerla no espera a nada de su proyecto nuevo.
-  await authorize(tx, actor, "task.read", task);
+  // Antes de seguirla: quien ya no tiene acceso no espera a nada de su proyecto nuevo.
+  await authorize(tx, actor, "task.focus", task);
   if (task.trashed) throw new Conflict("task_trashed");
   if (task.projectId !== project.projectId) throw new Moved(task.projectId);
   if (project.archived) throw new Conflict("project_archived");

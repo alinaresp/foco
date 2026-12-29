@@ -224,6 +224,24 @@ describe("can.guest-without-grant-denied", () => {
   });
 });
 
+describe("can.focus-needs-edit", () => {
+  test("owner, admin y member dedican foco a cualquier tarea; un guest, solo a la que edita", async () => {
+    for (const who of ["owner", "admin", "member", "guestEdit"] as const) {
+      expect(await can(tx(), as(who), "task.focus", r.taskInProject)).toBe(true);
+      expect(await can(tx(), as(who), "task.focus", r.subtask)).toBe(true);
+    }
+    for (const who of ["guestView", "guestComment"] as const) {
+      // La ve: se le dice que no puede, no que no existe.
+      await expect(authorize(tx(), as(who), "task.focus", r.taskInProject)).rejects.toBeInstanceOf(
+        Forbidden,
+      );
+    }
+    await expect(
+      authorize(tx(), as("guestEdit"), "task.focus", r.taskInOtherProject),
+    ).rejects.toBeInstanceOf(NotFound);
+  });
+});
+
 describe("can.no-membership-denied-even-with-grant", () => {
   test("un grant huérfano, sin membresía en el workspace, no da acceso", async () => {
     await inRollback(async (t) => {
@@ -399,6 +417,14 @@ describe("tokens y actores especiales", () => {
       false,
     );
     expect(await can(tx(), token(guestNone, ["pomodoro"]), "pomodoro.use", r.account)).toBe(true);
+  });
+
+  test("task.focus: con token basta el scope pomodoro; editar no lo da", async () => {
+    const owner = world.people.owner;
+    expect(await can(tx(), token(owner, ["pomodoro"]), "task.focus", r.taskInProject)).toBe(true);
+    expect(await can(tx(), token(owner, ["read", "write"]), "task.focus", r.taskInProject)).toBe(
+      false,
+    );
   });
 
   test("system salta can; una automatización solo actúa en su workspace", async () => {

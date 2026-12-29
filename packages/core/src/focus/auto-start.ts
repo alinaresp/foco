@@ -4,7 +4,7 @@ import { and, desc, eq } from "drizzle-orm";
 import type { Actor } from "../auth/can";
 import type { Tx } from "../db/client";
 import { pomodoroSessions } from "../db/schema/focus";
-import { Conflict, NotFound } from "../errors";
+import { Conflict, Forbidden, NotFound } from "../errors";
 import type { WriteContext } from "../usecases/define";
 import type { ResolvedTask } from "../work/tasks";
 import { stepAfter } from "./cycle";
@@ -13,7 +13,7 @@ import { focusSettings } from "./settings";
 import { taskToFocus } from "./task";
 import type { SessionKind } from "./values";
 
-/** La tarea del foco al que siguió el descanso, si la cuenta aún puede leerla y no está en la
+/** La tarea del foco al que siguió el descanso, si la cuenta aún puede dedicárselo y no está en la
  * papelera ni en un proyecto archivado: el siguiente foco sigue con ella. */
 async function taskToContinue(tx: Tx, rest: StoredSession): Promise<ResolvedTask | null> {
   if (rest.cycleIndex === 0) return null;
@@ -35,7 +35,9 @@ async function taskToContinue(tx: Tx, rest: StoredSession): Promise<ResolvedTask
   try {
     return await taskToFocus(tx, actor, focus.taskId);
   } catch (error) {
-    if (error instanceof NotFound || error instanceof Conflict) return null;
+    if (error instanceof NotFound || error instanceof Forbidden || error instanceof Conflict) {
+      return null;
+    }
     throw error;
   }
 }
