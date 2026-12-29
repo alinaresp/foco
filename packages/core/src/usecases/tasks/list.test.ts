@@ -121,6 +121,48 @@ describe("listar tareas de un tablero", () => {
     expect(await titles({ sort: "title" })).toEqual(["alfa", "Bravo", "Charlie", "Delta"]);
   });
 
+  test("dates.overdue-counts-time: el filtro cuenta la hora y no trae lo terminado como vencido", async () => {
+    const other = await addBoard(db, {
+      workspaceId: world.workspaces.foc,
+      projectId: world.resources.project,
+    });
+    const add = (title: string, dueDate: string, dueTime: string | null, done = false) =>
+      addTask(db, {
+        workspaceId: world.workspaces.foc,
+        boardId: other.boardId,
+        columnId: done ? other.columns.done : other.columns.active,
+        title,
+        dueDate,
+        ...(dueTime === null ? {} : { dueTime }),
+      });
+    // NOW son las 12:00 en UTC.
+    await add("Ayer", "2026-12-20", null);
+    await add("A las doce", "2026-12-21", "12:00");
+    await add("Un minuto después", "2026-12-21", "12:01");
+    await add("Sin hora", "2026-12-21", null);
+    await add("Hecha ayer", "2026-12-20", null, true);
+    await add("Hecha a las nueve", "2026-12-21", "09:00", true);
+    const groups = async (query?: TaskListQuery) => {
+      const actor = session(world.people.member);
+      const { tasks } = await listTasks(db, {
+        actor,
+        boardId: other.boardId,
+        now: NOW,
+        ...(query ? { query } : {}),
+      });
+      return Object.fromEntries(tasks.map((task) => [task.title, task.dueGroup]));
+    };
+    const overdue = { Ayer: "overdue", "A las doce": "overdue" } as const;
+    const today = {
+      "Un minuto después": "today",
+      "Sin hora": "today",
+      "Hecha a las nueve": "today",
+    } as const;
+    expect(await groups({ due: ["overdue"] })).toEqual(overdue);
+    expect(await groups({ due: ["today"] })).toEqual(today);
+    expect(await groups()).toEqual({ ...overdue, ...today, "Hecha ayer": "past" });
+  });
+
   test("por fecha descendente, la hora también desciende; sin fecha ni hora, al final", async () => {
     const other = await addBoard(db, {
       workspaceId: world.workspaces.foc,

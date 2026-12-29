@@ -485,7 +485,8 @@
     "due": {
       "overdue": "Vencida",
       "today": "Hoy",
-      "upcoming": "Vence"
+      "upcoming": "Vence",
+      "past": "Vencía"
     },
     "subtasks": "Subtareas hechas",
     "checklist": "Ítems de checklist hechos",

@@ -1,5 +1,5 @@
 // Los campos de una tarea tal como se escriben en la terminal y como se leen en ella.
-import { DUE_GROUPS, type DueGroup } from "@foco/core/task-list";
+import { DUE_GROUPS, type TaskDueGroup } from "@foco/core/task-list";
 import { type Command, Option } from "commander";
 import { CliError, EXIT } from "./errors";
 import type { Io } from "./io";
@@ -107,7 +107,7 @@ export const priorityName = (priority: string): string =>
 export function dueText(task: {
   dueDate: string | null;
   dueTime: string | null;
-  dueGroup: DueGroup;
+  dueGroup: TaskDueGroup;
 }): string {
   if (task.dueDate === null) return "";
   const day = task.dueGroup === "today" ? "hoy" : task.dueDate;

@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { organization } from "../db/schema/auth";
 import { tasks } from "../db/schema/work";
 import type { CardExtras } from "./cards";
-import type { DueGroup } from "../schemas/task-list";
+import type { TaskDueGroup } from "../schemas/task-list";
 
 /** `HH:MM`, como se guarda: Postgres devuelve un `time` con segundos. */
 const hourAndMinute = (column: typeof tasks.startTime | typeof tasks.dueTime) =>
@@ -41,5 +41,5 @@ export interface TaskCard extends CardExtras {
   dueDate: string | null;
   dueTime: string | null;
   estimateMinutes: number | null;
-  dueGroup: DueGroup;
+  dueGroup: TaskDueGroup;
 }

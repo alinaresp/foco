@@ -22,8 +22,8 @@ import {
 } from "../../db/schema/work";
 import { NotFound } from "../../errors";
 import { dedicatedMs } from "../../focus/history";
-import { accountCalendar, dueGroup } from "../../work/calendar";
-import type { DueGroup } from "../../schemas/task-list";
+import { accountCalendar, dueGroup, isFinished } from "../../work/calendar";
+import type { TaskDueGroup } from "../../schemas/task-list";
 import { resolveProject } from "../../work/resolve";
 import { personFields, readersOf, type TaskPerson } from "../../work/people";
 import { dependenciesOf, type TaskDependency } from "../../work/dependencies";
@@ -54,7 +54,7 @@ export interface TaskDetail {
   startTime: string | null;
   dueDate: string | null;
   dueTime: string | null;
-  dueGroup: DueGroup;
+  dueGroup: TaskDueGroup;
   estimateMinutes: number | null;
   /** Tiempo dedicado: los focos completados de todas las cuentas, en milisegundos. */
   dedicatedMs: number;
@@ -235,7 +235,10 @@ export const getTask = readUseCase(
       startTime: shortTime(row.startTime),
       dueDate: row.dueDate,
       dueTime: shortTime(row.dueTime),
-      dueGroup: dueGroup(row.dueDate, calendar),
+      dueGroup: dueGroup(
+        { ...row, finished: isFinished(columnOf(task.columnId)?.category) },
+        calendar,
+      ),
       estimateMinutes: row.estimateMinutes,
       dedicatedMs: await dedicatedMs(tx, task.taskId),
       trashed: task.trashed,

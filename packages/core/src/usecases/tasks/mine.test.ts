@@ -36,7 +36,13 @@ async function person(timezone: string) {
 
 async function assigned(
   userId: string,
-  fields: { title: string; dueDate?: string; parentId?: string; columnId?: string },
+  fields: {
+    title: string;
+    dueDate?: string;
+    dueTime?: string;
+    parentId?: string;
+    columnId?: string;
+  },
 ) {
   const { boardId, columns: c } = world.work.boards.tablero;
   const t = await addTask(db, {
@@ -117,6 +123,28 @@ describe("Mis tareas", () => {
     const me = await person("Europe/Madrid");
     await assigned(me, { title: "De un miembro" });
     expect(await focusable(session(me))).toEqual({ "De un miembro": true });
+  });
+
+  test("dates.overdue-counts-time: a su hora pasa de Hoy a Vencidas, en la zona de la cuenta", async () => {
+    const cases = [
+      // Las 23:30 del domingo en México y las 14:30 del lunes en Tokio.
+      ["America/Mexico_City", NOW, "2026-12-20", "23:30", "23:31"],
+      ["Asia/Tokyo", NOW, "2026-12-21", "14:30", "14:31"],
+      // Las 3:00 de Madrid, recién cambiada la hora: las 2:30 no existen y valen las 3:30.
+      ["Europe/Madrid", Temporal.Instant.from("2026-03-29T01:00Z"), "2026-03-29", "01:59", "02:30"],
+    ] as const;
+    for (const [zone, now, dueDate, passed, next] of cases) {
+      const me = await person(zone);
+      await assigned(me, { title: "Ya", dueDate, dueTime: passed });
+      await assigned(me, { title: "Casi", dueDate, dueTime: next });
+      const { groups } = await myTasks(db, {
+        actor: session(me),
+        workspaceId: world.workspaces.foc,
+        now,
+      });
+      expect([titles(groups.overdue), titles(groups.today)]).toEqual([["Ya"], ["Casi"]]);
+      expect(groups.overdue[0]!.dueGroup).toBe("overdue");
+    }
   });
 
   test("trae lo público de los asignados de lo devuelto, y de nadie más", async () => {

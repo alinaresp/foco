@@ -252,7 +252,7 @@ export { MAX_ITEMS_PER_CHECKLIST } from "./work/task-limits";
 export { COLUMN_CATEGORIES, columnCategory, TASK_PRIORITIES, taskPriority } from "./work/values";
 export type { ColumnCategory, TaskPriority } from "./work/values";
 export { DUE_GROUPS, taskListQuery, TASK_SORTS } from "./schemas/task-list";
-export type { DueGroup, TaskListQuery } from "./schemas/task-list";
+export type { DueGroup, TaskDueGroup, TaskListQuery } from "./schemas/task-list";
 export {
   createAttemptLimiter,
   createSessionLimiter,

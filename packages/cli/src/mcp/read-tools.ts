@@ -109,7 +109,9 @@ export function readTools(add: AddTool): void {
       due: z
         .enum(DUE_CHOICES)
         .optional()
-        .describe("Vencidas (overdue), de hoy (today) o del resto de la semana (week)."),
+        .describe(
+          "Vencidas y sin terminar (overdue), de hoy (today) o del resto de la semana (week).",
+        ),
       project,
       board: ref("Nombre o id de un tablero.").optional(),
       column: ref("Nombre o id de una columna.").optional(),

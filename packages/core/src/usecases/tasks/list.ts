@@ -22,7 +22,7 @@ import { type Actor, authorize, can } from "../../auth/can";
 import { organization } from "../../db/schema/auth";
 import { boards, columns, projects, taskAssignees, tasks, taskTags } from "../../db/schema/work";
 import { Invalid, NotFound } from "../../errors";
-import { accountCalendar, dueGroup, dueSql } from "../../work/calendar";
+import { accountCalendar, dueGroup, dueSql, isFinished } from "../../work/calendar";
 import { cardExtras } from "../../work/cards";
 import { blocksAmong } from "../../work/dependencies";
 import { fieldValuesOf } from "../../work/fields";
@@ -241,6 +241,7 @@ export const listTasks = readUseCase(
         hidden.set(columnId, total - page.filter((row) => row.columnId === columnId).length);
       }
     }
+    const categories = new Map(boardColumns.map(({ id, category }) => [id, category]));
     const extras = await cardExtras(
       tx,
       input.actor,
@@ -268,7 +269,10 @@ export const listTasks = readUseCase(
       tasks: page.map((row) => ({
         ...row,
         ...extras.get(row.id)!,
-        dueGroup: dueGroup(row.dueDate, calendar),
+        dueGroup: dueGroup(
+          { ...row, finished: isFinished(categories.get(row.columnId ?? "")) },
+          calendar,
+        ),
       })),
       fieldValues: await fieldValuesOf(
         tx,

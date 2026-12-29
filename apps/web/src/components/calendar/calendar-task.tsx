@@ -1,5 +1,5 @@
-// Una tarea en un día del calendario o de la agenda: su columna, su hora y su título. Vencida y sin
-// terminar se marca con color y con palabras.
+// Una tarea en un día del calendario o de la agenda: su columna, su hora y su título. Vencida se
+// marca con color y con palabras.
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import type { MouseEvent } from "react";
@@ -19,7 +19,7 @@ export function CalendarTask({
   onClick?: (event: MouseEvent) => void;
 }) {
   const t = useTranslations("board");
-  const late = card.dueGroup === "overdue" && category !== "done" && category !== "closed";
+  const late = card.dueGroup === "overdue";
   return (
     <Link
       id={cardLinkId(card.key)}

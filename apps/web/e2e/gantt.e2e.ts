@@ -361,6 +361,8 @@ test("calendar.drag-without-permission (gantt)", async ({ page, browser }) => {
   await expect
     .poll(async () => (await guest.request.get("/api/auth/get-session")).text())
     .toContain("zanja");
+  // Tras confirmar, la página se va sola a su inicio: sin esperarla, cortaría la siguiente navegación.
+  await guest.waitForURL((address) => !address.pathname.startsWith("/verificar"));
   await mutate(guest, "invitations.accept", { invitationId });
   await guest.goto(`${url}?vista=gantt`);
   await expect(bar(guest, taskId)).toBeInViewport();
