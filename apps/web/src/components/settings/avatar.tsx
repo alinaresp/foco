@@ -13,7 +13,7 @@ export function Avatar({
   const box = size === "small" ? "size-7 text-xs" : "size-10 text-sm";
   if (image !== null) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element -- imagen de un dominio cualquiera
+      // eslint-disable-next-line @next/next/no-img-element -- la foto de una cuenta, sin tamaños que optimizar
       <img
         src={image}
         alt=""

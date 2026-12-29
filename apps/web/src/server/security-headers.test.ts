@@ -16,6 +16,8 @@ test("web.security-headers: solo ejecuta los scripts con el nonce, y nadie enmar
   expect(policy.get("default-src")).toEqual(["'self'"]);
   expect(policy.get("script-src")).toEqual(["'self'", "'nonce-abc'", "'strict-dynamic'"]);
   expect(policy.get("style-src")).toEqual(["'self'", "'nonce-abc'"]);
+  // adv.avatar.external-image: ni una imagen de otra web.
+  expect(policy.get("img-src")).toEqual(["'self'", "data:"]);
   for (const none of ["object-src", "frame-src", "base-uri", "frame-ancestors"]) {
     expect(policy.get(none)).toEqual(["'none'"]);
   }

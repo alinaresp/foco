@@ -273,38 +273,25 @@ const identityOf = (account: { email: string } & Record<string, unknown>) => ({
   handle: typeof account["handle"] === "string" ? account["handle"] : undefined,
 });
 
-/** Longitudes máximas de lo que va en la cookie de sesión cacheada (y en la base). */
-const PROFILE_LIMITS = { name: 100, image: 2048 } as const;
-
-/** Avatar: solo una URL `https:` en ASCII imprimible, que JSON no escapa (la cookie cacheada no
- * crece más allá de su longitud) y sin credenciales. */
-function isAvatarUrl(value: string): boolean {
-  if (!/^[\x21-\x7e]+$/.test(value)) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && url.username === "" && url.password === "";
-  } catch {
-    return false;
-  }
-}
+/** Largo máximo del nombre: va en la cookie de sesión cacheada, además de en la base. */
+const NAME_MAX = 100;
 
 /** Handle, zona horaria, nombre e imagen del cuerpo, al registrarse o al editar la cuenta. */
 function checkProfile(body: Record<string, unknown>, required: boolean) {
   const reject400 = (field: string) =>
     reject("BAD_REQUEST", `INVALID_${field.toUpperCase()}`, `Invalid ${field}`);
+  // Sin fotos mientras Foco no las guarde: una de otra web le diría quién la ve y desde qué IP (D91).
+  if (body["image"] !== undefined && body["image"] !== null) throw reject400("image");
   // El nombre nunca se borra: `null` llegaría a la base como error.
-  if ("name" in body && body["name"] === null) throw reject400("name");
-  for (const [field, max] of Object.entries(PROFILE_LIMITS)) {
-    const value = body[field];
-    if (value === undefined || value === null) continue;
-    if (
-      typeof value !== "string" ||
-      [...value].length > max ||
-      (field === "name" && (value.trim() === "" || hasControlOrDirection(value))) ||
-      (field === "image" && !isAvatarUrl(value))
-    ) {
-      throw reject400(field);
-    }
+  const name = body["name"];
+  if (
+    name !== undefined &&
+    (typeof name !== "string" ||
+      [...name].length > NAME_MAX ||
+      name.trim() === "" ||
+      hasControlOrDirection(name))
+  ) {
+    throw reject400("name");
   }
   if ((required || "handle" in body) && !handleSchema.safeParse(body["handle"]).success) {
     throw reject("BAD_REQUEST", "INVALID_HANDLE", "Invalid handle");
