@@ -5,6 +5,7 @@ import {
   and,
   asc,
   between,
+  desc,
   eq,
   exists,
   isNull,
@@ -17,7 +18,7 @@ import {
 } from "drizzle-orm";
 import { CronExpressionParser } from "cron-parser";
 import type { Db, Tx } from "../db/client";
-import { automationDueTasks, automations } from "../db/schema/automations";
+import { automationDueTasks, automationRuns, automations } from "../db/schema/automations";
 import { customFieldDefs, customFieldValues } from "../db/schema/fields";
 import { user } from "../db/schema/auth";
 import { boards, columns, projects, tasks, taskTags } from "../db/schema/work";
@@ -239,6 +240,16 @@ export function fireAutomation(
               ),
             ),
           );
+    // Con más tareas que el tope, cada vez las que más llevan esperando: ninguna se queda sin turno. Un
+    // intento fallido también lo gasta (DP-30). Los ids de las ejecuciones van en orden de tiempo.
+    const lastRun = tx
+      .select({ id: automationRuns.id })
+      .from(automationRuns)
+      .where(
+        and(eq(automationRuns.automationId, automation.id), eq(automationRuns.taskId, tasks.id)),
+      )
+      .orderBy(desc(automationRuns.id))
+      .limit(1);
     const query = tx
       .select({
         taskId: tasks.id,
@@ -260,7 +271,7 @@ export function fireAutomation(
           ...rule.conditions.map((condition) => holdsSql(tx, projectId, condition)),
         ),
       )
-      .orderBy(asc(tasks.id));
+      .orderBy(...(trigger === "schedule" ? [sql`${lastRun} ASC NULLS FIRST`] : []), asc(tasks.id));
     const rows =
       trigger === "schedule"
         ? await query.limit(TASKS_PER_FIRING)
