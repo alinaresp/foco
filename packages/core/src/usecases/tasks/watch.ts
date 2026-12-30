@@ -1,4 +1,4 @@
-// Observar una tarea o dejar de hacerlo (PRD §7.2): cada cual por sí, con poder leerla. Dejar de
+// Observar una tarea o dejar de hacerlo (PRD §8.1): cada cual por sí, con poder leerla. Dejar de
 // observar vale también en la papelera o en un proyecto archivado; empezar, no.
 import { and, eq } from "drizzle-orm";
 import { type Actor, authorize } from "../../auth/can";

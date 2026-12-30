@@ -1,4 +1,4 @@
-// Tags del workspace (PRD §7.2): crear y renombrar. Ponerlos y quitarlos va por `tasks`.
+// Tags del workspace (PRD §8.1): crear y renombrar. Ponerlos y quitarlos va por `tasks`.
 import { createTag, renameTag } from "@foco/core";
 import { z } from "zod";
 import { router, writeProcedure } from "../trpc";

@@ -1,4 +1,4 @@
-// Comentarios de una tarea (PRD §7.2, FLUJO §18). Un token los lista y los crea (PRD §16); editar y
+// Comentarios de una tarea (PRD §8.1, FLUJO §18). Un token los lista y los crea (PRD §16); editar y
 // borrar, solo con sesión.
 import { createComment, deleteComment, listComments, updateComment } from "@foco/core";
 import { MAX_ATTACHMENTS } from "@foco/core/attachment-forms";

@@ -1,4 +1,4 @@
-// Lo que lleva 30 días en la papelera se elimina para siempre (PRD §8.4). Lo hace el sistema, por tandas.
+// Lo que lleva 30 días en la papelera se elimina para siempre (PRD §8.3). Lo hace el sistema, por tandas.
 import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { inUuids } from "../../db/in-uuids";

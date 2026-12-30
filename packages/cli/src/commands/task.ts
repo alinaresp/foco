@@ -1,5 +1,5 @@
 // `foco task`: todo lo que se hace con una tarea, por su clave (`FOC-42`) o su UUID, sin salir de la
-// terminal (PRD §16). Una clave ya dice su workspace, aunque el activo sea otro (PRD §5.6).
+// terminal (PRD §16). Una clave ya dice su workspace, aunque el activo sea otro (PRD §5.5).
 import { type DependencyKind, dependencyKind } from "@foco/core/dependency-forms";
 import { type Command, Option } from "commander";
 import { CliError, EXIT } from "../errors";

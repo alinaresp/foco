@@ -1,4 +1,4 @@
-// Editar los campos de una tarea (PRD §7.2): título, descripción, prioridad, fechas y estimación.
+// Editar los campos de una tarea (PRD §8.1): título, descripción, prioridad, fechas y estimación.
 // Quien tiene `task.write` sobre ella: owner, admin, member y guests con grant `edit` del proyecto o
 // de la tarea (o de su padre). Ni en la papelera ni en un proyecto archivado.
 import { eq } from "drizzle-orm";

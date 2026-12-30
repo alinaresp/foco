@@ -1,4 +1,4 @@
-// Adjuntos sin publicar (PRD §7.2). Se suben y se descargan por su ruta (`../attachments.ts`) y se
+// Adjuntos sin publicar (PRD §8.1). Se suben y se descargan por su ruta (`../attachments.ts`) y se
 // publican con su comentario; aquí solo se quitan antes.
 import { removeAttachment } from "@foco/core";
 import { z } from "zod";

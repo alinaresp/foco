@@ -1,4 +1,4 @@
-// Fijar los asignados de una tarea (PRD §7.2): quien tiene `task.write`. Solo se asigna a quien
+// Fijar los asignados de una tarea (PRD §8.1): quien tiene `task.write`. Solo se asigna a quien
 // puede leer la tarea; cualquier otro id (de otro workspace, sin grant que la cubra, inventado o mal
 // formado) no existe (idor.set-assignees-non-member), tampoco si ya estaba asignado y perdió el
 // acceso. Quitar a alguien no exige que lo conserve.

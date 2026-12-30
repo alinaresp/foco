@@ -1,6 +1,6 @@
 "use client";
 
-// Los comentarios de la tarea (PRD §7.2, FLUJO §18): hilos de un nivel, de los más antiguos a los más
+// Los comentarios de la tarea (PRD §8.1, FLUJO §18): hilos de un nivel, de los más antiguos a los más
 // recientes, con los anteriores tras «Ver anteriores». Se releen con cada aviso del tiempo real, como
 // la tarea. Qué se puede hacer con cada uno lo dice la API.
 import type { CommentThread, TaskComment, TaskDetail } from "@foco/core";

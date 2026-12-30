@@ -1,5 +1,5 @@
 // Resolución de recursos desde la base (TRD §6): `can()` nunca recibe un workspace deducido de lo
-// que manda el cliente. Proyectos y tareas se resuelven igual cuando existan sus tablas (F1).
+// que manda el cliente. Los proyectos y las tareas se resuelven en `work/`.
 import { eq, sql } from "drizzle-orm";
 import type { Tx } from "../db/client";
 import { organization } from "../db/schema/auth";

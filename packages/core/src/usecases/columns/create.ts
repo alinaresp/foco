@@ -1,4 +1,4 @@
-// Crear una columna al final del tablero (PRD §6.4): owner y admin.
+// Crear una columna al final del tablero (PRD §7.4): owner y admin.
 import { generateKeyBetween } from "fractional-indexing";
 import type { Actor } from "../../auth/can";
 import { columns } from "../../db/schema/work";

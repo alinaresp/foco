@@ -270,7 +270,7 @@ export const eventPayloads = {
     title: z.string().min(1),
     subtasks: z.number().int().nonnegative(),
   }),
-  // Eliminada para siempre, a mano o a los 30 días (PRD §8.4). `subtasks`, las que se fueron con ella;
+  // Eliminada para siempre, a mano o a los 30 días (PRD §8.3). `subtasks`, las que se fueron con ella;
   // `parentId`, el padre que se queda si era una subtarea: ya no hay fila en la que mirarlo.
   "task.purged": z.strictObject({
     title: z.string().min(1),

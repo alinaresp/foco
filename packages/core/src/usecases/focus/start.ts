@@ -1,6 +1,6 @@
 // Iniciar una sesión de foco (con o sin tarea) o un descanso (PRD §10). Una sola activa por cuenta:
 // el índice único de la base decide entre dos inicios a la vez (adv.pomodoro.concurrent-start).
-// Ligarla a una tarea exige poder leerla; una sin acceso no existe.
+// Ligarla a una tarea exige `task.focus` (DP-32); una sin acceso no existe.
 import type { Actor } from "../../auth/can";
 import { Conflict, Forbidden, Invalid } from "../../errors";
 import { eventActor } from "../../events/actor";

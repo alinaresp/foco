@@ -14,8 +14,8 @@
 // - De los de foco, por el canal de su tarea solo sale que cambió su tiempo dedicado
 //   (`task.time_changed`), sin de quién es la sesión (PRD DP-20).
 // - Los eventos que llevan invitaciones, grants o roles de otros solo llegan a quien gestiona personas
-//   (DP-06), y a la cuenta cuyo rol cambió, `member.own_role_changed`; las altas y bajas llegan a todos, pero sin el rol a quien no gestiona personas (PRD
-//   §6.3.4).
+//   (DP-06), y a la cuenta cuyo rol cambió, `member.own_role_changed`; las altas y bajas llegan a
+//   todos, pero sin el rol a quien no gestiona personas (PRD §6.3.5).
 // - Un guest no recibe los ids de los contenedores que no puede leer, como en `tasks.get` (D56), ni qué
 //   campo personalizado cambió en un proyecto que no puede leer, ni con qué tarea es una dependencia.
 // - `user:<id>`: `workspace.deleted` llega a cada exmiembro proyectado, sin la lista de miembros; y los

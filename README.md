@@ -188,7 +188,7 @@ En `main` no se usa el rebase porque crearía otra vez los mismos commits y las 
 ## Despliegue en Coolify
 
 1. En Coolify, crea un recurso **PostgreSQL** con la versión que fija el [TRD §4](docs/TRD.md#4-stack-y-versiones) y copia su URL interna.
-2. Crea una aplicación **Docker Compose** desde el repositorio de GitHub, rama `main`, archivo `compose.coolify.yml`. El primer despliegue (F0-T22) se hace desde la rama del hito, porque `main` aún no tiene ese archivo; al cerrar F0 y fusionar a `main`, se cambia la rama a `main` y se vuelve a comprobar `/api/health`.
+2. Crea una aplicación **Docker Compose** desde el repositorio de GitHub, rama `main`, archivo `compose.coolify.yml`.
 3. En **Advanced › Docker compose › Predefined network**, activa **Connect to predefined network**: sin ella, la aplicación tiene su propia red y no alcanza el recurso Postgres. Coolify puede entonces poner prefijo a los nombres de los servicios; `WORKER_URL` usa `SERVICE_NAME_WORKER`, que Coolify define.
 4. Define las variables obligatorias de la tabla anterior en la aplicación.
 5. Asigna el dominio al servicio `web` (`/`) y el mismo dominio con `/ws` al servicio `worker`. Coolify recorta el prefijo por defecto antes de pasar la petición; da igual, porque el worker acepta las dos formas ([TRD §13](docs/TRD.md#13-despliegue)).

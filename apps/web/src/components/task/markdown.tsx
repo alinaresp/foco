@@ -1,4 +1,4 @@
-// Markdown de una persona (PRD §7.2) pintado sin riesgo (xss.markdown-fixtures): `react-markdown` no
+// Markdown de una persona (PRD §8.1) pintado sin riesgo (xss.markdown-fixtures): `react-markdown` no
 // interpreta HTML (lo muestra como texto), quita los enlaces con protocolos peligrosos, y
 // `rehype-sanitize` deja solo etiquetas y atributos de su lista. Una imagen se muestra como enlace a
 // ella: cargarla sola avisaría a un tercero de quién lee la tarea. Sus títulos empiezan en el nivel del

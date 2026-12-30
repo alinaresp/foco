@@ -1,4 +1,4 @@
-// Los archivos subidos pasan a ser de su comentario (PRD §7.2): todos o ninguno, y solo los que esa
+// Los archivos subidos pasan a ser de su comentario (PRD §8.1): todos o ninguno, y solo los que esa
 // persona subió a esa tarea y no están ya en otro (idor.attach-foreign-upload).
 import { and, eq, isNull } from "drizzle-orm";
 import type { Tx } from "../db/client";

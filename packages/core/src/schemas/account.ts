@@ -10,7 +10,6 @@ import {
   type PasswordProblem,
 } from "../auth/password-policy";
 
-/** Forma del handle (CONTEXT): minúsculas, dígitos y guion bajo, de 3 a 30. */
 /** Cabecera con la que el formulario de alta propone la prueba del alta (D31): la misma en cada
  * envío del formulario, para que dos respuestas solapadas dejen la misma cookie. */
 export const SIGNUP_PROOF_HEADER = "x-foco-signup-proof";

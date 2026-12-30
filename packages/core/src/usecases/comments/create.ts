@@ -1,4 +1,4 @@
-// Comentar una tarea o responder a un comentario suyo (PRD §7.2, FLUJO §18): quien tiene
+// Comentar una tarea o responder a un comentario suyo (PRD §8.1, FLUJO §18): quien tiene
 // `task.comment`. Las respuestas son de un nivel: responder a una respuesta sigue el mismo hilo.
 import { count, eq } from "drizzle-orm";
 import type { Actor } from "../../auth/can";

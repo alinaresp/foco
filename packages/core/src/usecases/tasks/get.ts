@@ -1,4 +1,4 @@
-// Una tarea completa por su UUID o su clave, para `/t/<clave>` (PRD §5.6 y §7.2, FLUJO §9). Se
+// Una tarea completa por su UUID o su clave, para `/t/<clave>` (PRD §5.5 y §8.1, FLUJO §9). Se
 // resuelve en su workspace, esté o no activo (can.resource-workspace-not-active): quien no puede
 // leerla recibe el mismo 404 que por una clave inexistente. Es lo único, con la vista de papelera,
 // que alcanza una tarea en la papelera; entonces es solo de lectura.

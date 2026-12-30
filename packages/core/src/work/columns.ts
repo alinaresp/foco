@@ -1,4 +1,4 @@
-// Contexto común de la gestión de columnas (PRD §6.4, D27): owner y admin (`structure.manage`, nunca
+// Contexto común de la gestión de columnas (PRD §7.4, D27): owner y admin (`structure.manage`, nunca
 // con un token), en un proyecto sin archivar. Bloquea workspace → proyecto → tablero
 // (`FOR NO KEY UPDATE`): los cambios de columnas de un tablero van de uno en uno y esperan a quien
 // crea o mueve tareas en él. Un id de columna ajeno, inexistente o mal formado es `NotFound`.

@@ -45,7 +45,7 @@ import {
   userAdditionalFields,
 } from "./schema-options";
 
-/** Emails de cuenta. Las plantillas y el envío llegan en F0-T10; aquí solo se piden. */
+/** Emails de cuenta. Las plantillas y el envío están en `@foco/email`; aquí solo se piden. */
 export interface AccountMailer {
   verifyEmail(message: { to: string; name: string; url: string }): Promise<void>;
   resetPassword(message: { to: string; name: string; url: string }): Promise<void>;
