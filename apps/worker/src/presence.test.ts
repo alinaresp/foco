@@ -27,6 +27,14 @@ const sees = (client: Client, channel: string, userIds: string[]) =>
       JSON.stringify(userIds.toSorted()),
   );
 
+/** Espera a que haya llegado todo lo que el worker ya le había mandado: el `pong` va detrás. */
+async function caughtUp(client: Client) {
+  const pongs = () => client.messages.filter((m) => m.t === "pong").length;
+  const before = pongs();
+  client.send({ t: "ping" });
+  await client.waitFor(() => pongs() > before);
+}
+
 async function room(key: string, names: [string, string, string]) {
   const [owner, member, guest] = await Promise.all(
     names.map((name) => s.account(`${name}@foco.test`)),
@@ -157,12 +165,15 @@ test("quien pierde el acceso deja de aparecer y de recibir la lista", async () =
   await sees(o, r.task, [r.member.id, r.guest.id]);
   // Sin evento ni aviso (LISTEN no se entera): aun así, la lista siguiente ya no cuenta con él.
   await s.db.execute(sql`DELETE FROM grants WHERE user_id = ${r.guest.id}`);
-  g.messages.length = 0;
   m.send({ t: "presence", channel: r.task, state: "away" });
   await sees(o, r.task, []);
-  expect(g.messages.some((x) => x.t === "presence")).toBe(false);
+  // Una lista que ya se estaba mandando al quitarle el acceso aún puede llegarle; las siguientes, no.
+  await caughtUp(g);
+  g.messages.length = 0;
   m.send({ t: "presence", channel: r.task, state: "here" });
   await sees(o, r.task, [r.member.id]);
+  await caughtUp(g);
+  expect(g.messages.some((x) => x.t === "presence")).toBe(false);
   await removeMember(s.db, { actor: r.owner.actor, workspaceId: r.ws, userId: r.member.id });
   await sees(o, r.task, []);
   for (const client of [o, m, g]) client.close();
