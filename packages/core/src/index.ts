@@ -58,6 +58,7 @@ export { transferOwnership } from "./usecases/workspaces/transfer-ownership";
 export { listMembers } from "./usecases/members/list";
 export type { PeopleList } from "./usecases/members/list";
 export { removeMember } from "./usecases/members/remove";
+export { leaveWorkspace } from "./usecases/members/leave";
 export { changeMemberRole } from "./usecases/members/change-role";
 export { listAccess } from "./usecases/grants/list";
 export type { AccessList, AccessPerson } from "./usecases/grants/list";

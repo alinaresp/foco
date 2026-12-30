@@ -1,7 +1,8 @@
 "use client";
 
-// Ajustes › General: renombrar (owner y admin), ver la clave y la dirección, y borrar el workspace
-// escribiendo su clave (solo el owner). Lo que se muestra lo decide `allowed`, que viene de `core`.
+// Ajustes › General: renombrar (owner y admin), ver la clave y la dirección, salir (todos menos el
+// owner) y borrar el workspace escribiendo su clave (solo el owner). Lo que se muestra lo decide
+// `allowed`, que viene de `core`.
 import type { WorkspaceSettings } from "@foco/core";
 import { useMutation } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
@@ -11,6 +12,7 @@ import { FormMessage } from "../../../../../components/account/account-shell";
 import { useHydrated } from "../../../../../components/account/use-hydrated";
 import { apiError } from "../../../../../components/api/errors";
 import { useTRPC } from "../../../../../components/api/trpc";
+import { LeaveWorkspace } from "../../../../../components/settings/leave-workspace";
 import { Button } from "../../../../../components/ui/button";
 import { TextField } from "../../../../../components/ui/text-field";
 
@@ -103,6 +105,17 @@ export function GeneralSettings({ settings, host }: { settings: WorkspaceSetting
             {`${host}/w/${settings.slug}`}
           </dd>
         </dl>
+      </section>
+
+      <section className="flex flex-col gap-4" aria-labelledby="general-salir">
+        <h2 id="general-salir" className="text-xl font-semibold">
+          {t("leaveTitle")}
+        </h2>
+        {settings.allowed.leave ? (
+          <LeaveWorkspace workspace={settings} />
+        ) : (
+          <p className="text-muted-foreground">{t("leaveOwner")}</p>
+        )}
       </section>
 
       {settings.allowed.delete ? (

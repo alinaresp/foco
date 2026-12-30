@@ -89,7 +89,8 @@ test("can.member-sees-handles-not-emails: el owner gestiona; un member solo ve",
   expect((await bruno.goto("/w/casa-abril/ajustes/propiedad"))?.status()).toBe(404);
   await bruno.goto("/w/casa-abril/ajustes/general");
   await expect(bruno.getByRole("textbox")).toHaveCount(0);
-  await expect(bruno.getByRole("button")).toHaveCount(0);
+  // Lo único que puede hacer es irse.
+  await expect(bruno.getByRole("button")).toHaveText([/^Salir de Casa Abril \([A-Z]+\)$/]);
 
   // Abril lo ve con email y lo nombra administrador.
   await page.reload();
@@ -109,8 +110,10 @@ test("can.member-sees-handles-not-emails: el owner gestiona; un member solo ve",
   await keep.press("Enter");
   await expect(remove).toBeFocused();
 
-  // Renombrar.
+  // Renombrar. Al owner, en vez de salir, se le dice qué hacer antes.
   await page.getByRole("link", { name: "General" }).click();
+  await expect(page.getByText("Para salir, antes transfiere la propiedad")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Salir de/ })).toHaveCount(0);
   await page.getByLabel("Nombre").fill("Casa de Abril");
   await page.getByRole("button", { name: "Guardar nombre" }).click();
   await expect(page.getByText("Nombre guardado.")).toBeVisible();
@@ -129,6 +132,23 @@ test("can.member-sees-handles-not-emails: el owner gestiona; un member solo ve",
   await expect(page.getByRole("button", { name: "Borrar workspace" })).toHaveCount(0);
   await bruno.goto("/w/casa-abril/ajustes/general");
   await expect(bruno.getByRole("button", { name: "Borrar workspace" })).toBeVisible();
+
+  // member.leave-workspace: Abril, ya admin, se echa atrás y después se va.
+  const leave = page.getByRole("button", { name: /^Salir de Casa de Abril \([A-Z]+\)$/ });
+  await leave.press("Enter");
+  const stay = page.getByRole("button", { name: "No, quedarme" });
+  await expect(stay).toBeFocused();
+  expect(await textOutsideCatalog(page)).toEqual([]);
+  await stay.press("Enter");
+  await expect(leave).toBeFocused();
+  await leave.press("Enter");
+  await page.getByRole("button", { name: "Sí, salir" }).click();
+  await page.waitForURL("**/w/nuevo");
+  expect((await page.goto("/w/casa-abril/ajustes/general"))?.status()).toBe(404);
+  await bruno.goto("/w/casa-abril/ajustes/personas");
+  await expect(bruno.getByText("@bruno", { exact: false })).toBeVisible();
+  await expect(bruno.getByText("@abril", { exact: false })).toHaveCount(0);
+  await bruno.goto("/w/casa-abril/ajustes/general");
 
   // Borrar (solo el owner, con la clave): Bruno lo borra y vuelve a su inicio.
   await bruno.getByLabel("Escribe la clave del workspace para confirmar").fill("XX");

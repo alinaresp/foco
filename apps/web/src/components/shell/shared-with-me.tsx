@@ -1,8 +1,10 @@
 // La lista de «Compartido conmigo» (FLUJO §16): proyectos y tareas de todos los workspaces donde quien
-// mira es guest, con lo que puede hacer en cada uno. Un proyecto archivado, solo leer.
+// mira es guest, con lo que puede hacer en cada uno. Un proyecto archivado, solo leer. De cada uno de esos
+// workspaces se puede salir, también si ya no se le comparte nada.
 import type { SharedWithMe } from "@foco/core";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
+import { LeaveWorkspace } from "../settings/leave-workspace";
 import { projectPath, taskPath } from "./paths";
 
 const rowClass =
@@ -10,10 +12,7 @@ const rowClass =
 
 export function SharedList({ shared }: { shared: SharedWithMe }) {
   const t = useTranslations("shared");
-  const { projects, tasks } = shared;
-  if (projects.length === 0 && tasks.length === 0) {
-    return <p className="text-muted-foreground">{t("empty")}</p>;
-  }
+  const { projects, tasks, workspaces } = shared;
   const can = (one: { archived: boolean; level: "view" | "comment" | "edit" }) => (
     <span className="text-muted-foreground text-sm">
       {one.archived ? t("archived") : t(`can.${one.level}`)}
@@ -21,6 +20,9 @@ export function SharedList({ shared }: { shared: SharedWithMe }) {
   );
   return (
     <>
+      {projects.length === 0 && tasks.length === 0 ? (
+        <p className="text-muted-foreground">{t("empty")}</p>
+      ) : null}
       {projects.length === 0 ? null : (
         <section aria-labelledby="compartido-proyectos" className="flex flex-col gap-2">
           <h2 id="compartido-proyectos" className="text-lg font-semibold">
@@ -65,6 +67,21 @@ export function SharedList({ shared }: { shared: SharedWithMe }) {
                   </span>
                   {can(task)}
                 </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {workspaces.length === 0 ? null : (
+        <section aria-labelledby="compartido-salir" className="flex flex-col gap-2">
+          <h2 id="compartido-salir" className="text-lg font-semibold">
+            {t("leave")}
+          </h2>
+          <p className="text-muted-foreground text-sm">{t("leaveHint")}</p>
+          <ul className="flex flex-col gap-3">
+            {workspaces.map((workspace) => (
+              <li key={workspace.workspaceId}>
+                <LeaveWorkspace workspace={workspace} />
               </li>
             ))}
           </ul>

@@ -98,13 +98,30 @@ async function inRollback(run: (t: Tx) => Promise<void>) {
 }
 
 describe("can.owner-allows-everything", () => {
-  for (const action of ACTIONS.filter((a) => !ACCOUNT_ONLY.has(a))) {
+  // Menos irse: antes transfiere la propiedad.
+  for (const action of ACTIONS.filter((a) => !ACCOUNT_ONLY.has(a) && a !== "workspace.leave")) {
     test(`owner: ${action}`, async () => {
       for (const key of WORKSPACE_RESOURCES) {
         expect(await can(tx(), as("owner"), action, r[key])).toBe(true);
       }
     });
   }
+});
+
+describe("member.leave-workspace", () => {
+  test("todos menos el owner, solo con sesión y solo de donde están", async () => {
+    for (const who of ["admin", "member", "guestView", "guestEdit"] as const) {
+      expect(await can(tx(), as(who), "workspace.leave", r.workspace)).toBe(true);
+      const withToken = token(world.people[who], [...SCOPES]);
+      expect(await can(tx(), withToken, "workspace.leave", r.workspace)).toBe(false);
+    }
+    await expect(
+      authorize(tx(), as("owner"), "workspace.leave", r.workspace),
+    ).rejects.toBeInstanceOf(Forbidden);
+    await expect(
+      authorize(tx(), as("outsider"), "workspace.leave", r.workspace),
+    ).rejects.toBeInstanceOf(NotFound);
+  });
 });
 
 describe("can.admin-cannot-delete-workspace", () => {
@@ -452,18 +469,20 @@ describe("tokens y actores especiales", () => {
 
 describe("can.admin-actions-need-session", () => {
   test("lo que ningún token puede, tampoco una automatización, ni la de un owner", async () => {
-    const everyScope = token(world.people.owner, [...SCOPES]);
-    const automation: Actor = {
-      via: "automation",
-      userId: world.people.owner,
-      workspaceId: world.workspaces.foc,
-      automationId: "0190a000-0000-7000-8000-0000000000e1",
-    };
     const denied: string[] = [];
     for (const action of ACTIONS) {
       const resource =
         action === "tokens.manage" || action === "pomodoro.use" ? r.account : r.workspace;
-      expect(await can(tx(), session(world.people.owner), action, resource)).toBe(true);
+      // Salir es lo único que el owner no puede.
+      const userId = world.people[action === "workspace.leave" ? "admin" : "owner"];
+      const everyScope = token(userId, [...SCOPES]);
+      const automation: Actor = {
+        via: "automation",
+        userId,
+        workspaceId: world.workspaces.foc,
+        automationId: "0190a000-0000-7000-8000-0000000000e1",
+      };
+      expect(await can(tx(), session(userId), action, resource)).toBe(true);
       if (await can(tx(), everyScope, action, resource)) continue;
       denied.push(action);
       expect(await can(tx(), automation, action, resource)).toBe(false);
@@ -477,6 +496,7 @@ describe("can.admin-actions-need-session", () => {
       "task.purge",
       "tokens.manage",
       "workspace.delete",
+      "workspace.leave",
       "workspace.manage",
       "workspace.transfer",
     ]);

@@ -366,6 +366,7 @@ describe("scopes", () => {
       "people.changeRole",
       "workspaces.create",
       "workspaces.delete",
+      "workspaces.leave",
       "workspaces.transferOwnership",
       "session.setActive",
     ]) {

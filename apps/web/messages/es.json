@@ -159,8 +159,18 @@
     "region": "Tareas asignadas",
     "watched": "Observadas con actividad reciente"
   },
+  "leave": {
+    "action": "Salir de {name} ({key})",
+    "confirm": "¿Salir de {name} ({key})? Pierdes el acceso al momento y solo puedes volver con otra invitación.",
+    "yes": "Sí, salir",
+    "no": "No, quedarme",
+    "leaving": "Saliendo…",
+    "failed": "No se ha podido completar. Inténtalo otra vez."
+  },
   "shared": {
     "title": "Compartido conmigo",
+    "leave": "Dejar de ser invitado",
+    "leaveHint": "Si sales de un workspace, pierdes todo lo que comparte contigo.",
     "empty": "Aún no te han compartido nada.",
     "projects": "Proyectos",
     "tasks": "Tareas",
@@ -201,7 +211,9 @@
       "confirmKey": "Escribe la clave del workspace para confirmar",
       "keyMismatch": "La clave no coincide.",
       "delete": "Borrar workspace",
-      "deleting": "Borrando…"
+      "deleting": "Borrando…",
+      "leaveTitle": "Salir del workspace",
+      "leaveOwner": "Eres su propietario. Para salir, antes transfiere la propiedad en Propiedad."
     },
     "people": {
       "created": "Workspace creado. Invita a tu equipo ahora o hazlo más tarde.",
@@ -1537,6 +1549,7 @@
       "member": {
         "joined": "se unió al workspace",
         "removed": "quitó a una persona del workspace",
+        "left": "salió del workspace",
         "role_changed": "cambió el rol de una persona"
       },
       "grant": {

@@ -15,6 +15,7 @@ export const ACTIONS = [
   "workspace.manage",
   "workspace.delete",
   "workspace.transfer",
+  "workspace.leave",
   "workspace.activity",
   "members.list",
   "members.manage",
@@ -88,6 +89,7 @@ const TOKEN_SCOPE: Record<Action, Scope | null> = {
   "workspace.manage": null,
   "workspace.delete": null,
   "workspace.transfer": null,
+  "workspace.leave": null,
   "members.manage": null,
   "structure.manage": null,
   "task.purge": null,
@@ -97,7 +99,10 @@ const TOKEN_SCOPE: Record<Action, Scope | null> = {
 };
 
 const ROLE_ACTIONS: Record<Exclude<MemberRole, "guest">, ReadonlySet<Action>> = {
-  owner: new Set(ACTIONS.filter((a) => a !== "tokens.manage" && a !== "pomodoro.use")),
+  // No se va: antes transfiere la propiedad (PRD DP-11).
+  owner: new Set(
+    ACTIONS.filter((a) => a !== "workspace.leave" && a !== "tokens.manage" && a !== "pomodoro.use"),
+  ),
   admin: new Set(
     ACTIONS.filter(
       (a) =>
@@ -108,6 +113,7 @@ const ROLE_ACTIONS: Record<Exclude<MemberRole, "guest">, ReadonlySet<Action>> = 
     ),
   ),
   member: new Set<Action>([
+    "workspace.leave",
     "workspace.read",
     "workspace.subscribe",
     "workspace.activity",
@@ -125,7 +131,7 @@ const ROLE_ACTIONS: Record<Exclude<MemberRole, "guest">, ReadonlySet<Action>> = 
 
 /** Lo que un rol (no guest) permite en su workspace: la misma regla que `can()` aplica tras leer
  * la membresía. Para quien decide por muchas cuentas a la vez con una sola consulta (el reparto en
- * tiempo real); un guest nunca tiene acciones de workspace más allá de leerlo. */
+ * tiempo real); un guest nunca tiene acciones de workspace más allá de leerlo y salir. */
 export function roleAllows(role: MemberRole, action: Action): boolean {
   return role !== "guest" && ROLE_ACTIONS[role].has(action);
 }
@@ -215,7 +221,7 @@ export async function can(
   const role = membership.role as MemberRole;
   if (role !== "guest") return roleAllows(role, action);
 
-  if (action === "workspace.read") return true;
+  if (action === "workspace.read" || action === "workspace.leave") return true;
   const needed = GUEST_LEVEL[action];
   if (needed === undefined || resource.kind === "workspace") return false;
   return guestAllows(tx, actor.userId, resource, needed);

@@ -231,6 +231,7 @@ const NAMELESS = [
   "tokens.create",
   "workspaces.create",
   "workspaces.delete",
+  "workspaces.leave",
   "workspaces.rename",
 ];
 

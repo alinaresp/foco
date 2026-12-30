@@ -20,6 +20,8 @@ interface Shared {
 export interface SharedWithMe {
   projects: (Shared & { projectId: string; name: string; slug: string; workspaceSlug: string })[];
   tasks: (Shared & { taskId: string; key: string; title: string })[];
+  /** Donde es guest, también si ya no se le comparte nada: de ahí puede salir. */
+  workspaces: { workspaceId: string; name: string; key: string }[];
 }
 
 export const listShared = readUseCase(
@@ -74,11 +76,22 @@ export const listShared = readUseCase(
       .innerJoin(projects, eq(projects.id, boards.projectId))
       .where(and(own, eq(grants.resourceType, "task"), isNull(tasks.deletedAt)))
       .orderBy(asc(organization.name), asc(tasks.number));
+    const workspaces = await tx
+      .select({
+        workspaceId: organization.id,
+        name: organization.name,
+        key: organization.key,
+      })
+      .from(member)
+      .innerJoin(organization, eq(organization.id, member.organizationId))
+      .where(and(eq(member.userId, actor.userId), eq(member.role, "guest")))
+      .orderBy(sql`lower(${organization.name})`, asc(organization.id));
     // Por tipo: un proyecto y una tarea podrían tener el mismo id.
     const byId = (rows: readonly { resourceId: string; level: GrantLevel }[]) =>
       new Map(rows.map((row) => [row.resourceId, row.level]));
     const [onProjects, onTasks] = [byId(projectRows), byId(taskRows)];
     return {
+      workspaces,
       projects: projectRows.map(({ resourceId, ...row }) => ({ projectId: resourceId, ...row })),
       tasks: taskRows.map(({ resourceId, parentId, projectId, level, ...row }) => ({
         taskId: resourceId,

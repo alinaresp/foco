@@ -57,6 +57,10 @@ export type ActivityScope =
   | { kind: "project"; workspaceId: string; projectId: string }
   | { kind: "task"; workspaceId: string; taskId: string };
 
+/** Se fue: nadie más puede quitarse a sí mismo. */
+const left = (event: StoredEvent) =>
+  event.type === "member.removed" && event.payload.userId === event.actorId;
+
 /** El tipo que se cuenta: algunos eventos dicen dos cosas distintas. */
 export function kindOf(event: StoredEvent): ActivityKind {
   switch (event.type) {
@@ -68,6 +72,8 @@ export function kindOf(event: StoredEvent): ActivityKind {
     case "checklist.item_updated":
       if (event.payload.done === undefined) return "checklist.item_updated";
       return event.payload.done ? "checklist.item_checked" : "checklist.item_unchecked";
+    case "member.removed":
+      return left(event) ? "member.left" : "member.removed";
     default:
       // Los demás que no son de aquí ya los quita la consulta.
       return event.type as ActivityKind;
@@ -93,6 +99,7 @@ function peopleIn(event: StoredEvent): string[] {
     case "task.assignees_changed":
       return event.payload.added.length === 0 ? event.payload.removed : event.payload.added;
     case "member.removed":
+      return left(event) ? [] : [event.payload.userId];
     case "member.role_changed":
     case "grant.created":
     case "grant.revoked":

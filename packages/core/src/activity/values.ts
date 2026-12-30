@@ -21,6 +21,7 @@ export type ActivityKind =
   | "task.watched"
   | "task.unwatched"
   | "checklist.item_checked"
-  | "checklist.item_unchecked";
+  | "checklist.item_unchecked"
+  | "member.left";
 
 export type ActivityField = "title" | "description" | "priority" | "start" | "due" | "estimate";
