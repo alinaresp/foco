@@ -6,6 +6,7 @@ import {
   type createLogger,
   type Db,
   dueAutomations,
+  errorDiagnostics,
   type Jobs,
   type NotificationEmail,
   notificationEmail,
@@ -51,6 +52,11 @@ export async function handleJobs(jobs: Jobs, deps: JobsDeps): Promise<void> {
       try {
         await runAutomation(db, { automationId, eventId });
       } catch (error) {
+        // La cola solo dice que falló el job: aquí, cuál de sus reglas.
+        log.error(
+          { automationId, eventId, error: errorDiagnostics(error, { messages: false }) },
+          "una automatización ha fallado",
+        );
         if (!last) throw error;
         failures.push(error);
       }

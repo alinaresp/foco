@@ -76,14 +76,14 @@ export async function firstRun(
 
 const triggerType = sql`${automations.rule}->'trigger'->>'type'`;
 
-/** Las reglas a las que quizá les toca. */
+/** Las reglas a las que quizá les toca. `expires`: si no se dispara antes de que venza la tarea, ya no se hace. */
 export async function timedAutomations(
   db: Db,
   input: { now?: Temporal.Instant },
-): Promise<string[]> {
+): Promise<{ automationId: string; expires: boolean }[]> {
   const now = input.now ?? Temporal.Now.instant();
-  const rows = await db
-    .select({ id: automations.id })
+  return db
+    .select({ automationId: automations.id, expires: sql<boolean>`${triggerType} = 'due_soon'` })
     .from(automations)
     .where(
       and(
@@ -108,7 +108,6 @@ export async function timedAutomations(
       ),
     )
     .orderBy(asc(automations.id));
-  return rows.map(({ id }) => id);
 }
 
 /** Lo mismo que decide `applies` al ejecutar, en la consulta: así el tope cuenta solo las que cumplen. */

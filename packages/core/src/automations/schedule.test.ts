@@ -59,6 +59,8 @@ async function rule(
   }
   return automationId;
 }
+const timed = async (input: { now: Temporal.Instant }) =>
+  (await timedAutomations(db, input)).map(({ automationId }) => automationId);
 const nextOf = async (automationId: string) => {
   const [row] = await db.select().from(automations).where(eq(automations.id, automationId));
   return row!.nextAt === null ? null : at(row!.nextAt).toString();
@@ -113,11 +115,11 @@ test("automations.schedule-fires-once: una vez por hora señalada, solo en las a
   const automationId = await rule(schedule("0 9 * * *"), [], "2026-01-05T09:00:00Z");
   const fire = (now: string) => fireAutomation(db, { automationId, now: at(now) });
 
-  expect(await timedAutomations(db, { now: at("2026-01-05T08:59:59Z") })).toEqual([]);
+  expect(await timed({ now: at("2026-01-05T08:59:59Z") })).toEqual([]);
   expect(await fire("2026-01-05T08:59:59Z")).toBe(0);
   // Tres días tarde: una sola vez.
   const late = "2026-01-08T10:00:00Z";
-  expect(await timedAutomations(db, { now: at(late) })).toEqual([automationId]);
+  expect(await timedAutomations(db, { now: at(late) })).toEqual([{ automationId, expires: false }]);
   expect(await fire(late)).toBe(2);
   expect(await fire(late)).toBe(0);
   expect(await nextOf(automationId)).toBe("2026-01-09T09:00:00Z");
@@ -249,7 +251,9 @@ test("por vencimiento: una vez por tarea y vencimiento, en la zona de quien la c
   const automationId = await rule({ type: "due_soon" });
   const fire = (now: string) => fireAutomation(db, { automationId, now: at(now) });
   expect(await fire("2026-01-05T08:59:00Z")).toBe(0);
-  expect(await timedAutomations(db, { now: at("2026-01-05T09:00:00Z") })).toEqual([automationId]);
+  expect(await timedAutomations(db, { now: at("2026-01-05T09:00:00Z") })).toEqual([
+    { automationId, expires: true },
+  ]);
   expect(await fire("2026-01-05T09:00:00Z")).toBe(1);
   expect(await fire("2026-01-05T09:01:00Z")).toBe(0);
   const [due] = await fired();
@@ -296,12 +300,12 @@ test("si quien la creó se cambia de zona, le toca a su hora de ahora", async ()
   await add();
   const automationId = await rule(schedule("0 9 * * *"), [], "2026-01-05T09:00:00Z");
   const now = at("2026-01-04T12:00:00Z");
-  expect(await timedAutomations(db, { now })).toEqual([]);
+  expect(await timed({ now })).toEqual([]);
   await db.update(user).set({ timezone: "Asia/Tokyo" }).where(eq(user.id, world.people.admin));
-  expect(await timedAutomations(db, { now })).toEqual([automationId]);
+  expect(await timed({ now })).toEqual([automationId]);
   expect(await fireAutomation(db, { automationId, now })).toBe(0);
   expect(await nextOf(automationId)).toBe("2026-01-05T00:00:00Z");
-  expect(await timedAutomations(db, { now })).toEqual([]);
+  expect(await timed({ now })).toEqual([]);
   expect(await fireAutomation(db, { automationId, now: at("2026-01-05T00:00:00Z") })).toBe(1);
 });
 
@@ -377,7 +381,7 @@ test("parada, archivado su proyecto o sin quien la creó: no actúa", async () =
   const now = at("2026-01-05T09:00:00Z");
   const automationId = await rule(schedule("0 9 * * *"), [], "2026-01-05T09:00:00Z");
   await db.update(automations).set({ enabled: false });
-  expect(await timedAutomations(db, { now })).toEqual([]);
+  expect(await timed({ now })).toEqual([]);
   expect(await fireAutomation(db, { automationId, now })).toBe(0);
   await db.update(automations).set({ enabled: true });
   const mine = eq(projects.id, world.resources.project);
