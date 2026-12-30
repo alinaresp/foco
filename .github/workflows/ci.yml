@@ -1,6 +1,6 @@
 # Integración continua (F0-T20): un job por comprobación, todos con scripts/ci.sh, que ejecuta lo
 # mismo que en local dentro del contenedor `dev`. La fusión a develop y main exige todos en verde
-# (reglas de las ramas en GitHub; README, Integración continua).
+# (reglas de las ramas en GitHub; guía, Integración continua).
 name: CI
 
 on:

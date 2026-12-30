@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ops.restore-roundtrip (TESTING-ADVERSARIAL §5; README, «Copias de seguridad»). Corre en el equipo o
+# ops.restore-roundtrip (TESTING-ADVERSARIAL §5; guía, «Copias de seguridad»). Corre en el equipo o
 # en CI, con Docker (como check-images.sh): una instalación de prueba con el Postgres de producción,
 # la imagen real del worker (migraciones y copia de adjuntos) y dos contenedores que hacen
 # de web y worker.

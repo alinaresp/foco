@@ -1,5 +1,5 @@
 // repo.docs-links: la documentación no enlaza a nada que no exista, y las variables de entorno que
-// describe el README son las que leen los servicios (packages/core/src/env.ts), ni más ni menos.
+// describe la guía son las que leen los servicios (packages/core/src/env.ts), ni más ni menos.
 //
 // Una variable cuenta como usada si el código la lee (`env.X`, `env["X"]`), no si la nombra.
 import { describe, expect, test } from "bun:test";
@@ -37,14 +37,29 @@ describe("repo.docs-links", () => {
     expect(brokenLinks(docs, (path) => existsSync(join(repo, path)))).toEqual([]);
   });
 
-  test("el README describe las variables que leen los servicios, ni más ni menos", async () => {
-    const readme = await Bun.file(join(repo, "README.md")).text();
-    const table = readme.slice(
-      readme.indexOf("## Variables de entorno"),
-      readme.indexOf("Para el CLI (en el equipo"),
+  test("la guía describe las variables que leen los servicios, ni más ni menos", async () => {
+    const guide = await Bun.file(join(repo, "docs/guia-completa.md")).text();
+    const table = guide.slice(
+      guide.indexOf("## Variables de entorno"),
+      guide.indexOf("Para el CLI (en el equipo"),
     );
     const documented = [...table.matchAll(/^\| `([A-Z_]+)` \|/gm)].map(([, name]) => name!);
     expect(documented.toSorted()).toEqual((await validated()).toSorted());
+  });
+
+  test("los pasos para probarlo son en la portada los de la guía, y en su orden", async () => {
+    const orders = async (path: string, title: string) => {
+      const text = await Bun.file(join(repo, path)).text();
+      const [, section] = text.split(`\n## ${title}\n`);
+      const [, block] = /^```bash\n([\s\S]*?)^```/m.exec(section!.split("\n## ")[0]!)!;
+      return block!
+        .split("\n")
+        .map((line) => line.replace(/(^|\s+)#.*$/, "").trim())
+        .filter((line) => line !== "");
+    };
+    const cover = await orders("README.md", "Probarlo en local");
+    expect(cover.length).toBeGreaterThan(4);
+    expect(cover).toEqual(await orders("docs/guia-completa.md", "Desarrollo local"));
   });
 
   test("toda variable del entorno de ejemplo y de producción la lee alguien", async () => {

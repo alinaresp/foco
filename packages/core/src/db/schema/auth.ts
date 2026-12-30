@@ -1,4 +1,4 @@
-// Tablas de Better Auth (TRD §5), generadas con `bun run db:auth-schema` (README) desde
+// Tablas de Better Auth (TRD §5), generadas con `bun run db:auth-schema` (guía) desde
 // `src/auth/auth.config.ts` y ajustadas a mano. Al regenerar, conserva estos ajustes:
 // - ids UUID v7 que pone la base (`uuidv7()`, Postgres 18+);
 // - `timestamptz` en todas las marcas de tiempo, y `now()` en lugar de `new Date()`;

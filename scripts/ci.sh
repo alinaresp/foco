@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Comprobaciones de la integración continua (F0-T20), una por job de .github/workflows/ci.yml.
 # Corre desde la raíz de un clon, en el equipo o en el runner (necesita Docker): todo lo del
-# proyecto va en el contenedor `dev`, como en local (README, Comandos).
+# proyecto va en el contenedor `dev`, como en local (guía, Comandos).
 #
 #   scripts/ci.sh prepare     levanta dev y postgres e instala las dependencias
 #   scripts/ci.sh <comprobación>

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Restaura una copia de la base y otra de los adjuntos (README, Copias de seguridad;
+# Restaura una copia de la base y otra de los adjuntos (guía, Copias de seguridad;
 # ops.restore-roundtrip). Corre en el servidor, con Docker:
 #
 #   scripts/restore.sh <copia-de-base.dmp> <copia-de-adjuntos.tar.gz>
 #
-# Variables (README):
+# Variables (guía):
 #   FOCO_NETWORK             red de Docker donde se alcanza Postgres (la de web y worker)
 #   FOCO_ATTACHMENTS_VOLUME  volumen de los adjuntos (el que montan web y worker)
 #   FOCO_WEB, FOCO_WORKER    contenedores de web y worker

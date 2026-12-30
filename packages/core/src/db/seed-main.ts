@@ -1,4 +1,4 @@
-// `bun run db:seed` (README): comprueba que la base es local y de desarrollo antes de conectar.
+// `bun run db:seed` (guía): comprueba que la base es local y de desarrollo antes de conectar.
 import { connectDb } from "./connect";
 import { createLogger } from "../log";
 import { runSeed, SeedConflict, seedRefusal } from "./seed";

@@ -1,6 +1,6 @@
 // ci.blocks-on-failure, del lado del workflow: .github/workflows/ci.yml corre cada comprobación de
 // scripts/ci.sh en su propio job, con el historial completo, y el job de commits en los PR, también
-// cuando cambia la rama base. Que la fusión lo exija es una regla de GitHub (README, F0-T22).
+// cuando cambia la rama base. Que la fusión lo exija es una regla de GitHub (guía, F0-T22).
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 

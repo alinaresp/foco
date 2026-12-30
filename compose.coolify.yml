@@ -1,4 +1,4 @@
-# Producción en Coolify (TRD §13; README, «Despliegue en Coolify»): aplicación Docker Compose sobre
+# Producción en Coolify (TRD §13; guía, «Despliegue en Coolify»): aplicación Docker Compose sobre
 # este archivo. Postgres es un recurso aparte de Coolify en la misma red (DATABASE_URL). Las
 # variables se definen en la aplicación; una obligatoria vacía detiene el servicio nombrándola.
 services:
@@ -73,7 +73,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
     volumes:
       - attachments:/data/attachments
-      # Copias de los adjuntos: la tarea programada de Coolify (README, Copias de seguridad).
+      # Copias de los adjuntos: la tarea programada de Coolify (guía, Copias de seguridad).
       - attachment-backups:/backups
     depends_on:
       migrate:
