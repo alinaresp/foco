@@ -2,7 +2,8 @@
 // ahora bloqueada: la serie pasa a la nueva en la misma transacción, así que otro worker, o un reintento,
 // ya no la encuentra en la anterior (recurrence.tick-creates-once).
 import { and, asc, eq, sql } from "drizzle-orm";
-import { type Actor, can } from "../../auth/can";
+import type { Actor } from "../../auth/can";
+import { loadReadAccess } from "../../auth/read-access";
 import type { Tx } from "../../db/client";
 import { customFieldDefs, customFieldValues } from "../../db/schema/fields";
 import { recurrences } from "../../db/schema/recurrences";
@@ -75,11 +76,9 @@ async function copyRest(tx: Tx, from: ResolvedTask, taskId: string): Promise<voi
     .select({ userId: taskAssignees.userId })
     .from(taskAssignees)
     .where(eq(taskAssignees.taskId, from.taskId));
-  const userIds: string[] = [];
-  for (const { userId } of assigned) {
-    const who: Actor = { via: "session", userId, activeWorkspaceId: null };
-    if (await can(tx, who, "task.read", to)) userIds.push(userId);
-  }
+  const people = assigned.map(({ userId }) => userId);
+  const access = await loadReadAccess(tx, people, [to.workspaceId]);
+  const userIds = people.filter((userId) => access.reads(userId, to));
   if (userIds.length > 0) await setAssignees(tx, { actor: SYSTEM, taskId: to.taskId, userIds });
 }
 

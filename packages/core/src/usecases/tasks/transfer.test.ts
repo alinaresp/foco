@@ -5,6 +5,7 @@ import { createTestDb, type TestDb } from "../../../test/db";
 import { eventState, expectEmits } from "../../../test/events";
 import { createWorld, type World } from "../../../test/fixtures/world";
 import { newAccount, session, token } from "../../../test/invitations";
+import { watchTx } from "../../../test/watch-tx";
 import { addBoard, addTask } from "../../../test/work";
 import type { Actor } from "../../auth/can";
 import { member } from "../../db/schema/auth";
@@ -99,6 +100,55 @@ describe("transferir tarea", () => {
       columnId: c.done,
     });
     expect(await row(texto.id)).toMatchObject({ boardId, columnId: c.done });
+  });
+
+  test("un fallo de la base no se cuenta como que el tablero no existe", async () => {
+    const { anuncio } = world.work.tasks;
+    // La única lectura con la carpeta es la del tablero de destino.
+    const broken = watchTx(db, (method, [fields]) => {
+      if (method === "select" && Object.hasOwn(fields ?? {}, "folderId")) throw new Error("caída");
+    });
+    await expect(
+      transferTask(broken, {
+        actor: session(world.people.owner),
+        taskId: anuncio.id,
+        boardId: world.work.boards.tablero.boardId,
+      }),
+    ).rejects.toThrow("caída");
+  });
+
+  test("con muchas subtareas, las mismas sentencias que con una", async () => {
+    const { tablero, interno } = world.work.boards;
+    const statements = async (count: number) => {
+      const place = {
+        workspaceId: world.workspaces.foc,
+        boardId: tablero.boardId,
+        columnId: tablero.columns.active,
+      };
+      const { id } = await addTask(db, { ...place, title: "Con subtareas" });
+      const inside = [];
+      for (let index = 0; index < count; index += 1) {
+        const columnId = index % 2 === 0 ? tablero.columns.done : tablero.columns.active;
+        inside.push(
+          await addTask(db, { ...place, columnId, parentId: id, title: `Subtarea ${index}` }),
+        );
+      }
+      let sent = 0;
+      const actor = session(world.people.owner);
+      await transferTask(
+        watchTx(db, () => void (sent += 1)),
+        { actor, taskId: id, boardId: interno.boardId },
+      );
+      for (const [index, subtask] of inside.entries()) {
+        expect(await row(subtask.id)).toMatchObject({
+          boardId: interno.boardId,
+          columnId: index % 2 === 0 ? interno.columns.done : interno.columns.active,
+        });
+      }
+      return sent;
+    };
+    const one = await statements(1);
+    expect(await statements(12)).toBe(one);
   });
 
   test("idor.transfer-to-board-of-other-workspace: un tablero de OTR no existe", async () => {

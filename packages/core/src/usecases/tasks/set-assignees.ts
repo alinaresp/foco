@@ -5,7 +5,8 @@
 // Con `add` y `remove` se cambia solo a esas personas sobre la lista del momento, con la tarea
 // bloqueada: quien marca a una no deshace lo que otro acaba de asignar.
 import { and, eq, inArray } from "drizzle-orm";
-import { type Actor, can } from "../../auth/can";
+import type { Actor } from "../../auth/can";
+import { loadReadAccess } from "../../auth/read-access";
 import { taskAssignees } from "../../db/schema/work";
 import { Invalid, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
@@ -55,15 +56,9 @@ export const setAssignees = writeUseCase(
     const removed = [...current].filter((id) => !wanted.has(id));
     // Toda la lista pedida, no solo las altas: quien perdió el acceso no sigue asignado por
     // quedarse en ella (se le quita omitiéndolo). Con `add`, los que se añaden.
-    for (const userId of whole ? wanted : asked) {
-      const sees = await can(
-        tx,
-        { via: "session", userId, activeWorkspaceId: null },
-        "task.read",
-        task,
-      );
-      if (!sees) throw new NotFound("user");
-    }
+    const needed = [...(whole ? wanted : asked)];
+    const access = await loadReadAccess(tx, needed, [task.workspaceId]);
+    if (!needed.every((userId) => access.reads(userId, task))) throw new NotFound("user");
     if (added.length === 0 && removed.length === 0) {
       throw new NothingChanged({ changed: !maySeeStored(input.actor) });
     }

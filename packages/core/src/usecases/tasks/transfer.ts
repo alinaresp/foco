@@ -6,7 +6,7 @@
 // Va a la columna indicada o, si no, a la primera del destino con la categoría de la actual; sin
 // ninguna equivalente, hay que elegirla. Cada subtarea va a la primera de su categoría o, si no hay,
 // a la de su padre; conserva su orden entre hermanas.
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { generateKeyBetween } from "fractional-indexing";
 import { isGuest } from "../../work/guest";
 import { type Actor, authorize } from "../../auth/can";
@@ -36,9 +36,7 @@ export const transferTask = writeUseCase(
     // Las subtareas, antes que nada del destino: así dos transferencias o un movimiento de una
     // subtarea no se cruzan con el turno de una columna (TRD D47).
     await lockSubtasks(tx, task.taskId);
-    const target = await resolveBoard(tx, input.boardId).catch(() => {
-      throw new NotFound("board");
-    });
+    const target = await resolveBoard(tx, input.boardId);
     if (target.workspaceId !== task.workspaceId) throw new NotFound("board");
     const project = await resolveProject(tx, target.projectId, "share");
     await authorize(tx, input.actor, "project.write", project);
@@ -113,12 +111,19 @@ export const transferTask = writeUseCase(
       .update(tasks)
       .set({ boardId: target.boardId, columnId: column.id, position })
       .where(eq(tasks.id, task.taskId));
-    for (const subtask of subtasks) {
-      const columnId = columnOf(subtask)?.id ?? null;
+    // Todas de una vez: los dos tableros están bloqueados mientras tanto.
+    if (subtasks.length > 0) {
+      const places = subtasks.map((subtask) => ({
+        id: subtask.id,
+        column_id: columnOf(subtask)?.id ?? null,
+      }));
       await tx
         .update(tasks)
-        .set({ boardId: target.boardId, columnId })
-        .where(eq(tasks.id, subtask.id));
+        .set({ boardId: target.boardId, columnId: sql`place.column_id` })
+        .from(
+          sql`jsonb_to_recordset(${JSON.stringify(places)}::jsonb) AS place(id uuid, column_id uuid)`,
+        )
+        .where(eq(tasks.id, sql`place.id`));
     }
     await emit({
       type: "task.transferred",
