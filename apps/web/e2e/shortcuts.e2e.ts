@@ -105,6 +105,24 @@ test("el tablero se opera con teclado: atajos, «Mover a» y ajustes", async ({ 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Mover a…" })).toHaveCount(0);
   await title.press("Escape");
+  // Y en un campo dentro de una tarjeta, que sí tiene una tarea sobre la que actuar. Hoy ninguna lo tiene:
+  // se pone uno.
+  const card = page.locator("[data-task-id]").filter({ hasText: "Tres" });
+  await card.evaluate((element) => {
+    const input = document.createElement("input");
+    input.setAttribute("aria-label", "Campo de prueba");
+    element.append(input);
+  });
+  const field = page.getByLabel("Campo de prueba");
+  for (const key of ["m", "e", "ArrowLeft", "Delete", "Alt+ArrowRight", "Shift+F10"]) {
+    await field.press(key);
+  }
+  await expect(field).toHaveValue("m");
+  expect(page.url()).toBe(new URL(url, page.url()).href);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Mover a…" })).toHaveCount(0);
+  await expect(titlesIn(page, "Por hacer")).toHaveText(["Tres"]);
+  await field.evaluate((element) => element.remove());
 
   // Ajustes: sin atajos de una tecla, M no hace nada y Alt+flechas siguen; luego, X en su lugar.
   await page.goto("/ajustes/atajos");

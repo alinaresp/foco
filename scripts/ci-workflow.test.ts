@@ -38,6 +38,10 @@ describe("ci.blocks-on-failure (workflow)", () => {
     expect(run).toContain("scripts/ci.sh ${{ matrix.check }}");
   });
 
+  test("infra.dev-container-non-root: la CI lo comprueba", () => {
+    expect(ciScript).toMatch(/^ +dc bash scripts\/check-dev-container\.sh$/m);
+  });
+
   test("ningún job se omite en un PR: un check omitido cuenta como superado", () => {
     expect(workflow.jobs["check"]!.if).toBeUndefined();
     expect(workflow.jobs["commits"]!.if).toBe("github.event_name == 'pull_request'");

@@ -68,8 +68,6 @@ describe("repo.docs-links", () => {
   });
 
   test("ninguna variable se valida sin que nadie la use", async () => {
-    // Las de adjuntos se validan ya para que el volumen esté montado; se usan en F3 (README).
-    const later = ["ATTACHMENTS_DIR", "ATTACHMENTS_QUOTA_MB"];
     const code = (
       await $`git ls-files -z -co --exclude-standard -- 'apps/*/src/*.ts' 'apps/*/src/*.tsx' 'packages/*/src/*.ts'`
         .cwd(repo)
@@ -84,7 +82,7 @@ describe("repo.docs-links", () => {
         .map((file) => Bun.file(join(repo, file)).text()),
     );
     const all = texts.join("\n");
-    const unused = (await validated()).filter((name) => !later.includes(name) && !reads(all, name));
+    const unused = (await validated()).filter((name) => !reads(all, name));
     expect(unused).toEqual([]);
   });
 });

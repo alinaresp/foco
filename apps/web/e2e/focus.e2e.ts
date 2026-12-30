@@ -1,12 +1,13 @@
 // Foco en la web (FLUJO §12): una sola sesión compartida por todas las pestañas, el tiempo del
 // servidor aunque el equipo tenga otra hora (adv.pomodoro.clock-skew-client), el aviso único al llegar
 // a cero, los ajustes, las estadísticas y su CSV.
-import type { Page } from "@playwright/test";
+import type { APIResponse, BrowserContext, Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { linkFromMailbox, signUp } from "./support/account";
 import { mutate, query } from "./support/api";
 import { violations } from "./support/axe";
 import { setUpBoard } from "./support/board";
+import { sql } from "./support/sql";
 import { expect, test } from "./support/test";
 import { textOutsideCatalog } from "./support/visible-text";
 
@@ -24,6 +25,64 @@ async function drift(page: Page): Promise<number> {
   return Math.abs(shown - (session!.plannedMinutes * 60 - session!.elapsedMs / 1000));
 }
 
+/** Los avisos y las notas que llegan a la salida de audio en cualquier pestaña del contexto, en orden. */
+async function heard(context: BrowserContext) {
+  const notices: string[] = [];
+  const notes: number[] = [];
+  await context.exposeFunction("focoNotice", (title: string) => void notices.push(title));
+  await context.exposeFunction("focoNote", (frequency: number) => void notes.push(frequency));
+  await context.addInitScript(() => {
+    const told = globalThis as unknown as {
+      focoNotice(title: string): Promise<void>;
+      focoNote(frequency: number): Promise<void>;
+    };
+    // Como Chrome en Android: con permiso, pero solo desde un service worker.
+    class Refused {
+      static permission = "granted";
+      constructor() {
+        throw new TypeError("Illegal constructor");
+      }
+    }
+    Object.defineProperty(globalThis, "Notification", { value: Refused });
+    ServiceWorkerRegistration.prototype.showNotification = (title) => told.focoNotice(title);
+    // Lo que va a la salida pasa también por aquí, donde se mira qué suena: una nota sin conectar, o con
+    // el volumen a cero, no cuenta.
+    // Cada mirada abarca más de medio segundo: una nota no se pierde si la página va cargada.
+    const outputs = new WeakMap<BaseAudioContext, AnalyserNode>();
+    const output = (audio: BaseAudioContext) => {
+      const known = outputs.get(audio);
+      if (known !== undefined) return known;
+      const made = new AnalyserNode(audio, { fftSize: 32_768, smoothingTimeConstant: 0 });
+      outputs.set(audio, made);
+      return made;
+    };
+    const connect = AudioNode.prototype.connect as (
+      this: AudioNode,
+      ...args: unknown[]
+    ) => AudioNode;
+    AudioNode.prototype.connect = function (this: AudioNode, ...args: unknown[]) {
+      if (args[0] === this.context.destination) connect.call(this, output(this.context));
+      return connect.apply(this, args);
+    } as typeof AudioNode.prototype.connect;
+    const play = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (when) {
+      play.call(this, when);
+      const frequency = this.frequency.value;
+      const analyser = output(this.context);
+      const levels = new Float32Array(analyser.frequencyBinCount);
+      const bin = Math.round((frequency * analyser.fftSize) / this.context.sampleRate);
+      let looks = 0;
+      const look = setInterval(() => {
+        analyser.getFloatFrequencyData(levels);
+        const sounds = levels[bin]! > -50;
+        if (sounds) void told.focoNote(frequency);
+        if (sounds || (looks += 1) === 100) clearInterval(look);
+      }, 20);
+    };
+  });
+  return { notices, notes };
+}
+
 async function check(page: Page, where: string) {
   expect(await violations(page), where).toEqual([]);
   expect(await textOutsideCatalog(page), where).toEqual([]);
@@ -34,20 +93,7 @@ test("una sesión de foco compartida: iniciar, pausar, detener, descansar y term
   context,
 }) => {
   test.setTimeout(240_000);
-  const notices: string[] = [];
-  await context.exposeFunction("focoNotice", (title: string) => void notices.push(title));
-  await context.addInitScript(() => {
-    // Como Chrome en Android: con permiso, pero solo desde un service worker.
-    class Refused {
-      static permission = "granted";
-      constructor() {
-        throw new TypeError("Illegal constructor");
-      }
-    }
-    Object.defineProperty(globalThis, "Notification", { value: Refused });
-    ServiceWorkerRegistration.prototype.showNotification = (title) =>
-      (globalThis as unknown as { focoNotice(title: string): Promise<void> }).focoNotice(title);
-  });
+  const { notices, notes } = await heard(context);
   const { task, url, workspaceId } = await setUpBoard(page, "elena@foco.test", "ELE");
   // La otra pestaña es la de un equipo con el reloj una hora adelantado.
   const other = await context.newPage();
@@ -160,9 +206,12 @@ test("una sesión de foco compartida: iniciar, pausar, detener, descansar y term
       expect(toast).toBeVisible({ timeout }),
     ]);
     await expect.poll(() => notices).toEqual(["Has terminado el foco."]);
+    // Dos notas, y en una sola de las dos pestañas.
+    await expect.poll(() => notes).toEqual([660, 880]);
     await expect(page.getByText("Tiempo dedicado: 1 min")).toBeVisible();
     await page.waitForTimeout(1_000);
     expect(notices).toHaveLength(1);
+    expect(notes).toHaveLength(2);
   });
 
   await test.step("«Foco de hoy» en Mis tareas y las estadísticas con su CSV", async () => {
@@ -197,6 +246,170 @@ test("una sesión de foco compartida: iniciar, pausar, detener, descansar y term
     await expect(page.getByLabel("Clave de la tarea")).toHaveValue("");
     await page.goto("/foco/estadisticas?desde=2027-02-01&hasta=2027-01-01");
     await expect(page.getByText(/^Revisa las fechas/)).toBeVisible();
+  });
+});
+
+// Criterio C6 (PRD §19.1). El reloj simulado de Playwright mueve el de la página; el del servidor es el
+// de Postgres, y mover hacia atrás las marcas de la sesión es lo mismo que adelantarlo.
+test("pomodoro.drift-under-1s: 25 minutos con pausas y la pestaña en segundo plano", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(240_000);
+  const { notices, notes } = await heard(context);
+  await setUpBoard(page, "aurelia@foco.test", "AUR");
+  await mutate(page, "focus.updateSettings", { sound: false });
+  await page.clock.install();
+  // Mientras se adelanta el tiempo no llega ninguna respuesta: lo que se ve lo cuenta la página sola.
+  let answers: Promise<void> = Promise.resolve();
+  let delivering = 0;
+  await page.route(/focus\.status/, async (route) => {
+    let turn: Promise<void>;
+    let response: APIResponse;
+    // Si se cierra el paso mientras se lee, lo leído ya es de antes, y se vuelve a pedir.
+    do {
+      turn = answers;
+      await turn;
+      response = await route.fetch();
+    } while (turn !== answers);
+    delivering += 1;
+    // La página pudo cancelarla mientras esperaba.
+    await route.fulfill({ response }).catch(() => undefined);
+    delivering -= 1;
+  });
+  await page.goto("/foco");
+  await page.getByRole("button", { name: "Iniciar foco" }).click();
+  await expect(counter(page)).toHaveText(/^(25:00|24:5\d)$/);
+
+  const ahead = async () => (await page.evaluate(() => performance.now())) - performance.now();
+  let moved = await ahead();
+  /** Adelanta la página con `run` y el servidor lo mismo que se haya adelantado ella. */
+  const pass = async (run: () => Promise<void>) => {
+    await run();
+    const now = await ahead();
+    const shift = `interval '${Math.round((now - moved) * 1000)} microseconds'`;
+    moved = now;
+    sql(`DO $$ DECLARE open uuid; pause uuid; BEGIN
+      UPDATE pomodoro_sessions SET started_at = started_at - ${shift}
+        WHERE ended_at IS NULL RETURNING id INTO STRICT open;
+      -- De la más antigua a la más nueva: no se solapan ni un momento.
+      FOR pause IN SELECT id FROM pomodoro_pauses WHERE session_id = open ORDER BY paused_at LOOP
+        UPDATE pomodoro_pauses SET paused_at = paused_at - ${shift},
+          resumed_at = resumed_at - ${shift} WHERE id = pause;
+      END LOOP;
+    END $$;`);
+  };
+  const hidden = (value: boolean) =>
+    page.evaluate(
+      (state) => {
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          get: () => state,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      },
+      value ? "hidden" : "visible",
+    );
+  /** Lo que le queda en el servidor, en ms, y cuándo lo dijo, en el reloj de este proceso. */
+  const server = async () => {
+    const asked = performance.now();
+    const { session } = await query<Status>(page, "focus.status");
+    const left = session!.plannedMinutes * 60_000 - session!.elapsedMs;
+    return { left, at: (asked + performance.now()) / 2 };
+  };
+  /** Cuándo cambia el contador, a cualquier segundo o a `text`, en el reloj de este proceso. Ese instante
+   * no está redondeado: al pasar a «0:42» quedan 42 segundos. */
+  const change = async (text?: string) => {
+    const seen = await counter(page).evaluate(
+      (element, wanted) =>
+        new Promise<{ at: number; text: string }>((resolve) => {
+          const observer = new MutationObserver(() => {
+            const now = element.textContent ?? "";
+            if (wanted !== undefined && now !== wanted) return;
+            observer.disconnect();
+            resolve({ at: performance.now(), text: now });
+          });
+          observer.observe(element, { characterData: true, childList: true, subtree: true });
+        }),
+      text,
+    );
+    return { at: seen.at - moved, left: seconds(seen.text) * 1000 };
+  };
+  /** Cuánto se aparta el contador del servidor, en ms. */
+  const deviation = async () => {
+    const shown = await change();
+    const { left, at } = await server();
+    return Math.abs(shown.left - (left + at - shown.at));
+  };
+  /** Pasa el tiempo sin que llegue ninguna respuesta; `check` mira antes de que lleguen. */
+  const stretch = async (run: () => Promise<void>, check: () => Promise<void>) => {
+    let release!: () => void;
+    answers = new Promise((resolve) => (release = resolve));
+    // La que ya iba de camino llega antes de mover el tiempo.
+    await expect.poll(() => delivering).toBe(0);
+    await page.waitForTimeout(200);
+    await pass(run);
+    await check();
+    release();
+    await page.waitForTimeout(500);
+  };
+  const work = async (left: RegExp, run: () => Promise<void>) => {
+    await stretch(run, async () => {
+      await expect(counter(page)).toHaveText(left);
+      expect(await deviation()).toBeLessThan(1_000);
+    });
+    expect(await deviation()).toBeLessThan(1_000);
+  };
+  const pause = async (run: () => Promise<void>) => {
+    await page.getByRole("button", { name: "Pausar" }).click();
+    await expect(page.getByRole("button", { name: "Reanudar" })).toBeVisible();
+    const paused = (await counter(page).textContent())!;
+    const still = () => expect(counter(page)).toHaveText(paused);
+    await stretch(run, still);
+    await still();
+    await page.getByRole("button", { name: "Reanudar" }).click();
+    await expect(page.getByRole("button", { name: "Pausar" })).toBeVisible();
+    expect(await deviation()).toBeLessThan(1_000);
+  };
+
+  await test.step("7 minutos a la vista y 3 de pausa", async () => {
+    await work(/^(18:00|17:[45]\d)$/, () => page.clock.runFor("07:00"));
+    await pause(() => page.clock.runFor("03:00"));
+  });
+  await test.step("9 minutos en segundo plano, a un repaso por minuto, y 45 de pausa", async () => {
+    await hidden(true);
+    await work(/^(09:00|08:[2-5]\d)$/, async () => {
+      for (let minute = 0; minute < 9; minute++) await page.clock.fastForward("01:00");
+    });
+    await hidden(false);
+    await pause(() => page.clock.fastForward("45:00"));
+  });
+  await test.step("8 minutos con el equipo suspendido y 20 segundos de pausa", async () => {
+    await work(/^(01:00|00:[1-5]\d)$/, () => page.clock.fastForward("08:00"));
+    await pause(() => page.clock.fastForward("00:20"));
+  });
+  await test.step("a los 25 minutos llega a cero cuando el servidor", async () => {
+    // El último tramo, sin respuestas: quedan 5 segundos, que pasan de verdad.
+    const { left } = await server();
+    await stretch(
+      () => page.clock.fastForward(Math.round(left) - 5_000),
+      async () => {
+        const [zero, deadline] = await Promise.all([
+          change("00:00"),
+          server().then((now) => now.at + now.left),
+        ]);
+        expect(Math.abs(zero.at - deadline)).toBeLessThan(1_000);
+      },
+    );
+  });
+  await test.step("se cierra y avisa, sin sonar: el sonido está apagado", async () => {
+    await expect(page.getByRole("heading", { name: "Toca descansar" })).toBeVisible({
+      timeout: 45_000,
+    });
+    await expect.poll(() => notices).toEqual(["Has terminado el foco."]);
+    // El aviso y el sonido van por separado: una nota puede tardar en oírse.
+    await page.waitForTimeout(2_000);
+    expect(notes).toEqual([]);
   });
 });
 

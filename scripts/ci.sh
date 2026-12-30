@@ -30,6 +30,8 @@ case "$check" in
   typecheck) dc bun run typecheck ;;
   test) dc bun run test ;;
   scripts)
+    # infra.dev-container-non-root: lo que deja `prepare` en el contenedor es de su usuario.
+    dc bash scripts/check-dev-container.sh
     # Tests en bash de los scripts y del orquestador (los .test.ts van con `test`) y el contraste del sistema de diseño.
     for script in scripts/*.test.sh .claude/orquestador/tests/*.test.sh; do
       # Los que necesitan Docker en el equipo se lanzan aparte: ci.test.sh a mano, restore.test.sh

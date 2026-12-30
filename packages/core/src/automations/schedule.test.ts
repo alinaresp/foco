@@ -141,6 +141,10 @@ test("automations.schedule-fires-once: una vez por hora señalada, solo en las a
   expect(await db.$count(automationRuns)).toBe(1);
 });
 
+/** Límite de los dos de abajo, que ejecutan la regla cientos de veces: con el equipo cargado pasan de los
+ * 30 s de los demás. Solo corta un cuelgue. */
+const ROTATES_MS = 120_000;
+
 /** Un día de una regla: se dispara y se ejecuta por cada tarea que le toca. Devuelve cuáles y cómo acabó. */
 async function runDay(automationId: string, date: string) {
   const seen = (await fired(automationId)).length;
@@ -153,53 +157,63 @@ async function runDay(automationId: string, date: string) {
   return { ids: today.map(({ taskId }) => taskId!), outcomes: [...outcomes] };
 }
 
-test("automation.schedule-rotates: primero las que nunca tocó; después, las de hace más tiempo", async () => {
-  // Dos veces el tope y la mitad: hacen falta tres días para llegar a todas.
-  const ids: string[] = [];
-  for (let index = 0; index < TASKS_PER_FIRING * 2.5; index += 1) ids.push(await add());
-  const automationId = await rule(schedule("0 9 * * *"), [], "2026-01-05T09:00:00Z");
-  const other = await rule(schedule("0 9 * * *"), [], "2026-01-05T09:00:00Z");
-  const commented = async () =>
-    new Set((await db.select({ taskId: comments.taskId }).from(comments)).map((row) => row.taskId));
+test(
+  "automation.schedule-rotates: primero las que nunca tocó; después, las de hace más tiempo",
+  async () => {
+    // Dos veces el tope y la mitad: hacen falta tres días para llegar a todas.
+    const ids: string[] = [];
+    for (let index = 0; index < TASKS_PER_FIRING * 2.5; index += 1) ids.push(await add());
+    const automationId = await rule(schedule("0 9 * * *"), [], "2026-01-05T09:00:00Z");
+    const other = await rule(schedule("0 9 * * *"), [], "2026-01-05T09:00:00Z");
+    const commented = async () =>
+      new Set(
+        (await db.select({ taskId: comments.taskId }).from(comments)).map((row) => row.taskId),
+      );
 
-  const done = ["done"];
-  expect(await runDay(automationId, "05")).toEqual({ ids: ids.slice(0, 100), outcomes: done });
-  expect(await commented()).toEqual(new Set(ids.slice(0, 100)));
-  expect(await runDay(automationId, "06")).toEqual({ ids: ids.slice(100, 200), outcomes: done });
-  const third = [...ids.slice(200), ...ids.slice(0, 50)];
-  expect(await runDay(automationId, "07")).toEqual({ ids: third, outcomes: done });
-  expect(await commented()).toEqual(new Set(ids));
-  // Lo que tocó una regla no cuenta para otra.
-  await fireAutomation(db, { automationId: other, now: at("2026-01-09T09:00:00Z") });
-  expect((await fired(other)).map(({ taskId }) => taskId!)).toEqual(ids.slice(0, 100));
-}, 30_000);
+    const done = ["done"];
+    expect(await runDay(automationId, "05")).toEqual({ ids: ids.slice(0, 100), outcomes: done });
+    expect(await commented()).toEqual(new Set(ids.slice(0, 100)));
+    expect(await runDay(automationId, "06")).toEqual({ ids: ids.slice(100, 200), outcomes: done });
+    const third = [...ids.slice(200), ...ids.slice(0, 50)];
+    expect(await runDay(automationId, "07")).toEqual({ ids: third, outcomes: done });
+    expect(await commented()).toEqual(new Set(ids));
+    // Lo que tocó una regla no cuenta para otra.
+    await fireAutomation(db, { automationId: other, now: at("2026-01-09T09:00:00Z") });
+    expect((await fired(other)).map(({ taskId }) => taskId!)).toEqual(ids.slice(0, 100));
+  },
+  ROTATES_MS,
+);
 
-test("automation.schedule-rotates: las que fallan gastan su turno y no se lo quitan a las demás", async () => {
-  const ids: string[] = [];
-  for (let index = 0; index < TASKS_PER_FIRING + 20; index += 1) ids.push(await add());
-  const move = { type: "move", to: { category: "done" } };
-  const start = "2026-01-05T09:00:00Z";
-  const automationId = await rule(schedule("0 9 * * *"), [], start, [move]);
-  // Las cien primeras no se pueden terminar: a cada una la bloquea otra, de otro proyecto.
-  const { interno } = world.work.boards;
-  const place = { workspaceId: world.workspaces.foc, boardId: interno.boardId };
-  for (const taskId of ids.slice(0, 100)) {
-    const blocker = await addTask(db, { ...place, columnId: interno.columns.active });
-    await addDependency(db, {
-      actor: session(world.people.owner),
-      taskId,
-      relation: "blocked_by",
-      otherTaskId: blocker.id,
+test(
+  "automation.schedule-rotates: las que fallan gastan su turno y no se lo quitan a las demás",
+  async () => {
+    const ids: string[] = [];
+    for (let index = 0; index < TASKS_PER_FIRING + 20; index += 1) ids.push(await add());
+    const move = { type: "move", to: { category: "done" } };
+    const start = "2026-01-05T09:00:00Z";
+    const automationId = await rule(schedule("0 9 * * *"), [], start, [move]);
+    // Las cien primeras no se pueden terminar: a cada una la bloquea otra, de otro proyecto.
+    const { interno } = world.work.boards;
+    const place = { workspaceId: world.workspaces.foc, boardId: interno.boardId };
+    for (const taskId of ids.slice(0, 100)) {
+      const blocker = await addTask(db, { ...place, columnId: interno.columns.active });
+      await addDependency(db, {
+        actor: session(world.people.owner),
+        taskId,
+        relation: "blocked_by",
+        otherTaskId: blocker.id,
+      });
+    }
+    expect(await runDay(automationId, "05")).toEqual({
+      ids: ids.slice(0, 100),
+      outcomes: ["failed"],
     });
-  }
-  expect(await runDay(automationId, "05")).toEqual({
-    ids: ids.slice(0, 100),
-    outcomes: ["failed"],
-  });
-  const second = await runDay(automationId, "06");
-  expect(second.ids).toEqual([...ids.slice(100), ...ids.slice(0, 80)]);
-  expect(second.outcomes).toEqual(["done", "failed"]);
-}, 30_000);
+    const second = await runDay(automationId, "06");
+    expect(second.ids).toEqual([...ids.slice(100), ...ids.slice(0, 80)]);
+    expect(second.outcomes).toEqual(["done", "failed"]);
+  },
+  ROTATES_MS,
+);
 
 test("las condiciones de la consulta dicen lo mismo que al ejecutar", async () => {
   const projectId = world.resources.project;
