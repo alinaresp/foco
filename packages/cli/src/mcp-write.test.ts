@@ -39,7 +39,7 @@ function documented(): Map<string, string[]> {
   const section = trd.slice(trd.indexOf("**Tools MCP.**"));
   const tools = new Map<string, string[]>();
   for (const [, names, scopes] of section.matchAll(
-    /^\| (.*?) \| (`\w+`(?: y `\w+`)*) \| F[234] \|$/gm,
+    /^\| (.*?) \| (`\w+`(?: y `\w+`)*) \| F[2346] \|$/gm,
   )) {
     // Entre paréntesis, los parámetros.
     for (const [, name] of names!.replaceAll(/\([^)]*\)/g, "").matchAll(/`(\w+)`/g)) {
@@ -47,7 +47,7 @@ function documented(): Map<string, string[]> {
       tools.set(name!, scopes!.replaceAll("`", "").split(" y "));
     }
   }
-  const [, total] = /Total: .*?(\d+) en F4/.exec(section)!;
+  const [, total] = /Total: .*?(\d+) en F6/.exec(section)!;
   expect(tools.size).toBe(Number(total));
   return tools;
 }
@@ -71,6 +71,7 @@ const ARGS: Record<string, Record<string, unknown>> = {
   set_tags: { task: "FOC-4", add: ["prensa"] },
   add_comment: { task: "FOC-4", text: "Hola" },
   list_comments: { task: "FOC-4" },
+  list_activity: { task: "FOC-4" },
   add_checklist: { task: "FOC-4", name: "Lista" },
   rename_checklist: { task: "FOC-4", checklist: "Lista", name: "Otra" },
   delete_checklist: { task: "FOC-4", checklist: "Lista" },

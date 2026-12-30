@@ -1,4 +1,5 @@
 // La bitácora de una tarea en la terminal (PRD §15): quién hizo qué, cuándo y desde qué cliente.
+import { sizeOf } from "./comments";
 import { plain } from "./output";
 import type { Outputs, Session } from "./session";
 import { forTask, noTask } from "./task-ref";
@@ -64,29 +65,40 @@ const UNSIGNED: Record<Entry["client"], string> = {
   automation: "Automatización",
 };
 
-/** Lo último que pasó en ella, de lo más antiguo a lo más reciente. */
-export async function activityRows(opened: Session, ref: string) {
-  const { entries, before, timeZone } = await forTask(opened, ref).read(
-    (api) => api.activity.task.query({ taskId: ref }),
+/** Lo último que pasó en ella, o lo de antes de `before`, de lo más antiguo a lo más reciente. Con `size`,
+ * solo lo que cabe en esos caracteres, y siempre algo: el `before` que devuelve sigue desde ahí. */
+export async function activityRows(
+  opened: Session,
+  ref: string,
+  { size = Infinity, before }: { size?: number; before?: string | undefined } = {},
+) {
+  const page = await forTask(opened, ref).read(
+    (api) =>
+      api.activity.task.query({
+        taskId: ref,
+        ...(before === undefined ? {} : { cursor: before }),
+      }),
     noTask(ref),
   );
+  // `task` y `projectName` no van en la de una tarea.
+  const rows = page.entries.map(
+    ({ kind, actorName, client, clientLabel, createdAt, details, fields }) => ({
+      kind,
+      actorName,
+      client,
+      clientLabel,
+      createdAt,
+      details,
+      fields,
+    }),
+  );
+  let left = size;
+  const over = rows.findIndex((row, at) => (left -= sizeOf(row)) < 0 && at > 0);
+  const fits = over === -1 ? rows : rows.slice(0, over);
+  const next = over === -1 ? page.before : page.entries[over - 1]!.eventId;
   return {
-    timeZone,
-    list: {
-      entries: entries
-        .toReversed()
-        // `task` y `projectName` no van en la de una tarea.
-        .map(({ kind, actorName, client, clientLabel, createdAt, details, fields }) => ({
-          kind,
-          actorName,
-          client,
-          clientLabel,
-          createdAt,
-          details,
-          fields,
-        })),
-      truncated: before !== null,
-    },
+    timeZone: page.timeZone,
+    list: { entries: fits.toReversed(), truncated: next !== null, before: next },
   };
 }
 type Listed = Awaited<ReturnType<typeof activityRows>>["list"];

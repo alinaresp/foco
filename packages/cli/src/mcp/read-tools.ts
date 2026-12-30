@@ -1,5 +1,6 @@
 // Las tools con el scope `read`: lo mismo que enseña el CLI con `--json`.
 import { z } from "zod";
+import { activityRows } from "../activity";
 import { boardContent, fitTasks } from "../board";
 import { ANSWER_SIZE, commentRows, THREADS } from "../comments";
 import { CliError, EXIT } from "../errors";
@@ -141,6 +142,18 @@ export function readTools(add: AddTool): void {
       "Muestra una tarea entera: descripción, fechas, personas, tags, checklists y subtareas.",
     input: { task },
     run: (session, args) => taskDetail(session, args.task),
+  });
+  add({
+    name: "list_activity",
+    effect: "read",
+    description:
+      "Lista lo que ha pasado en una tarea, de lo más antiguo a lo más reciente: quién hizo qué, cuándo y desde dónde. Si `truncated`, hay anteriores: pide desde `before`. Lo que dicen los comentarios lo da list_comments.",
+    input: {
+      task,
+      before: ref("El `before` de la respuesta anterior, para ver lo de antes.").optional(),
+    },
+    run: async (session, args) =>
+      (await activityRows(session, args.task, { size: ANSWER_SIZE, before: args.before })).list,
   });
   add({
     name: "list_comments",
