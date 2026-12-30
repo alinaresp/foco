@@ -103,9 +103,10 @@ export function useLiveTasks(channels: readonly ChannelName[]): void {
 
 const STRUCTURE = /^(workspace|project|folder|board|member|grant)\./;
 
-/** Lo que puede ocultar un aviso, o volver a enseñarlo: su tarea o su comentario se van, o el acceso. */
+/** Lo que puede ocultar un aviso, o volver a enseñarlo: su tarea o su comentario se van, o el acceso. A quien
+ * solo tiene una tarea le llegan como `task.list_changed` y `comment.list_changed`. */
 const HIDES_NOTICES =
-  /^(task\.(trashed|purged|restored|transferred)|comment\.deleted|member\.removed|workspace\.deleted)$/;
+  /^(task\.(trashed|purged|restored|transferred|list_changed)|comment\.(deleted|list_changed)|member\.removed|workspace\.deleted)$/;
 
 /** Lo que cambia la papelera. A un guest le llega como `task.list_changed`. */
 const CHANGES_TRASH =

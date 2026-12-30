@@ -3,9 +3,9 @@
 // transferir una tarea, enviarla a la papelera o restaurarla, los de sus subtareas, que cambian con
 // ella. Archivar o desarchivar un proyecto alcanza a sus tareas, y como pueden ser miles, solo a las que
 // alguien está mirando (`open`); igual las columnas de un tablero. Un cambio de tags alcanza al `user:` de
-// los guests conectados de ese workspace, que no pueden oír su canal; y lo que cambia la papelera, al de
-// quien tiene esa tarea y no su proyecto. Reciben un aviso sin contenido, que
-// decide `filterRecipients`.
+// los guests conectados de ese workspace, que no pueden oír su canal; y lo que cambia la papelera o borra
+// un comentario, al de quien tiene esa tarea y no su proyecto. Reciben un aviso sin contenido, que decide
+// `filterRecipients`.
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { inUuids } from "../../db/in-uuids";
 import { member } from "../../db/schema/auth";
@@ -18,7 +18,7 @@ import {
   changesSubtasks,
   changesTags,
   changesTaskTime,
-  changesTrash,
+  changesSharedTask,
   isDraftEvent,
   isFocusEvent,
 } from "../../realtime/channels";
@@ -30,7 +30,7 @@ import {
   userChannel,
 } from "../../realtime/protocol";
 import { resolveChannels } from "../../realtime/resolve";
-import { grantsHearingTrash, purgedParent } from "../../realtime/trash-grants";
+import { grantsHearingTask, purgedParent } from "../../realtime/shared-task";
 import { readUseCase } from "../define";
 
 /** Los ids de los canales abiertos de ese tipo. */
@@ -95,7 +95,7 @@ export const relatedTaskChannels = readUseCase(
       ? await tx.select({ id: tasks.id }).from(tasks).where(eq(tasks.parentId, event.taskId))
       : [];
     const goneFrom = purgedParent(event);
-    const connected = changesTrash(event) ? ofKind(open(), "user") : [];
+    const connected = changesSharedTask(event) ? ofKind(open(), "user") : [];
     const holders =
       connected.length === 0
         ? []
@@ -105,7 +105,8 @@ export const relatedTaskChannels = readUseCase(
             .where(
               and(
                 inUuids(grants.userId, connected),
-                grantsHearingTrash({
+                grantsHearingTask({
+                  type: sql`${event.type}::text`,
                   taskId: sql`${event.taskId}::uuid`,
                   workspaceId: sql`${event.workspaceId}::uuid`,
                   parentId: sql`${goneFrom}::text`,

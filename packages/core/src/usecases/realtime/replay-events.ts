@@ -33,7 +33,7 @@ import {
   ACCESS_EVENTS,
   PROJECT_TASK_EVENTS,
   SUBTASK_EVENTS,
-  TRASH_EVENTS,
+  SHARED_TASK_EVENTS,
 } from "../../realtime/channels";
 import { decideOutcomes } from "../../realtime/outcomes";
 import {
@@ -43,7 +43,7 @@ import {
   REPLAY_LIMIT,
 } from "../../realtime/protocol";
 import { resolveChannels } from "../../realtime/resolve";
-import { grantsHearingTrash } from "../../realtime/trash-grants";
+import { grantsHearingTask } from "../../realtime/shared-task";
 import type { Scope } from "../../tokens/values";
 import { readUseCase } from "../define";
 
@@ -86,30 +86,31 @@ async function within(
       .from(member)
       .where(and(eq(member.userId, channel.id), eq(member.role, "guest")));
     const tags = and(inArray(events.workspaceId, guestIn), sql`${events.type} LIKE 'tag.%'`);
-    // Lo que cambió la papelera en una tarea que tiene compartida.
+    // Lo que cambió la papelera, o un comentario borrado, en una tarea que tiene compartida.
     const held = tx
       .select({ one: sql`1` })
       .from(grants)
       .where(
         and(
           eq(grants.userId, channel.id),
-          grantsHearingTrash({
+          grantsHearingTask({
+            type: sql`${events.type}`,
             taskId: sql`${events.taskId}`,
             workspaceId: sql`${events.workspaceId}`,
             parentId: sql`${events.payload}->>'parentId'`,
           }),
         ),
       );
-    const trash = and(
+    const shared = and(
       inArray(events.workspaceId, guestIn),
-      inArray(events.type, [...TRASH_EVENTS]),
+      inArray(events.type, [...SHARED_TASK_EVENTS]),
       exists(held),
     );
     return or(
       access,
       notices,
       tags,
-      trash,
+      shared,
       and(
         isNull(events.workspaceId),
         eq(events.type, "workspace.deleted" satisfies EventType),

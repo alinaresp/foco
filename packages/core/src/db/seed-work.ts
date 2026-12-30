@@ -40,7 +40,7 @@ const SPRINT: readonly Sample[] = [
     in: "active",
     priority: "high",
     due: 0,
-    dueTime: "18:00",
+    // Sin hora: pasada esta, estaría vencida y «Hoy» quedaría vacío.
     estimateMinutes: 90,
     tags: ["contenido"],
     mine: true,
@@ -63,6 +63,7 @@ const SPRINT: readonly Sample[] = [
     title: "Preparar las capturas para la guía",
     priority: "medium",
     due: 1,
+    dueTime: "18:00",
     tags: ["contenido", "diseño"],
     mine: true,
     subtasks: ["Capturas del tablero", "Capturas en el móvil"],

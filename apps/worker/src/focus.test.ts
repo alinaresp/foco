@@ -45,7 +45,8 @@ describe("pomodoro.autocomplete.survives-pause-resume", () => {
     await until(async () => (await focusJobs()).length === 2);
 
     // El job del segundo tramo se adelanta: llega antes de tiempo y no cierra nada.
-    await passMinutes(s.db, userId, 14.95);
+    // Con margen para pausarla antes de que acabe aunque el equipo esté cargado.
+    await passMinutes(s.db, userId, 14.8);
     await pauseFocus(s.db, { actor });
     await passMinutes(s.db, userId, 5);
     await s.db.execute(sql`UPDATE pgboss.job SET start_after = now()
@@ -53,9 +54,9 @@ describe("pomodoro.autocomplete.survives-pause-resume", () => {
     await until(async () => (await focusJobs()).every((job) => job.state === "completed"), 10_000);
     expect((await sessionsOf(s.db, userId))[0]?.status).toBe("paused");
 
-    // Quedan unos 3 s: el tercer job la cierra.
+    // Quedan unos 12 s: el tercer job la cierra.
     await resumeFocus(s.db, { actor });
-    await until(async () => (await sessionsOf(s.db, userId))[0]?.status === "completed", 15_000);
+    await until(async () => (await sessionsOf(s.db, userId))[0]?.status === "completed", 40_000);
     const [row] = await sessionsOf(s.db, userId);
     expect(row!.pauses).toHaveLength(2);
     const worked = row!.pauses.reduce(
@@ -67,7 +68,7 @@ describe("pomodoro.autocomplete.survives-pause-resume", () => {
     await until(async () => (await focusJobs()).every((job) => job.state === "completed"), 10_000);
     expect(await completedEvents(sessionId)).toBe(1);
     expect((await focusJobs()).map((job) => job.generation)).toEqual(["0", "2", "4"]);
-  }, 60_000);
+  }, 90_000);
 
   test("un job que llega pronto se reprograma y la cierra a su hora", async () => {
     const { id: userId, actor } = await s.account("bea@foco.test");

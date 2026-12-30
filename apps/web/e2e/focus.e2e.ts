@@ -291,7 +291,9 @@ test("pomodoro.drift-under-1s: 25 minutos con pausas y la pestaña en segundo pl
     moved = now;
     sql(`DO $$ DECLARE open uuid; pause uuid; BEGIN
       UPDATE pomodoro_sessions SET started_at = started_at - ${shift}
-        WHERE ended_at IS NULL RETURNING id INTO STRICT open;
+        WHERE ended_at IS NULL
+          AND user_id = (SELECT id FROM "user" WHERE email = 'aurelia@foco.test')
+        RETURNING id INTO STRICT open;
       -- De la más antigua a la más nueva: no se solapan ni un momento.
       FOR pause IN SELECT id FROM pomodoro_pauses WHERE session_id = open ORDER BY paused_at LOOP
         UPDATE pomodoro_pauses SET paused_at = paused_at - ${shift},
@@ -302,10 +304,12 @@ test("pomodoro.drift-under-1s: 25 minutos con pausas y la pestaña en segundo pl
   const hidden = (value: boolean) =>
     page.evaluate(
       (state) => {
-        Object.defineProperty(document, "visibilityState", {
-          configurable: true,
-          get: () => state,
-        });
+        for (const [name, seen] of [
+          ["visibilityState", state],
+          ["hidden", state === "hidden"],
+        ] as const) {
+          Object.defineProperty(document, name, { configurable: true, get: () => seen });
+        }
         document.dispatchEvent(new Event("visibilitychange"));
       },
       value ? "hidden" : "visible",

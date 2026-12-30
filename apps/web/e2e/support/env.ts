@@ -14,6 +14,7 @@ export const E2E_ATTACHMENTS = "/tmp/foco-e2e-adjuntos";
 export const E2E_SIGNUP_EMAILS = [
   "vera@foco.test",
   "aurelia@foco.test",
+  "rosaura@foco.test",
   "fulgencia@foco.test",
   "gervasia@foco.test",
   "leocadia@foco.test",

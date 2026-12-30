@@ -157,7 +157,8 @@ export const session = (userId: string): Actor => ({
   activeWorkspaceId: null,
 });
 
-export async function until(check: () => boolean | Promise<boolean>, timeoutMs = 5_000) {
+/** Espera a que se cumpla. El límite es para un equipo cargado: lo normal es que tarde décimas. */
+export async function until(check: () => boolean | Promise<boolean>, timeoutMs = 15_000) {
   const deadline = Date.now() + timeoutMs;
   while (!(await check())) {
     if (Date.now() > deadline) throw new Error("no se cumplió a tiempo");

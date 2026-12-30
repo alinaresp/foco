@@ -558,12 +558,26 @@ test("ws.guest-hears-trash: también al reconectar, solo lo de su tarea", async 
     taskId: crypto.randomUUID(),
     payload: { title: "Secreto", subtasks: 0, parentId: portada.id },
   });
+  const uncommented = (ago: number, taskId: string, parentId: string | null = null) =>
+    put(ago, {
+      type: "comment.deleted",
+      taskId,
+      payload: { title: "Secreto", commentId: crypto.randomUUID(), parentId },
+    });
+  const comment = await uncommented(12, portada.id);
+  // El padre de un comentario es otro comentario: aunque coincida con su tarea, no es cosa suya.
+  const foreign = await uncommented(10, nomina.id, portada.id);
   const found = await replay("guestComment", `user:${me}`, since);
-  expect(ids(found)).toEqual([own, child, purged]);
-  expect(found).toMatchObject({ events: Array(3).fill({ type: "task.list_changed" }) });
+  expect(ids(found)).toEqual([own, child, purged, comment]);
+  const trash = { type: "task.list_changed" };
+  expect(found).toMatchObject({
+    events: [trash, trash, trash, { type: "comment.list_changed" }],
+  });
   expect(JSON.stringify(found)).not.toMatch(/Secreto|taskId|payload/);
+  expect(await replay("guestComment", `user:${me}`, foreign)).toEqual(RESYNC);
   // Por el canal de la tarea, que cambió una subtarea aunque ya no exista.
   const byTask = await replay("guestComment", `task:${portada.id}`, own);
-  expect(ids(byTask)).toEqual([child, purged]);
-  expect(byTask).toMatchObject({ events: Array(2).fill({ type: "task.subtask_changed" }) });
+  expect(ids(byTask)).toEqual([child, purged, comment]);
+  const subtask = { type: "task.subtask_changed" };
+  expect(byTask).toMatchObject({ events: [subtask, subtask, { type: "comment.deleted" }] });
 });
