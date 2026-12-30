@@ -99,6 +99,12 @@ test("can.member-sees-handles-not-emails: el owner gestiona; un member solo ve",
   // Elegir no cambia nada: hace falta «Cambiar rol».
   await brunoRow.getByRole("combobox", { name: "Rol de bruno" }).selectOption("admin");
   await expect(page.getByText("Rol de bruno cambiado.")).toHaveCount(0);
+  // La relectura que sigue al cambio, retenida: tiene que llegar al echarse atrás.
+  const reread = Promise.withResolvers<void>();
+  await page.route("**/ajustes/personas?_rsc=*", async (route) => {
+    await reread.promise;
+    await route.continue();
+  });
   await brunoRow.getByRole("button", { name: "Cambiar rol" }).click();
   await expect(page.getByText("Rol de bruno cambiado.")).toBeVisible();
   // a11y.focus-returns: su botón ya no está; el foco sigue en su fila. Y al echarse atrás, igual.
@@ -106,6 +112,20 @@ test("can.member-sees-handles-not-emails: el owner gestiona; un member solo ve",
   const remove = brunoRow.getByRole("button", { name: "Quitar del workspace" });
   await remove.press("Enter");
   const keep = brunoRow.getByRole("button", { name: "No, mantener" });
+  await expect(keep).toBeFocused();
+  // Se echa atrás en cuanto se pinta la relectura (el rol nuevo cambia su desplegable), antes de que
+  // terminen los efectos de ese pintado.
+  await brunoRow.evaluate((row) => {
+    new MutationObserver((_, observer) => {
+      observer.disconnect();
+      const active = document.activeElement;
+      if (active instanceof HTMLButtonElement) active.click();
+    }).observe(row, { childList: true, subtree: true });
+  });
+  reread.resolve();
+  await expect(remove).toBeFocused();
+  await page.unroute("**/ajustes/personas?_rsc=*");
+  await remove.press("Enter");
   await expect(keep).toBeFocused();
   await keep.press("Enter");
   await expect(remove).toBeFocused();
