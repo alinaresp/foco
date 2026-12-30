@@ -181,6 +181,8 @@ export { setColumnCategory } from "./usecases/columns/set-category";
 export { deleteColumn } from "./usecases/columns/delete";
 export { createTag } from "./usecases/tags/create";
 export { renameTag } from "./usecases/tags/rename";
+export { deleteTag } from "./usecases/tags/delete";
+export { tagUsage } from "./usecases/tags/usage";
 export { createTask } from "./usecases/tasks/create";
 export { updateTask } from "./usecases/tasks/update";
 export { moveTask } from "./usecases/tasks/move";

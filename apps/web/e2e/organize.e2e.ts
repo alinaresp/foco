@@ -1,4 +1,4 @@
-// F2-T14l: el primer proyecto desde Mis tareas, mover un tablero de carpeta, renombrar un tag y
+// F2-T14l: el primer proyecto desde Mis tareas, mover un tablero de carpeta, renombrar y borrar un tag, y
 // a11y.focus-returns: al cerrar cada formulario o confirmación, el foco vuelve a su botón y, si su
 // fila ya no está, al título de su lista. Todo con el teclado.
 import type { Page } from "@playwright/test";
@@ -87,8 +87,9 @@ test("sin proyectos, Mis tareas ofrece crear el primero", async ({ page }) => {
 
 test("a11y.focus-returns: el foco no se pierde al mover, renombrar, cancelar ni borrar", async ({
   page,
+  context,
 }) => {
-  const { url, slug, project, workspaceId, task } = await setUpBoard(
+  const { url, slug, project, workspaceId, task, add } = await setUpBoard(
     page,
     "olalla@foco.test",
     "OLA",
@@ -330,4 +331,133 @@ test("a11y.focus-returns: el foco no se pierde al mover, renombrar, cancelar ni 
   ).toBeVisible();
   expect(await violations(page)).toEqual([]);
   expect(await textOutsideCatalog(page)).toEqual([]);
+
+  // tag.delete-removes-everywhere: pregunta en cuántas tareas está, y se va de todas en vivo.
+  const { tagId } = await mutate<{ tagId: string }>(page, "tags.create", {
+    workspaceId,
+    name: "sobra",
+  });
+  const second = await add("Otra con el tag");
+  for (const { taskId } of [task, second]) await mutate(page, "tasks.addTag", { taskId, tagId });
+  const watching = await context.newPage();
+  await watching.goto(`/t/${second.key}`);
+  const theirs = watching.getByRole("region", { name: "Tags" }).getByText("sobra", { exact: true });
+  await expect(theirs).toBeVisible();
+  await filter.fill("sobra");
+  const bin = page.getByRole("button", { name: "Borrar el tag sobra" });
+  const keep = page.getByRole("button", { name: "No, mantener" });
+  // Sin poder contarlas no se borra: se vuelve a contar.
+  const yes = page.getByRole("button", { name: "Sí, borrar" });
+  await context.setOffline(true);
+  await bin.press("Enter");
+  await expect(keep).toHaveAccessibleDescription(/^No se ha podido contar/);
+  await expect(yes).toHaveCount(0);
+  // Con el foco en el botón que se va, no se pierde al fallar.
+  await context.setOffline(false);
+  let fail!: () => void;
+  const failing = new Promise<void>((resolve) => (fail = resolve));
+  await page.route(/tags\.usage/, async (route) => {
+    await failing;
+    await route.abort();
+  });
+  await page.getByRole("button", { name: "Contar otra vez" }).press("Enter");
+  await yes.focus();
+  fail();
+  await expect(yes).toHaveCount(0);
+  await expect(keep).toBeFocused();
+  await page.unroute(/tags\.usage/);
+  let count!: () => void;
+  const counted = new Promise<void>((resolve) => (count = resolve));
+  await page.route(/tags\.usage/, async (route) => {
+    await counted;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Contar otra vez" }).press("Enter");
+  await expect(keep).toBeFocused();
+  await expect(keep).toHaveAccessibleDescription(/Se están contando/);
+  await expect(yes).toHaveAttribute("aria-disabled", "true");
+  await yes.press("Enter");
+  count();
+  await expect(yes).toHaveAttribute("aria-disabled", "false");
+  await expect(keep).toHaveAccessibleDescription(
+    /^¿Borrar el tag sobra\? Se quita de las 2 tareas que lo llevan/,
+  );
+  expect(await violations(page)).toEqual([]);
+  expect(await textOutsideCatalog(page)).toEqual([]);
+  await keep.press("Enter");
+  await expect(bin).toBeFocused();
+  // Escape responde que no.
+  await bin.press("Enter");
+  await expect(keep).toBeFocused();
+  await keep.press("Escape");
+  await expect(keep).toHaveCount(0);
+  await expect(bin).toBeFocused();
+  // Mientras se renombra no está su botón: el foco va al filtro.
+  await bin.press("Enter");
+  await expect(keep).toBeFocused();
+  await page.getByRole("button", { name: "Renombrar el tag sobra" }).press("Enter");
+  await expect(bin).toHaveCount(0);
+  await keep.press("Enter");
+  await expect(filter).toBeFocused();
+  await page.getByRole("button", { name: "Cancelar", exact: true }).press("Enter");
+  // Le cambian el nombre con la pregunta abierta: ya no es lo que se preguntaba.
+  await bin.press("Enter");
+  await expect(keep).toBeFocused();
+  await mutate(page, "tags.rename", { tagId, name: "sobrante" });
+  await expect(keep).toHaveCount(0);
+  await expect(page.getByText("Le han cambiado el nombre mientras tanto")).toBeVisible();
+  await expect(filter).toBeFocused();
+  // Cerrar la lista con la pregunta abierta la descarta.
+  const picker = page.getByRole("button", { name: "Cambiar tags" });
+  await page.getByRole("button", { name: "Borrar el tag sobrante" }).press("Enter");
+  await expect(keep).toBeFocused();
+  await picker.press("Enter");
+  await picker.press("Enter");
+  await expect(page.getByRole("button", { name: "Borrar el tag sobrante" })).toBeVisible();
+  await expect(keep).toHaveCount(0);
+  await expect(picker).toBeFocused();
+  // Escribir en el filtro también: al volver su fila, no salta el foco.
+  await page.getByRole("button", { name: "Borrar el tag sobrante" }).press("Enter");
+  await expect(keep).toBeFocused();
+  await filter.fill("otra cosa");
+  await filter.fill("sobra");
+  await expect(page.getByRole("button", { name: "Borrar el tag sobrante" })).toBeVisible();
+  await expect(keep).toHaveCount(0);
+  await expect(filter).toBeFocused();
+  await page.getByRole("button", { name: "Borrar el tag sobrante" }).press("Enter");
+  await expect(keep).toBeFocused();
+  // Enviado ya no hay vuelta atrás: «No, mantener» no hace como si la hubiera.
+  let remove!: () => void;
+  const removed = new Promise<void>((resolve) => (remove = resolve));
+  await page.route(/tags\.delete/, async (route) => {
+    await removed;
+    await route.continue();
+  });
+  await expect(yes).toHaveAttribute("aria-disabled", "false");
+  await yes.press("Enter");
+  await expect(keep).toHaveAttribute("aria-disabled", "true");
+  await keep.press("Enter");
+  await expect(keep).toBeFocused();
+  remove();
+  await expect(page.getByRole("button", { name: /^Borrar el tag/ })).toHaveCount(0);
+  await expect(filter).toBeFocused();
+  await expect(watching.getByRole("region", { name: "Tags" })).toContainText("Sin tags");
+  await filter.fill("");
+  await expect(page.getByRole("button", { name: "Borrar el tag pronto" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Tags" })).not.toContainText("sobra");
+
+  // Con ocho ya no hay filtro, y lo que tenía escrito deja de esconder las demás.
+  await filter.fill("pronto");
+  const { options } = await query<{ options: { tags: { tagId: string; name: string }[] } }>(
+    page,
+    "tasks.get",
+    { taskId: task.taskId },
+  );
+  const others = options.tags.filter(({ name }) => name !== "pronto");
+  expect(options.tags.length).toBeGreaterThan(8);
+  for (const { tagId: other, name } of others.slice(7)) {
+    await mutate(page, "tags.delete", { tagId: other, name, tasks: 1 });
+  }
+  await expect(filter).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Borrar el tag/ })).toHaveCount(8);
 });

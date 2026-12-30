@@ -755,6 +755,13 @@
     "changeTags": "Cambiar tags",
     "newTag": "Nuevo tag",
     "renameTag": "Renombrar el tag {name}",
+    "deleteTag": "Borrar el tag {name}",
+    "deleteTagCounting": "¿Borrar el tag {name}? Se están contando las tareas que lo llevan…",
+    "deleteTagAsk": "¿Borrar el tag {name}? {count, plural, =0 {No lo lleva ninguna tarea.} one {Se quita de la tarea que lo lleva.} other {Se quita de las # tareas que lo llevan, contando las de la papelera y las de proyectos archivados.}} No se puede deshacer.",
+    "deleteTagUncounted": "No se ha podido contar en cuántas tareas está el tag {name}, y sin saberlo no se borra.",
+    "deleteTagRetry": "Contar otra vez",
+    "deleteTagYes": "Sí, borrar",
+    "deleteTagNo": "No, mantener",
     "tagName": "Nombre del tag",
     "tagInvalid": "Escribe un nombre de 1 a 40 caracteres, en una línea.",
     "filter": "Filtrar",
@@ -818,6 +825,8 @@
       "too_many_items": "Una checklist admite hasta 200 ítems.",
       "checklist_grew": "La checklist tiene ítems nuevos y no se ha borrado. Míralos antes de volver a intentarlo.",
       "tag_exists": "Ya hay un tag con ese nombre: elígelo en la lista.",
+      "tag_renamed": "Le han cambiado el nombre mientras tanto y no se ha borrado. Compruébalo e inténtalo otra vez.",
+      "tag_spread": "Ahora está en más tareas que cuando se preguntó y no se ha borrado. Compruébalo e inténtalo otra vez.",
       "parent_trashed": "Su tarea padre está en la papelera: restaura antes esa.",
       "too_many_replies": "Este hilo ya tiene 100 respuestas: empieza otro comentario.",
       "too_many_attachments": "Un comentario admite hasta 10 archivos.",
@@ -1575,7 +1584,8 @@
       },
       "tag": {
         "created": "creó un tag",
-        "renamed": "cambió el nombre de un tag"
+        "renamed": "cambió el nombre de un tag",
+        "deleted": "borró un tag"
       },
       "field": {
         "created": "creó un campo personalizado",

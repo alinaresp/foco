@@ -7,7 +7,14 @@ import { loadReadAccess } from "../../auth/read-access";
 import type { Tx } from "../../db/client";
 import { customFieldDefs, customFieldValues } from "../../db/schema/fields";
 import { recurrences } from "../../db/schema/recurrences";
-import { checklistItems, checklists, taskAssignees, tasks, taskTags } from "../../db/schema/work";
+import {
+  checklistItems,
+  checklists,
+  tags,
+  taskAssignees,
+  tasks,
+  taskTags,
+} from "../../db/schema/work";
 import { Conflict, NotFound } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { latestDate, nextDate } from "../../recurrences/dates";
@@ -46,9 +53,12 @@ function datesFor(
 /** Lo demás que la define. Los asignados y los campos que ya no tocan se quedan atrás. */
 async function copyRest(tx: Tx, from: ResolvedTask, taskId: string): Promise<void> {
   const to = await resolveTask(tx, taskId);
+  // Bloqueados: uno que se está borrando se espera y se queda atrás, en vez de romper la copia.
   await tx.execute(sql`INSERT INTO ${taskTags} (task_id, tag_id, workspace_id)
     SELECT ${to.taskId}, ${taskTags.tagId}, ${taskTags.workspaceId} FROM ${taskTags}
-    WHERE ${taskTags.taskId} = ${from.taskId}`);
+    JOIN ${tags} ON ${tags.id} = ${taskTags.tagId}
+    WHERE ${taskTags.taskId} = ${from.taskId}
+    FOR KEY SHARE OF ${tags}`);
   // Copiado en la base: leído aquí, un texto podría volver como número.
   await tx.execute(sql`INSERT INTO ${customFieldValues} (task_id, field_id, workspace_id, type, value)
     SELECT ${to.taskId}, ${customFieldValues.fieldId}, ${customFieldValues.workspaceId},

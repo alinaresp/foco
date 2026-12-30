@@ -71,6 +71,7 @@ describe("leer una tarea", () => {
         comment: true,
         addSubtask: true,
         createTags: true,
+        deleteTags: false,
         transfer: true,
         repeat: true,
         focus: true,
@@ -177,6 +178,7 @@ describe("leer una tarea", () => {
         comment: true,
         addSubtask: false,
         createTags: false,
+        deleteTags: false,
         transfer: false,
         repeat: false,
         focus: true,
@@ -210,6 +212,15 @@ describe("leer una tarea", () => {
     expect(await shares(token(world.people.owner))).toBe(false);
   });
 
+  test("borrar tags: solo owner y admin, con sesión", async () => {
+    const offered = async (actor: Actor) =>
+      (await getTask(db, { actor, taskId: world.resources.task })).allowed.deleteTags;
+    for (const who of ["owner", "admin", "member", "guestEdit"] as const) {
+      expect(await offered(session(world.people[who]))).toBe(who === "owner" || who === "admin");
+    }
+    expect(await offered(token(world.people.owner))).toBe(false);
+  });
+
   test("un guest con edit del proyecto elige solo entre los tags que ya puede ver", async () => {
     const task = await get(world.people.guestEdit);
     expect(task.allowed).toEqual({
@@ -217,6 +228,7 @@ describe("leer una tarea", () => {
       comment: true,
       addSubtask: true,
       createTags: false,
+      deleteTags: false,
       transfer: true,
       repeat: true,
       focus: true,
@@ -254,6 +266,7 @@ describe("leer una tarea", () => {
       comment: false,
       addSubtask: false,
       createTags: false,
+      deleteTags: false,
       transfer: false,
       repeat: false,
       focus: false,

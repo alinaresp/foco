@@ -66,9 +66,9 @@ export function useFocusReturn(data: unknown) {
       document.removeEventListener("pointerdown", act, true);
     };
   }, []);
-  /** Al control que abrió lo que se cierra. */
-  const cancelled = useCallback((id: string) => {
-    back.current = { ids: [id], until: null, reread: true, acted: false };
+  /** Al control que abrió lo que se cierra o, si no está, al primero de los demás que lo esté. */
+  const cancelled = useCallback((...ids: readonly string[]) => {
+    back.current = { ids, until: null, reread: true, acted: false };
   }, []);
   /** Al primero de estos que siga ahí, hasta que se vuelvan a leer los datos y la persona siga con
    * otra cosa. */

@@ -161,8 +161,8 @@ export function UnsavedNotice({ text }: { text?: string }) {
   );
 }
 
-/** Escape dentro del formulario es del formulario: no cierra el panel que lo contiene. */
-export function useFormEscape(form: RefObject<HTMLFormElement | null>, onEscape: () => void) {
+/** Escape dentro del formulario, o de una pregunta, es suyo: no cierra el panel que lo contiene. */
+export function useFormEscape(form: RefObject<HTMLElement | null>, onEscape: () => void) {
   const handler = useRef(onEscape);
   useEffect(() => {
     handler.current = onEscape;

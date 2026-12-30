@@ -77,6 +77,7 @@ function payloads(): Payloads {
     "board.deleted": [{}],
     "tag.created": [{ tagId: id(), name }],
     "tag.renamed": [{ tagId: id(), name }],
+    "tag.deleted": [{ tagId: id(), name }],
     "field.created": [{ fieldId: id(), name, type: "text" }],
     "field.updated": [{ fieldId: id(), name }],
     "field.deleted": [{ fieldId: id(), name }],

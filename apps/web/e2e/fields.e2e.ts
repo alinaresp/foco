@@ -92,7 +92,13 @@ test("campos personalizados: definirlos, rellenarlos, verlos en la lista y tras 
   await dialog.getByRole("button", { name: "Seguir editando" }).click();
   await form.getByLabel("Nombre").fill("");
   await dialog.getByRole("button", { name: "Borrar la opción Obra" }).click();
-  await expect(dialog.getByRole("button", { name: "No, mantener" })).toBeFocused();
+  const keep = dialog.getByRole("button", { name: "No, mantener" });
+  await expect(keep).toBeFocused();
+  // Escape responde que no y deja el diálogo abierto.
+  await page.keyboard.press("Escape");
+  await expect(keep).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Borrar la opción Obra" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Borrar la opción Obra" }).click();
   await dialog.getByRole("button", { name: "Sí, borrar" }).click();
   await expect(dialog.getByRole("button", { name: "Borrar la opción Obra" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Renombrar la opción Idea" }).click();

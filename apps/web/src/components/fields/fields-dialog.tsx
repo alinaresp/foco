@@ -9,7 +9,7 @@ import { projectChannel } from "@foco/core/realtime-protocol";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
 import { FormMessage } from "../account/account-shell";
 import { useTRPC } from "../api/trpc";
 import { useChannels } from "../realtime/realtime-provider";
@@ -20,6 +20,7 @@ import { UnsavedNotice, UnsavedProvider, useLeave, useUnsaved } from "../task/un
 import { reasonOf } from "../task/use-task";
 import { Button } from "../ui/button";
 import { closeModal } from "../ui/exit";
+import { InlineConfirm } from "../ui/inline-confirm";
 import { TextField } from "../ui/text-field";
 import { useFocusReturn } from "../ui/use-focus-return";
 import { sheetClass, useModal } from "../ui/use-modal";
@@ -186,6 +187,8 @@ function FieldList({
         ? remove.mutateAsync({ fieldId, name })
         : update.mutateAsync({ fieldId, removeOptions: [{ optionId, name }] }),
     );
+    // Otra vez: una tecla mientras se quitaba cuenta como seguir con otra cosa.
+    focus.done(headingId);
     setBusy(false);
     setAsking(null);
     if (reason !== null) setError(problemText(reason));
@@ -209,15 +212,18 @@ function FieldList({
     ),
     question:
       manage && asking !== null && !stale && buttonId(asking) === buttonId(target) ? (
-        <Confirm
-          text={t(target.optionId === null ? "confirmField" : "confirmOption", { name })}
+        <InlineConfirm
+          yes={t("removeYes")}
+          no={t("keep")}
           busy={busy}
           onYes={() => void confirm(asking)}
           onNo={() => {
             focus.cancelled(buttonId(target));
             setAsking(null);
           }}
-        />
+        >
+          {t(target.optionId === null ? "confirmField" : "confirmOption", { name })}
+        </InlineConfirm>
       ) : null,
   });
 
@@ -311,39 +317,6 @@ function FieldList({
         })}
       </ul>
     </section>
-  );
-}
-
-function Confirm({
-  text,
-  busy,
-  onYes,
-  onNo,
-}: {
-  text: string;
-  busy: boolean;
-  onYes: () => void;
-  onNo: () => void;
-}) {
-  const t = useTranslations("fields");
-  const id = useId();
-  const keep = useRef<HTMLButtonElement>(null);
-  // El foco va a lo que no quita nada.
-  useEffect(() => keep.current?.focus(), []);
-  return (
-    <div className="flex flex-col gap-2 pb-2">
-      <p id={id} className="text-sm wrap-anywhere">
-        {text}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="destructive" aria-disabled={busy} onClick={onYes}>
-          {t("removeYes")}
-        </Button>
-        <Button ref={keep} variant="secondary" aria-describedby={id} onClick={onNo}>
-          {t("keep")}
-        </Button>
-      </div>
-    </div>
   );
 }
 

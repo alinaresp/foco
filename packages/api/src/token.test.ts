@@ -361,6 +361,7 @@ describe("scopes", () => {
       "folders.delete",
       "columns.create",
       "columns.delete",
+      "tags.delete",
       "invitations.create",
       "people.remove",
       "people.changeRole",

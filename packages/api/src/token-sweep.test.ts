@@ -246,6 +246,7 @@ function foreign(): Record<string, unknown> {
     key: "OTR",
     confirmKey: "OTR",
     trashedAt: "0",
+    tasks: 0,
     slug: "otro",
     ...Object.fromEntries(["title", "name", "text"].map((k) => [k, "Escrito con un token ajeno"])),
     type: "text",

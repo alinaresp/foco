@@ -355,6 +355,23 @@ describe("llamadas desde el servidor de la web", () => {
     expect(modes).toEqual([true]);
   });
 
+  test("tag.delete-needs-fresh-session: con una sesión revocada que sigue en la cookie, no se borra", async () => {
+    const headers = new Headers({ "x-test-user": world.people.owner });
+    const alive = caller(headerSession)(headers).tags;
+    const { tagId } = await alive.create({ workspaceId: world.workspaces.foc, name: "sigue aquí" });
+    const input = { tagId, name: "sigue aquí", tasks: 0 };
+    // Revocada: la cookie cacheada aún la da por buena; la base, no.
+    const revoked = caller(async (from, fresh) =>
+      fresh ? null : headerSession(from, fresh, null),
+    )(headers).tags;
+    expect(await revoked.usage({ tagId })).toEqual({ tasks: 0 });
+    const code = (error: unknown) => (error as PublicError).code;
+    expect(await revoked.delete(input).catch(code)).toBe("UNAUTHORIZED");
+    expect(await alive.usage({ tagId })).toEqual({ tasks: 0 });
+    await alive.delete(input);
+    expect(await alive.usage({ tagId }).catch(code)).toBe("NOT_FOUND");
+  });
+
   test("sin sesión o sin acceso: el mismo error público que por HTTP", async () => {
     const api = caller(headerSession);
     const anonymous = await api(new Headers())

@@ -75,6 +75,8 @@ export interface TaskDetail {
     comment: boolean;
     addSubtask: boolean;
     createTags: boolean;
+    /** Borrar un tag del workspace, y con él de todas las tareas: owner y admin, con sesión. */
+    deleteTags: boolean;
     /** A otro tablero: no una subtarea, ni quien solo tiene un grant de la tarea (FLUJO §10). */
     transfer: boolean;
     /** De ella saldrán otras: hace falta escribir en el proyecto, y no ser una subtarea. */
@@ -272,6 +274,12 @@ export const getTask = readUseCase(
         createTags:
           write &&
           (await can(tx, actor, "structure.create", {
+            kind: "workspace",
+            workspaceId: task.workspaceId,
+          })),
+        deleteTags:
+          write &&
+          (await can(tx, actor, "structure.manage", {
             kind: "workspace",
             workspaceId: task.workspaceId,
           })),
