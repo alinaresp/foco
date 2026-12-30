@@ -93,12 +93,13 @@ Todos se ejecutan dentro del contenedor `dev`, desde la raíz del repo.
 | `scripts/smoke-cli.sh <binario> <tablero>` | Trabajo de un día desde la terminal contra la instalación de `FOCO_URL`, con el token de `FOCO_TOKEN` (`read`, `write` y `pomodoro`): entra, crea una tarea, la mueve, le dedica un foco y la envía a la papelera. Lo ejecutan los E2E, y sirve para probar un despliegue |
 | `bun run check-contrast` | Verifica los pares de color del sistema de diseño |
 | `scripts/ci.sh <comprobación>` | Una comprobación de la CI tal como la corre GitHub Actions, **desde el equipo** (necesita Docker): `prepare` primero; luego `format`, `lint`, `typecheck`, `test`, `scripts`, `secrets`, `audit`, `e2e`, `images` o `commits` (con `CI_BASE`) |
-| `scripts/task.sh <paso> [tarea o rama]` | La puerta del [ciclo de una tarea](docs/plan/README.md#con-el-workflow), **desde el equipo**: `status`, `red`, `tests-changed`, `check`, `e2e`, `review`, `commit`, `allow-pr`, `pr`, `ci` y `stop`. Si sale con 75, sigue en marcha: se repite la misma orden |
+| `.claude/orquestador/puerta.sh <paso> [tarea o rama]` | La puerta del [ciclo de una tarea](docs/plan/README.md#con-el-workflow), **desde el equipo**: `estado`, `rojo`, `cambios-tests`, `comprobar`, `e2e`, `revisar`, `commit`, `allow-pr`, `pr`, `ci` y `parar`. Un arreglo fuera del plan usa `suelta` en vez de una tarea. Si sale con 75, sigue en marcha: se repite la misma orden |
+| `bun .claude/orquestador/documentos.ts validar`, `pendientes` o `revisado` | Que los documentos no citen lo que no existe, y qué hay que releer si cambia algo citado |
 | `scripts/ci.test.sh` | Prueba la CI en un clon completo en `.ci-test/`, **desde el equipo**: todas pasan en limpio y cada una falla con un fallo plantado de su tipo (lento) |
 | `scripts/restore.test.sh` | `ops.restore-roundtrip`, **desde el equipo** (necesita Docker): copia la base y los adjuntos de una instalación de prueba, los cambia o los borra, y comprueba que `scripts/restore.sh` los deja idénticos a la copia; con una copia rota no cambia nada |
 | `scripts/check-images.sh` | Construye las imágenes de producción y arranca `compose.coolify.yml` con un Postgres de prueba, **desde el equipo** (necesita Docker): usuario sin privilegios, sin `.env` ni herramientas de compilación, salida con 1 si falta una variable, `migrate` antes de web y worker y `/api/health` en 200 |
 
-Los hooks de git (lefthook) ejecutan `bun lint --staged` y `bun fmt --staged` antes de cada commit.
+Los hooks de git (lefthook) ejecutan `bun lint --staged` y `bun fmt --staged` antes de cada commit, y rechazan el código que no pasó por la puerta; los documentos sueltos sí entran con `git commit`.
 
 ## CLI y MCP
 

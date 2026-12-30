@@ -30,6 +30,10 @@ const valid: [string, string][] = [
     ),
   ],
   [
+    "un arreglo fuera del plan",
+    msg("fix(repo): 🐛 algo", `${body}\n\nTests: a.uno\nRevisión: Codex (1 ronda)\nRefs: suelta`),
+  ],
+  [
     "tarea partida con letra en Refs",
     msg(
       "docs(docs): 📝 ordenar el plan",
