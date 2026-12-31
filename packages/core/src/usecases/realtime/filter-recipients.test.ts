@@ -641,6 +641,15 @@ describe("lo que un guest no puede oír por el workspace", () => {
     for (const who of [member, outsider]) {
       expect(await decide(event, `user:${who}`, who)).toEqual({ kind: "skip" });
     }
+    // Un comentario borrado llega igual: sin decir cuál.
+    const comment = {
+      ...event,
+      type: "comment.deleted",
+      payload: { title: "Secreto", commentId: crypto.randomUUID(), parentId: null },
+    } as StoredEvent;
+    expect(await decide(comment, `user:${guestComment}`, guestComment)).toEqual(
+      notice(comment, "comment.list_changed"),
+    );
     // De otra tarea, o si le quitaron el acceso entre elegir los canales y entregar, nada.
     const other = { ...event, taskId: world.work.tasks.nomina.id } as StoredEvent;
     expect(await decide(other, `user:${guestComment}`, guestComment)).toEqual({ kind: "skip" });

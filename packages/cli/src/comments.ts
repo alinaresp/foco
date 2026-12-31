@@ -54,7 +54,7 @@ const following = (id: string): string =>
     .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
 
 /** Tal como se envía: escapado, un texto puede ocupar varias veces más. */
-const sizeOf = (value: unknown) => enclosed(value).length;
+export const sizeOf = (value: unknown) => enclosed(value).length;
 
 /** El comentario, con su texto cortado si él solo no cabe: así siempre se puede seguir con el anterior. */
 function fitted(comment: Row, size: number): Row {

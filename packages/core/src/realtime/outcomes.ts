@@ -14,15 +14,16 @@
 // - De los de foco, por el canal de su tarea solo sale que cambió su tiempo dedicado
 //   (`task.time_changed`), sin de quién es la sesión (PRD DP-20).
 // - Los eventos que llevan invitaciones, grants o roles de otros solo llegan a quien gestiona personas
-//   (DP-06), y a la cuenta cuyo rol cambió, `member.own_role_changed`; las altas y bajas llegan a todos, pero sin el rol a quien no gestiona personas (PRD
-//   §6.3.4).
+//   (DP-06), y a la cuenta cuyo rol cambió, `member.own_role_changed`; las altas y bajas llegan a
+//   todos, pero sin el rol a quien no gestiona personas (PRD §6.3.5).
 // - Un guest no recibe los ids de los contenedores que no puede leer, como en `tasks.get` (D56), ni qué
 //   campo personalizado cambió en un proyecto que no puede leer, ni con qué tarea es una dependencia.
 // - `user:<id>`: `workspace.deleted` llega a cada exmiembro proyectado, sin la lista de miembros; y los
 //   de foco de la cuenta, sin su tarea si hoy no puede leerla (adv.pomodoro.stats-hide-lost-access).
 //   Que cambió a qué llega la cuenta va como `grant.own_changed`, y a un guest, que cambiaron los tags,
-//   como `tag.list_changed`; y a quien solo tiene una tarea, que cambió su papelera, como
-//   `task.list_changed`: sin nada más, porque el workspace no puede oírlo.
+//   como `tag.list_changed`; y a quien solo tiene una tarea, que cambió su papelera,
+//   como `task.list_changed`, o que se borró un comentario, como `comment.list_changed`: sin nada más,
+//   porque el workspace no puede oírlo.
 // - Un aviso, solo a su cuenta y solo que lo hay: qué dice se lee con sus permisos de hoy.
 import { roleAllows } from "../auth/can";
 import { loadReadAccess } from "../auth/read-access";
@@ -35,7 +36,7 @@ import {
   changesSubtasks,
   changesTags,
   changesTaskTime,
-  changesTrash,
+  changesSharedTask,
   eventChannels,
   isFocusEvent,
   isNotificationEvent,
@@ -50,7 +51,7 @@ import {
 import { readableBy } from "./readable";
 import { resolveChannels } from "./resolve";
 import { withoutFocusTask } from "./scopes";
-import { heardTrash, purgedParent } from "./trash-grants";
+import { heardSharedTask, purgedParent } from "./shared-task";
 import { wireEvent } from "./wire";
 
 export type Outcome =
@@ -113,7 +114,7 @@ function forAccount(
   readable: ReadonlySet<string>,
   /** La cuenta es guest del workspace del evento. */
   guest: boolean,
-  /** Los de la papelera que alcanzan a una tarea que tiene compartida. */
+  /** Los de la papelera o de comentarios borrados que alcanzan a una tarea que tiene compartida. */
   heard: ReadonlySet<string>,
 ) {
   const { id, seq, createdAt } = event;
@@ -144,7 +145,12 @@ function forAccount(
     } else if (own && guest && heard.has(event.id)) {
       outcomes.set(userId, {
         kind: "event",
-        event: { id, seq, createdAt, type: "task.list_changed" },
+        event: {
+          id,
+          seq,
+          createdAt,
+          type: event.type === "comment.deleted" ? "comment.list_changed" : "task.list_changed",
+        },
       });
     } else if (own && guest && changesTags(event)) {
       outcomes.set(userId, {
@@ -171,12 +177,12 @@ export async function decideOutcomes(
     );
     const readable = await readableBy(tx, channel.id, taskIds);
     const tagged = input.events.flatMap((event) =>
-      (changesTags(event) || changesTrash(event)) && event.workspaceId !== null
+      (changesTags(event) || changesSharedTask(event)) && event.workspaceId !== null
         ? [event.workspaceId]
         : [],
     );
     const access = await loadReadAccess(tx, [channel.id], tagged);
-    const heard = await heardTrash(tx, channel.id, input.events);
+    const heard = await heardSharedTask(tx, channel.id, input.events);
     return input.events.map((event) => {
       const guest =
         event.workspaceId !== null && access.role(channel.id, event.workspaceId) === "guest";

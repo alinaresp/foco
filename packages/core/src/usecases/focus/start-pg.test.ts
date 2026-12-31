@@ -159,7 +159,7 @@ test("si la tarea pasa a un proyecto que ya no puede leer mientras empieza, no e
   await db.execute(sql`INSERT INTO member (organization_id, user_id, role)
                        VALUES (${workspaceId}, ${guest}, 'guest')`);
   await db.execute(sql`INSERT INTO grants (user_id, workspace_id, resource_type, resource_id, level,
-                       granted_by) VALUES (${guest}, ${workspaceId}, 'project', ${projectId}, 'view', ${me})`);
+                       granted_by) VALUES (${guest}, ${workspaceId}, 'project', ${projectId}, 'edit', ${me})`);
   let starting: Promise<unknown> = Promise.resolve();
   await db.transaction(async (tx) => {
     await tx.execute(sql`SELECT 1 FROM tasks WHERE id = ${task.id} FOR UPDATE`);

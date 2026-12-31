@@ -1,6 +1,6 @@
 # Integración continua (F0-T20): un job por comprobación, todos con scripts/ci.sh, que ejecuta lo
 # mismo que en local dentro del contenedor `dev`. La fusión a develop y main exige todos en verde
-# (protección de ramas en GitHub; README, Integración continua).
+# (reglas de las ramas en GitHub; guía, Integración continua).
 name: CI
 
 on:
@@ -55,6 +55,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      # A main se llega solo desde el develop de este repo (ESTANDARES §9). Evita un despiste, no un
+      # ataque: como todo este archivo, sale del propio PR, y lo que cambie se ve en su diff (TRD D126).
+      - name: Origen del PR
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$BASE_REF" = main ] && { [ "$HEAD_REF" != develop ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; }; then
+            echo "A main se llega solo desde develop, y este PR viene de «$HEAD_REPO:$HEAD_REF»"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0

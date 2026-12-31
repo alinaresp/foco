@@ -145,6 +145,22 @@ describe("autenticar", () => {
     expect((await verifyToken(db, forever.value))?.remainingMs).toBeNull();
   });
 
+  test("con cada combinación de scopes da esos y ninguno más; revocado o caducado, nada", async () => {
+    const fresh = await createTestDb();
+    try {
+      const { tokens, people } = await createWorld(fresh);
+      expect(new Set(tokens.valid.map((one) => one.scopes.join())).size).toBe(7);
+      for (const { value, scopes } of tokens.valid) {
+        const verified = await verifyToken(fresh, value);
+        expect(verified).toMatchObject({ userId: people.member, scopes });
+      }
+      expect(await verifyToken(fresh, tokens.revoked.value)).toBeNull();
+      expect(await verifyToken(fresh, tokens.expired.value)).toBeNull();
+    } finally {
+      await fresh.close();
+    }
+  });
+
   test("adv.token.revoked-reuse: revocado no autentica; ni se deja revocar uno ajeno", async () => {
     const { token, value } = await create();
     const { tokenId } = token;

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Comprobaciones de la integración continua (F0-T20), una por job de .github/workflows/ci.yml.
 # Corre desde la raíz de un clon, en el equipo o en el runner (necesita Docker): todo lo del
-# proyecto va en el contenedor `dev`, como en local (README, Comandos).
+# proyecto va en el contenedor `dev`, como en local (guía, Comandos).
 #
 #   scripts/ci.sh prepare     levanta dev y postgres e instala las dependencias
 #   scripts/ci.sh <comprobación>
@@ -30,8 +30,10 @@ case "$check" in
   typecheck) dc bun run typecheck ;;
   test) dc bun run test ;;
   scripts)
-    # Tests en bash de los scripts (los .test.ts van con `test`) y el contraste del sistema de diseño.
-    for script in scripts/*.test.sh; do
+    # infra.dev-container-non-root: lo que deja `prepare` en el contenedor es de su usuario.
+    dc bash scripts/check-dev-container.sh
+    # Tests en bash de los scripts y del orquestador (los .test.ts van con `test`) y el contraste del sistema de diseño.
+    for script in scripts/*.test.sh .claude/orquestador/tests/*.test.sh; do
       # Los que necesitan Docker en el equipo se lanzan aparte: ci.test.sh a mano, restore.test.sh
       # con `images`.
       case "$script" in scripts/ci.test.sh | scripts/restore.test.sh) continue ;; esac

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ops.restore-roundtrip (TESTING-ADVERSARIAL §5; README, «Copias de seguridad»). Corre en el equipo o
+# ops.restore-roundtrip (TESTING-ADVERSARIAL §5; guía, «Copias de seguridad»). Corre en el equipo o
 # en CI, con Docker (como check-images.sh): una instalación de prueba con el Postgres de producción,
 # la imagen real del worker (migraciones y copia de adjuntos) y dos contenedores que hacen
 # de web y worker.
@@ -10,7 +10,7 @@
 #   - Lo mismo tras perderlo todo (base recreada vacía, volumen vacío).
 #   - Web y worker se paran durante la restauración y vuelven a arrancar.
 #   - Las sesiones y códigos de verificación de la copia no vuelven: una sesión revocada después de
-#     la copia no se reactiva.
+#     la copia no se reactiva. Los tokens personales vuelven revocados, por la misma razón.
 #   - Las migraciones usan la imagen del worker desplegado por su ID, aunque su etiqueta ya apunte
 #     a otra imagen.
 #   - Con una copia de base cortada a medias o ilegible, o unos adjuntos que no se pueden extraer,
@@ -325,6 +325,31 @@ docker run --rm -v "$att:/data/attachments" "$image" sh -c 'rm -rf /data/attachm
 restore "$backups/db.dmp" "$archive" >/dev/null || fail "restore.sh falló tras la pérdida total"
 same && ok "tras perderlo todo, base y adjuntos idénticos a la copia" ||
   fail "tras perderlo todo, base o adjuntos distintos de la copia"
+
+echo "== tokens personales"
+# Con el esquema de hoy: la copia de arriba es anterior a esa tabla. Uno se revoca después de la copia y
+# otro no; un tercero ya estaba revocado en ella y conserva su fecha.
+psql_ <<'SQL'
+INSERT INTO api_tokens (user_id, name, token_hash, prefix, scopes, revoked_at)
+  SELECT u.id, t.name, repeat(t.digit, 64), 'foco_x', '{read}', t.revoked_at::timestamptz
+  FROM (SELECT id FROM "user" LIMIT 1) u, (VALUES
+    ('revocado-despues', 'a', NULL), ('en-uso', 'b', NULL),
+    ('revocado-antes', 'c', '2026-01-01T00:00:00Z')) t (name, digit, revoked_at);
+SQL
+mkdir -p "$backups/tokens"
+chmod 777 "$backups/tokens"
+docker run --rm --network "$net" -v "$backups:/backups" "$pg_image" \
+  pg_dump --format=custom --dbname="$url" --file=/backups/tokens/db.dmp
+done_at="$(stat -c %Y "$backups/tokens/db.dmp")"
+cp "$archive" \
+  "$backups/tokens/attachments-$(stamp_at $((done_at + 1)))-$(stamp_at $((done_at + 2))).tar.gz"
+psql_ -c "UPDATE api_tokens SET revoked_at = now() WHERE name = 'revocado-despues'"
+restore "$backups/tokens/db.dmp" "$backups"/tokens/*.tar.gz >/dev/null ||
+  fail "restore.sh falló con tokens en la copia"
+tokens="$(psql_ -At -c "SELECT count(*), count(revoked_at),
+  count(*) FILTER (WHERE name = 'revocado-antes' AND revoked_at = '2026-01-01T00:00:00Z') FROM api_tokens")"
+[ "$tokens" = "3|3|1" ] && ok "los tokens de la copia vuelven revocados" ||
+  fail "tokens tras restaurar (total|revocados|con su fecha): $tokens"
 
 echo "== la contraseña"
 encoded="${url#*foco:}"

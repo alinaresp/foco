@@ -55,8 +55,8 @@ export function pagePolicy(nonce: string, env: PageEnvironment): string {
     "style-src": ["'self'", env.development ? "'unsafe-inline'" : `'nonce-${nonce}'`],
     // El servidor escribe atributos `style` (sangrías, alturas de la lista): no ejecutan nada.
     "style-src-attr": ["'unsafe-inline'"],
-    // La foto de una cuenta puede estar en cualquier sitio con HTTPS.
-    "img-src": ["'self'", "data:", "https:"],
+    // Ninguna de fuera: su web sabría quién la ve y desde qué IP.
+    "img-src": ["'self'", "data:"],
     "font-src": ["'self'"],
     "connect-src": ["'self'", ...(socket === null ? [] : [socket])],
     "object-src": ["'none'"],

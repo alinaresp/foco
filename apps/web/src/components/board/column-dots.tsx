@@ -4,6 +4,7 @@
 // para la vista: se cambia de columna deslizando, y quien usa un lector tiene cada columna con su
 // nombre. En «Nueva columna», que va detrás de la última, no hay ninguno marcado.
 import { type RefObject, useEffect, useState } from "react";
+import { currentColumn } from "./current-column";
 
 export function ColumnDots({
   scroller,
@@ -18,14 +19,11 @@ export function ColumnDots({
     if (element === null) return;
     const measure = () => {
       const { scrollLeft, scrollWidth, clientWidth, children } = element;
-      // La última no llega al borde izquierdo: no hay nada más a la derecha.
-      if (scrollLeft > 0 && scrollLeft + clientWidth >= scrollWidth - 1) {
-        setCurrent(children.length - 1);
-        return;
-      }
-      const [first, second] = children as unknown as [HTMLElement?, HTMLElement?];
-      const stride = first && second ? second.offsetLeft - first.offsetLeft : clientWidth;
-      setCurrent(Math.round(scrollLeft / stride));
+      const boxes = [...children].map((child) => ({
+        left: (child as HTMLElement).offsetLeft,
+        shown: child.getClientRects().length > 0,
+      }));
+      setCurrent(currentColumn({ scrollLeft, scrollWidth, clientWidth, boxes }));
     };
     measure();
     element.addEventListener("scroll", measure, { passive: true });

@@ -1,4 +1,4 @@
-// Variables de entorno de los servicios (lista única: README, «Variables de entorno»).
+// Variables de entorno de los servicios (lista única: la guía, «Variables de entorno»).
 // Se validan al arrancar; si algo falta o no vale, el proceso nombra la variable y no sigue.
 import { z } from "zod";
 
@@ -138,7 +138,7 @@ const schemas = {
 };
 
 type Schemas = typeof schemas;
-/** `migrate` no lee FOCO_ENV: en la tabla del README es solo de web y worker. */
+/** `migrate` no lee FOCO_ENV: en la tabla de la guía es solo de web y worker. */
 export type Env<S extends Service> = S extends "migrate"
   ? z.infer<Schemas[S]>
   : z.infer<Schemas[S]> & { FOCO_ENV: FocoEnv };

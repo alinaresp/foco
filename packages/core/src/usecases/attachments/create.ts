@@ -1,4 +1,4 @@
-// Apuntar un archivo ya guardado como adjunto de una tarea (PRD §7.2, TRD D41): quien puede comentarla.
+// Apuntar un archivo ya guardado como adjunto de una tarea (PRD §8.1, TRD D41): quien puede comentarla.
 // Queda sin comentario, y solo lo ve quien lo subió, hasta que se publique el suyo.
 import type { Actor } from "../../auth/can";
 import { ensureWithinQuota, lockQuota } from "../../attachments/quota";

@@ -58,6 +58,7 @@ export { transferOwnership } from "./usecases/workspaces/transfer-ownership";
 export { listMembers } from "./usecases/members/list";
 export type { PeopleList } from "./usecases/members/list";
 export { removeMember } from "./usecases/members/remove";
+export { leaveWorkspace } from "./usecases/members/leave";
 export { changeMemberRole } from "./usecases/members/change-role";
 export { listAccess } from "./usecases/grants/list";
 export type { AccessList, AccessPerson } from "./usecases/grants/list";
@@ -180,6 +181,8 @@ export { setColumnCategory } from "./usecases/columns/set-category";
 export { deleteColumn } from "./usecases/columns/delete";
 export { createTag } from "./usecases/tags/create";
 export { renameTag } from "./usecases/tags/rename";
+export { deleteTag } from "./usecases/tags/delete";
+export { tagUsage } from "./usecases/tags/usage";
 export { createTask } from "./usecases/tasks/create";
 export { updateTask } from "./usecases/tasks/update";
 export { moveTask } from "./usecases/tasks/move";
@@ -252,7 +255,7 @@ export { MAX_ITEMS_PER_CHECKLIST } from "./work/task-limits";
 export { COLUMN_CATEGORIES, columnCategory, TASK_PRIORITIES, taskPriority } from "./work/values";
 export type { ColumnCategory, TaskPriority } from "./work/values";
 export { DUE_GROUPS, taskListQuery, TASK_SORTS } from "./schemas/task-list";
-export type { DueGroup, TaskListQuery } from "./schemas/task-list";
+export type { DueGroup, TaskDueGroup, TaskListQuery } from "./schemas/task-list";
 export {
   createAttemptLimiter,
   createSessionLimiter,

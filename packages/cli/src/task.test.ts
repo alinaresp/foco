@@ -267,7 +267,7 @@ describe("tareas", () => {
     );
     const { today } = zone.rows[0] as { today: string };
     const late = await create(foco, "Tarde", ...board, ...mine, "--due", "2020-01-01");
-    const now = await create(foco, "Hoy mismo", ...board, ...mine, "--due", `${today}T23:59`);
+    const now = await create(foco, "Hoy mismo", ...board, ...mine, "--due", today);
     const other = await create(foco, "De nadie", ...board, "--due", today);
     const done = await create(foco, "Hecha", ...board, ...mine, "--column", "Hecho");
     const keys = async (...argv: string[]) =>
@@ -287,7 +287,7 @@ describe("tareas", () => {
     const { out } = await foco("task", "list", "--mine");
     expect(out).toMatch(/^CLAVE +TÍTULO +COLUMNA +VENCE\n/);
     expect(out).toMatch(/Tarde +Por hacer +2020-01-01 \(vencida\)\n/);
-    expect(out).toMatch(/Hoy mismo +Por hacer +hoy 23:59\n/);
+    expect(out).toMatch(/Hoy mismo +Por hacer +hoy\n/);
     const { code, err } = await foco("task", "list", "--due", "ayer");
     expect([code, err]).toEqual([2, expect.stringContaining("Puede ser: overdue, today, week")]);
   });

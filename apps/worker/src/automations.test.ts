@@ -72,6 +72,7 @@ test("una regla que falla siempre para a las siguientes, menos en el último int
   for (const [name, template] of [
     ["Rota", "falla"],
     ["Sana", "bien"],
+    ["Otra rota", "falla"],
   ] as const) {
     const rule = {
       trigger: { type: "column_changed", to: null },
@@ -92,7 +93,11 @@ test("una regla que falla siempre para a las siguientes, menos en el último int
     onNotificationEmail: async () => {},
     onFocusComplete: async () => {},
   } as unknown as Jobs;
-  const log = createLogger({ service: "worker", level: "silent" });
+  const lines: string[] = [];
+  const log = createLogger(
+    { service: "worker", level: "error" },
+    { write: (line: string) => void lines.push(line) },
+  );
   const mailer = { notification: async () => true } as never;
   await handleJobs(queue, { db: s.db, log, appUrl: APP_URL, mailer });
   const { rows } = (await s.db.execute(sql`SELECT id, seq::int FROM events
@@ -110,4 +115,16 @@ test("una regla que falla siempre para a las siguientes, menos en el último int
   expect(await comments()).toEqual([]);
   await expect(handler!(data, { last: true })).rejects.toThrow();
   expect(await comments()).toEqual(["bien"]);
+  // Cada fallo, con su regla: en el primer intento, solo la primera; en el último, las dos.
+  const { rows: rules } = (await s.db.execute(
+    sql`SELECT id, name FROM automations WHERE project_id = ${projectId}`,
+  )) as unknown as { rows: { id: string; name: string }[] };
+  const nameOf = new Map(rules.map(({ id, name }) => [id, name]));
+  const failed = lines.map((line) => JSON.parse(line) as { automationId: string; eventId: string });
+  expect(failed.map(({ automationId }) => nameOf.get(automationId))).toEqual([
+    "Rota",
+    "Rota",
+    "Otra rota",
+  ]);
+  expect(new Set(failed.map(({ eventId }) => eventId))).toEqual(new Set([data.eventId]));
 }, 40_000);

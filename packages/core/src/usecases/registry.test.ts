@@ -10,11 +10,16 @@ import { createWorld } from "../../test/fixtures/world";
 import { USE_CASE, type UseCase, type UseCaseInfo } from "./define";
 
 const dir = new URL(".", import.meta.url).pathname;
-const files = [...new Bun.Glob("*/*.ts").scanSync({ cwd: dir })].filter(
-  (file) => !file.endsWith(".test.ts") && !file.endsWith(".example.ts"),
+const files = [...new Bun.Glob("**/*.ts").scanSync({ cwd: dir })].filter(
+  (file) => !file.endsWith(".test.ts") && !file.endsWith(".example.ts") && file !== "define.ts",
 );
 
 describe("casos de uso registrados", () => {
+  test("todos están en <área>/<verbo>.ts", () => {
+    expect(files.length).toBeGreaterThan(50);
+    expect(files.filter((file) => file.split("/").length !== 2)).toEqual([]);
+  });
+
   for (const file of files) {
     test(`${file}: un solo caso de uso, con su test y, si escribe, con su evento`, async () => {
       const loaded: Record<string, unknown> = await import(`${dir}${file}`);

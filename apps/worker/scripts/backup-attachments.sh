@@ -1,5 +1,5 @@
 #!/bin/sh
-# Copia diaria de los adjuntos (README, Copias de seguridad): la tarea programada de Coolify la
+# Copia diaria de los adjuntos (guía, Copias de seguridad): la tarea programada de Coolify la
 # ejecuta en el servicio `worker`, que monta los adjuntos y el volumen `backups`. Deja
 # attachments-<fecha UTC>.tar.gz y borra las de más de 7 días. Se restaura con scripts/restore.sh.
 set -eu

@@ -4,6 +4,7 @@ import { createTestDb, type TestDb } from "../../../test/db";
 import { eventState, expectEmits } from "../../../test/events";
 import { createWorld, type World } from "../../../test/fixtures/world";
 import { newAccount, session } from "../../../test/invitations";
+import { watchTx } from "../../../test/watch-tx";
 import { grants } from "../../db/schema/grants";
 import { taskAssignees } from "../../db/schema/work";
 import { Forbidden, Invalid, NotFound } from "../../errors";
@@ -54,6 +55,25 @@ describe("asignados", () => {
     expect(await eventState(db)).toEqual(before);
     await set(portada.id, []);
     expect(await assignees(portada.id)).toEqual([]);
+  });
+
+  test("a muchas personas, las mismas sentencias que a una", async () => {
+    const { texto } = world.work.tasks;
+    const statements = async (userIds: string[]) => {
+      let sent = 0;
+      const watched = watchTx(db, () => void (sent += 1));
+      await setAssignees(watched, {
+        actor: session(world.people.member),
+        taskId: texto.id,
+        userIds,
+      });
+      await set(texto.id, []);
+      return sent;
+    };
+    const { owner, admin, member, guestView, guestEdit } = world.people;
+    // Con un guest en las dos, que además lee sus grants.
+    const one = await statements([guestView]);
+    expect(await statements([owner, admin, member, guestView, guestEdit])).toBe(one);
   });
 
   test("idor.set-assignees-non-member: sin acceso a la tarea es como un id inventado (404)", async () => {

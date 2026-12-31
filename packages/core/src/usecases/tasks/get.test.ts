@@ -71,8 +71,10 @@ describe("leer una tarea", () => {
         comment: true,
         addSubtask: true,
         createTags: true,
+        deleteTags: false,
         transfer: true,
         repeat: true,
+        focus: true,
         restore: false,
       },
       column: { name: "Por hacer", category: "not_started" },
@@ -129,6 +131,12 @@ describe("leer una tarea", () => {
       });
     await expect(token(["pomodoro"])).rejects.toBeInstanceOf(NotFound);
     expect((await token(["read"])).allowed.write).toBe(false);
+    // Iniciar un foco en ella no exige `write`.
+    expect((await token(["read"])).allowed.focus).toBe(false);
+    expect((await token(["read", "pomodoro"])).allowed).toMatchObject({
+      write: false,
+      focus: true,
+    });
   });
 
   test("un guest con grant de tarea la ve sin contenedores ni opciones; su subtarea también", async () => {
@@ -170,8 +178,10 @@ describe("leer una tarea", () => {
         comment: true,
         addSubtask: false,
         createTags: false,
+        deleteTags: false,
         transfer: false,
         repeat: false,
+        focus: true,
         restore: false,
         share: false,
       });
@@ -202,6 +212,15 @@ describe("leer una tarea", () => {
     expect(await shares(token(world.people.owner))).toBe(false);
   });
 
+  test("borrar tags: solo owner y admin, con sesión", async () => {
+    const offered = async (actor: Actor) =>
+      (await getTask(db, { actor, taskId: world.resources.task })).allowed.deleteTags;
+    for (const who of ["owner", "admin", "member", "guestEdit"] as const) {
+      expect(await offered(session(world.people[who]))).toBe(who === "owner" || who === "admin");
+    }
+    expect(await offered(token(world.people.owner))).toBe(false);
+  });
+
   test("un guest con edit del proyecto elige solo entre los tags que ya puede ver", async () => {
     const task = await get(world.people.guestEdit);
     expect(task.allowed).toEqual({
@@ -209,8 +228,10 @@ describe("leer una tarea", () => {
       comment: true,
       addSubtask: true,
       createTags: false,
+      deleteTags: false,
       transfer: true,
       repeat: true,
+      focus: true,
       restore: false,
       share: false,
     });
@@ -245,8 +266,10 @@ describe("leer una tarea", () => {
       comment: false,
       addSubtask: false,
       createTags: false,
+      deleteTags: false,
       transfer: false,
       repeat: false,
+      focus: false,
       restore: true,
       share: false,
     });

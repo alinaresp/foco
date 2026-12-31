@@ -28,5 +28,5 @@ COPY --from=deps /app ./
 RUN mkdir -p /data/attachments /backups && chown bun:bun /data/attachments /backups
 USER bun
 EXPOSE 3001
-# Sin .env: la configuración llega del entorno (README, «Variables de entorno»).
+# Sin .env: la configuración llega del entorno (guía, «Variables de entorno»).
 CMD ["bun", "--no-env-file", "apps/worker/src/main.ts"]

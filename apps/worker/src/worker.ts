@@ -42,6 +42,7 @@ import {
   MAX_CLIENT_MESSAGE_BYTES,
   MAX_SOCKETS_PER_ACCOUNT,
 } from "@foco/core/realtime-protocol";
+import { createBackoff } from "./backoff";
 import { deliver, recheck } from "./delivery";
 import { CLOSE_TRY_AGAIN, createHub, type Socket, type SocketData } from "./hub";
 import { isIdle, MAX_BUFFERED_BYTES, newLimits } from "./limits";
@@ -103,6 +104,9 @@ export interface Worker {
 
 /** setTimeout no admite más de 2^31−1 ms; una espera más larga se reprograma al cumplirse. */
 const MAX_TIMER_MS = 2_147_483_647;
+
+/** Lo más que se espera para volver a probar una serie o una regla por horario que falla siempre. */
+const MAX_RETRY_MS = 3_600_000;
 
 export const SOCKET_LIMITS = {
   maxPayloadLength: MAX_CLIENT_MESSAGE_BYTES,
@@ -526,51 +530,70 @@ export function startWorker(options: WorkerOptions): Worker {
   };
   purge();
   const purgeTimer = setInterval(purge, options.purgeMs ?? 3_600_000);
+  /** Una pasada por lo que toca: cada uno por su cuenta, y al que falla se le espera cada vez más. Lo que
+   * caduca (`expires`) se prueba en cada pasada: tras el vencimiento ya no se haría. */
+  const eachDue = (everyMs: number, field: string, what: string) => {
+    const backoff = createBackoff({ firstMs: everyMs * 2, maxMs: MAX_RETRY_MS });
+    return async (
+      due: readonly { id: string; expires: boolean }[],
+      run: (id: string) => Promise<unknown>,
+    ) => {
+      backoff.keep(due.map(({ id }) => id));
+      for (const { id, expires } of due) {
+        if (stopped) return;
+        if (!expires && !backoff.ready(id)) continue;
+        try {
+          await run(id);
+          backoff.succeeded(id);
+        } catch (error) {
+          const retryInMs = expires ? everyMs : backoff.failed(id);
+          log.error({ [field]: id, retryInMs, error: diagnose(error) }, what);
+        }
+      }
+    };
+  };
   // Las tareas que se repiten (D120). Mirarlas cada poco, y no al terminar una, vale igual si el worker
   // estaba parado, y deja un momento para deshacer. Una serie que falla no frena a las demás.
+  const recurrenceMs = options.recurrenceMs ?? 10_000;
+  const repeatEach = eachDue(recurrenceMs, "recurrenceId", "crear la siguiente tarea");
   let repeating: Promise<void> | null = null;
   const repeat = () => {
-    repeating ??= (async () => {
-      for (const recurrenceId of await dueRecurrences(db, {})) {
-        if (stopped) return;
-        await runRecurrence(db, { recurrenceId }).catch(report("crear la siguiente tarea"));
-      }
-    })()
+    repeating ??= dueRecurrences(db, {})
+      .then((ids) => ids.map((id) => ({ id, expires: false })))
+      .then((due) => repeatEach(due, (recurrenceId) => runRecurrence(db, { recurrenceId })))
       .catch(report("tareas que se repiten"))
       .finally(() => {
         repeating = null;
       });
   };
-  const repeatTimer = setInterval(repeat, options.recurrenceMs ?? 10_000);
+  const repeatTimer = setInterval(repeat, recurrenceMs);
   // Lo que está a punto de vencer (PRD §11).
+  const reminderMs = options.reminderMs ?? 60_000;
+  const remindEach = eachDue(reminderMs, "taskId", "avisar de un vencimiento");
   let reminding: Promise<void> | null = null;
   const remind = () => {
-    reminding ??= (async () => {
-      for (const taskId of await dueReminders(db, {})) {
-        if (stopped) return;
-        await remindDue(db, { taskId }).catch(report("avisar de un vencimiento"));
-      }
-    })()
+    reminding ??= dueReminders(db, {})
+      .then((ids) => ids.map((id) => ({ id, expires: true })))
+      .then((due) => remindEach(due, (taskId) => remindDue(db, { taskId })))
       .catch(report("avisos de vencimiento"))
       .finally(() => {
         reminding = null;
       });
   };
+  const automationMs = options.automationMs ?? 10_000;
+  const fireEach = eachDue(automationMs, "automationId", "disparar una automatización");
   let firing: Promise<void> | null = null;
   const fire = () => {
-    firing ??= (async () => {
-      for (const automationId of await timedAutomations(db, {})) {
-        if (stopped) return;
-        await fireAutomation(db, { automationId }).catch(report("disparar una automatización"));
-      }
-    })()
+    firing ??= timedAutomations(db, {})
+      .then((rules) => rules.map(({ automationId, expires }) => ({ id: automationId, expires })))
+      .then((due) => fireEach(due, (automationId) => fireAutomation(db, { automationId })))
       .catch(report("automatizaciones por tiempo"))
       .finally(() => {
         firing = null;
       });
   };
-  const fireTimer = setInterval(fire, options.automationMs ?? 10_000);
-  const reminderTimer = setInterval(remind, options.reminderMs ?? 60_000);
+  const fireTimer = setInterval(fire, automationMs);
+  const reminderTimer = setInterval(remind, reminderMs);
   const closeIdle = (nowMs = Date.now()) => {
     for (const ws of hub.all()) {
       if (!isIdle(ws.data.limits, nowMs)) continue;

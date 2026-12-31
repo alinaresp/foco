@@ -4,6 +4,7 @@ import {
   canCreateWorkspace,
   createWorkspace,
   deleteWorkspace,
+  leaveWorkspace,
   listWorkspaces,
   renameWorkspace,
   resolveHome,
@@ -76,6 +77,11 @@ export const workspacesRouter = router({
   rename: freshSessionProcedure
     .input(workspaceRef.extend({ name: shortText }))
     .mutation(({ ctx, input }) => renameWorkspace(ctx.services.db, { actor: ctx.actor, ...input })),
+
+  leave: freshSessionProcedure.input(workspaceRef).mutation(async ({ ctx, input }) => {
+    await leaveWorkspace(ctx.services.db, { actor: ctx.actor, ...input });
+    return { left: true as const };
+  }),
 
   delete: freshSessionProcedure
     .input(workspaceRef.extend({ confirmKey: keyText }))

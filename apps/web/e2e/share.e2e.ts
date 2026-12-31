@@ -104,6 +104,16 @@ test("compartir un proyecto y una tarea, y revocar con la tarea abierta", async 
   await guest.goto(url);
   await expect(guest.getByRole("heading", { name: "Obra" })).toBeVisible();
   await expect(guest.getByRole("button", { name: "Acciones de Reforma" })).toHaveCount(0);
+  // can.focus-needs-edit: quien solo la comenta la observa, pero no le dedica foco.
+  const focus = guest.getByRole("button", { name: "Iniciar foco" });
+  // Antes de saber si hay una sesión en marcha no se pinta para nadie.
+  const known = guest.waitForResponse((r) => r.url().includes("focus.status") && r.ok());
+  await guest.goto(`/t/${task.key}`);
+  await (await known).finished();
+  await expect(guest.getByRole("button", { name: "Observar" })).toBeEnabled();
+  await expect(focus).toHaveCount(0);
+  await guest.goto(url);
+  await expect(guest.getByRole("heading", { name: "Obra" })).toBeVisible();
 
   await page.goto(`/w/${slug}/ajustes/personas`);
   await expect(page.getByText("Proyecto · Comentar")).toBeVisible();
@@ -143,6 +153,7 @@ test("compartir un proyecto y una tarea, y revocar con la tarea abierta", async 
   await guest.goto(`/t/${task.key}`);
   const title = guest.getByRole("heading", { name: /Un título largo/ });
   await expect(title).toBeVisible();
+  await expect(focus).toBeVisible();
 
   // Y la tarea, también abierta.
   await page.goto(`/t/${task.key}`);

@@ -1,6 +1,6 @@
 // F3-T10, notificaciones (FLUJO §19): una mención sube el contador en vivo y llega por email, abrirla la
 // deja leída, y lo que llega por email se elige por tipo. a11y.axe-pages de sus dos páginas.
-import type { Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import { linkFromMailbox, signUp } from "./support/account";
 import { mutate, query } from "./support/api";
 import { violations } from "./support/axe";
@@ -25,6 +25,20 @@ const bell = (page: Page) =>
     name: /^Notificaciones/,
   });
 
+/** Acepta la invitación que le llegó por email, en su propio navegador. */
+async function join(browser: Browser, email: string): Promise<Page> {
+  const guest = await (await browser.newContext()).newPage();
+  await guest.goto(await linkFromMailbox(guest, email, "/invitacion/"));
+  await signUp(guest, email);
+  await guest.goto(await linkFromMailbox(guest, email, "/verificar?token="));
+  await guest.getByRole("button", { name: "Confirmar mi email" }).click();
+  await guest.waitForURL("**/invitacion/*");
+  await guest.getByRole("button", { name: "Aceptar", exact: false }).click();
+  // A lo compartido o, si es una sola tarea, a ella.
+  await guest.waitForURL(/\/(compartido|t\/[^/]+)$/);
+  return guest;
+}
+
 test("una mención llega a la campana en vivo y por email, y abrirla la deja leída", async ({
   page,
   browser,
@@ -38,14 +52,7 @@ test("una mención llega a la campana en vivo y por email, y abrirla la deja le�
     role: "guest",
     grant: { resourceType: "project", resourceId: project.projectId, level: "edit" },
   });
-  const guest = await (await browser.newContext()).newPage();
-  await guest.goto(await linkFromMailbox(guest, GUEST, "/invitacion/"));
-  await signUp(guest, GUEST);
-  await guest.goto(await linkFromMailbox(guest, GUEST, "/verificar?token="));
-  await guest.getByRole("button", { name: "Confirmar mi email" }).click();
-  await guest.waitForURL("**/invitacion/*");
-  await guest.getByRole("button", { name: "Aceptar", exact: false }).click();
-  await guest.waitForURL("**/compartido");
+  const guest = await join(browser, GUEST);
 
   await page.goto("/notificaciones");
   await expect(page.getByText("Aún no tienes notificaciones.")).toBeVisible();
@@ -158,6 +165,45 @@ test("una mención llega a la campana en vivo y por email, y abrirla la deja le�
   await guest.waitForURL("**/notificaciones");
   await expect(notices).toHaveAttribute("aria-current", "page");
   await check(guest, "/notificaciones de una invitada en el móvil");
+});
+
+// Quien solo tiene una tarea no oye su tablero ni su proyecto: se entera por el canal de su cuenta.
+test("notifications.guest-notice-hides-live: a quien solo tiene la tarea también se le quita", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const { workspaceId, task } = await setUpBoard(page, "rosaura@foco.test", "ROS");
+  const { taskId } = task;
+  await mutate(page, "invitations.create", {
+    workspaceId,
+    email: "belinda@foco.test",
+    role: "guest",
+    grant: { resourceType: "task", resourceId: taskId, level: "comment" },
+  });
+  const guest = await join(browser, "belinda@foco.test");
+  const people = await query<{ handle: string }[]>(page, "tasks.people", { taskId });
+  const { handle } = people.find((one) => one.handle.includes("belinda"))!;
+  const mention = (bodyMd: string) =>
+    mutate<{ commentId: string }>(page, "comments.create", { taskId, bodyMd });
+  await guest.goto("/notificaciones");
+  await mention(`Mira esto, @${handle}`);
+  const { commentId } = await mention(`Y esto, @${handle}`);
+  const list = guest
+    .getByRole("list", { name: "Notificaciones" })
+    .getByRole("listitem")
+    .filter({ hasText: "te mencionó" });
+  await expect(list).toHaveCount(2);
+  await expect(bell(guest)).toHaveAccessibleName("Notificaciones, 2 sin leer");
+
+  await mutate(page, "comments.delete", { taskId, commentId });
+  await expect(list).toHaveCount(1);
+  await expect(bell(guest)).toHaveAccessibleName("Notificaciones, 1 sin leer");
+  await mutate(page, "tasks.trash", { taskId });
+  await expect(list).toHaveCount(0);
+  await expect(bell(guest)).toHaveAccessibleName("Notificaciones");
+  await mutate(page, "tasks.restore", { taskId });
+  await expect(list).toHaveCount(1);
 });
 
 test("qué llega por email se elige por tipo y se conserva", async ({ page }) => {

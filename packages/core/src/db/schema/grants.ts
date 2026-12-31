@@ -1,5 +1,5 @@
-// Grants de guest sobre un proyecto o una tarea (TRD §5, DP-12). La interfaz para compartir
-// llega en F3; la tabla y su lectura en `can()` existen desde F0.
+// Grants de guest sobre un proyecto o una tarea (TRD §5, DP-12). Los lee
+// `can()`, y se dan y revocan en `usecases/invitations` y `usecases/grants`.
 import { sql } from "drizzle-orm";
 import { check, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { GRANT_LEVELS, GRANT_RESOURCE_TYPES } from "../../auth/roles";

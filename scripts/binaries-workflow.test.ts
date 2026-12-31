@@ -69,7 +69,7 @@ describe("binarios por sistema operativo", () => {
     for (const system of ["ubuntu-", "macos-", "windows-"]) expect(matrix).toContain(system);
     expect(Object.keys(workflow.on)).toContain("pull_request");
     expect(workflow.on.release?.types).toContain("published");
-    // Lo que ya está verde en develop es lo que pasa a main sin volver a fusionarse (README).
+    // También lo ya integrado en develop, no solo cada PR por separado.
     expect(workflow.on.push?.branches).toContain("develop");
     expect(job.if).toBeUndefined();
   });
@@ -128,6 +128,25 @@ describe("binarios por sistema operativo", () => {
     // La MIT pide que su aviso acompañe a cada copia.
     expect(script).toMatch(/gh release upload .*\bLICENSE\b/);
     for (const step of attach.steps) expect(step["continue-on-error"]).toBeUndefined();
+  });
+
+  test("cli.binaries-attested: lo que se adjunta lleva antes su procedencia, ya analizado", () => {
+    const attach = attaching();
+    // Lo justo para firmar y adjuntar, y solo en este job.
+    expect(attach.permissions).toEqual({
+      contents: "write",
+      "id-token": "write",
+      attestations: "write",
+    });
+    const at = (found: (step: Step) => boolean) => attach.steps.findIndex(found);
+    const attest = at((step) => step.uses?.startsWith("actions/attest@") ?? false);
+    const upload = at((step) => step.run?.includes("gh release upload") ?? false);
+    expect(attest).toBeGreaterThan(at((step) => step.run?.includes("check-secrets.sh") ?? false));
+    expect(attest).toBeLessThan(upload);
+    // Los mismos archivos que se adjuntan.
+    expect(attach.steps[attest]!.with).toEqual({ "subject-path": "artifacts/*" });
+    expect(attach.steps[upload]!.run).toContain(" artifacts/* ");
+    expect(attach.steps[attest]!.if).toBeUndefined();
   });
 
   // Un artefacto de un repo público lo descarga cualquiera con sesión, haya release o no.

@@ -145,6 +145,7 @@ const plain = (): Values => ({
   key: "FOC",
   confirmKey: "FOC",
   trashedAt: "0",
+  tasks: 0,
   slug: "foco",
   title: "Escrito por un guest",
   name: "Escrito por un guest",
@@ -231,6 +232,7 @@ const NAMELESS = [
   "tokens.create",
   "workspaces.create",
   "workspaces.delete",
+  "workspaces.leave",
   "workspaces.rename",
 ];
 

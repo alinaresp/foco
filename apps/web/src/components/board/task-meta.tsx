@@ -13,6 +13,7 @@ const DUE_TONE = {
   today: "bg-warning-soft text-on-warning-soft",
   week: "bg-muted text-foreground",
   later: "bg-muted text-foreground",
+  past: "bg-muted text-foreground",
 } as const;
 
 const PRIORITY_BARS = { low: 1, medium: 2, high: 3, urgent: 4 } as const;
@@ -42,7 +43,7 @@ export function DueChip({ card }: { card: TaskCard }) {
   return (
     <span className={`inline-flex items-center gap-1 rounded-control px-2 py-1 ${DUE_TONE[due]}`}>
       <CalendarDays aria-hidden="true" className="size-4" />
-      {due === "overdue" ? t("due.overdue") : due === "today" ? t("due.today") : t("due.upcoming")}
+      {t(`due.${due === "week" || due === "later" ? "upcoming" : due}`)}
       {due === "today" && card.dueTime === null ? null : (
         <span data-user-content>
           {due === "today" ? card.dueTime : formatDay(card.dueDate!, card.dueTime)}

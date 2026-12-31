@@ -1,4 +1,4 @@
-// Crear una tarea o una subtarea (PRD §7.2): quien puede escribir en el proyecto (`project.write`:
+// Crear una tarea o una subtarea (PRD §8.1): quien puede escribir en el proyecto (`project.write`:
 // owner, admin, member y guests con grant `edit` del proyecto). La clave sale de
 // `next_task_number` del workspace, que se incrementa con la fila bloqueada: dos altas a la vez
 // nunca repiten número y los números no dejan huecos salvo por una transacción deshecha.

@@ -1,7 +1,7 @@
 // Mundo estándar de TESTING-ADVERSARIAL §2: dos workspaces, FOC y OTR. En FOC, un owner, un admin,
 // un member y tres guests con grant (view de proyecto, comment de tarea, edit de proyecto); en OTR,
-// una cuenta que no es miembro de FOC. Hay una invitación pendiente de `outsider` a FOC. Los tokens
-// llegan con F2-T06.
+// una cuenta que no es miembro de FOC. Hay una invitación pendiente de `outsider` a FOC. `member`
+// tiene un token por combinación de scopes, uno revocado y uno caducado.
 //
 // Trabajo (F1): en FOC, el proyecto «Producto» (el de los grants de proyecto) con el tablero
 // «Tablero» fuera de carpetas y la carpeta «Lanzamiento» con el tablero «Campaña»; la tarea de los
@@ -11,7 +11,10 @@ import { sql } from "drizzle-orm";
 import type { GrantLevel, GrantResourceType, MemberRole } from "../../src/auth/roles";
 import { invitation, member, organization, user } from "../../src/db/schema/auth";
 import { grants } from "../../src/db/schema/grants";
+import { apiTokens } from "../../src/db/schema/tokens";
 import type { Db } from "../../src/db/client";
+import { type Scope, SCOPES, TOKEN_PREFIX } from "../../src/tokens/values";
+import { hashOf } from "../../src/tokens/verify";
 import { addBoard, addFolder, addProject, addTask } from "../work";
 
 export const WORLD_RESOURCES = {
@@ -104,7 +107,37 @@ export async function createWorld(db: Db) {
     spare: SPARE_RESOURCES,
     invitations: { outsiderToFoc: pending!.id },
     work,
+    tokens: await createTokens(db, people.member),
   };
+}
+
+/** Cada combinación de scopes con al menos uno. */
+const SCOPE_SETS = Array.from({ length: 2 ** SCOPES.length - 1 }, (_, i) =>
+  SCOPES.filter((_scope, bit) => (((i + 1) >> bit) & 1) === 1),
+);
+
+async function createTokens(db: Db, userId: string) {
+  let next = 0;
+  const token = (name: string, scopes: readonly Scope[]) => ({
+    name,
+    scopes: [...scopes],
+    value: `${TOKEN_PREFIX}${String(++next).padStart(43, "0")}`,
+  });
+  const valid = SCOPE_SETS.map((scopes) => token(scopes.join("+"), scopes));
+  const revoked = token("Revocado", SCOPES);
+  const expired = token("Caducado", SCOPES);
+  await db.insert(apiTokens).values(
+    [...valid, revoked, expired].map((one) => ({
+      userId,
+      name: one.name,
+      scopes: one.scopes,
+      tokenHash: hashOf(one.value).toString("hex"),
+      prefix: one.value.slice(0, 13),
+      revokedAt: one === revoked ? sql`now()` : null,
+      expiresAt: one === expired ? sql`now() - interval '1 minute'` : null,
+    })),
+  );
+  return { valid, revoked, expired };
 }
 
 async function createWork(db: Db, foc: string, otr: string) {

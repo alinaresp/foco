@@ -72,7 +72,7 @@ export const resolveHome = readUseCase(
             sql`${invitation.expiresAt} > clock_timestamp()`,
           ),
         )
-        // Todas: hay como mucho una pendiente por workspace y email.
+        // Sin límite: hay como mucho una pendiente por workspace, y la primera puede no valer.
         .orderBy(desc(invitation.createdAt), desc(invitation.id));
       for (const row of pending) {
         if ((await usableAccess(tx, row)) !== null)

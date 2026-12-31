@@ -12,8 +12,8 @@ import { type FocusProblem, useFocus, useFocusProblem } from "./focus-provider";
 
 const linkClass = "text-link inline-flex min-h-11 items-center text-sm font-semibold underline";
 
-/** `archived`: en un proyecto archivado no se empieza nada; una sesión que ya estuviera, se ve. */
-export function FocusOnTask({ taskId, archived }: { taskId: string; archived: boolean }) {
+/** `allowed`: si se le puede dedicar foco; una sesión que ya estuviera, se ve igual. */
+export function FocusOnTask({ taskId, allowed }: { taskId: string; allowed: boolean }) {
   const t = useTranslations("focus");
   const problemText = useFocusProblem();
   const focus = useFocus();
@@ -30,7 +30,7 @@ export function FocusOnTask({ taskId, archived }: { taskId: string; archived: bo
       </div>
     );
   }
-  if (archived) return null;
+  if (!allowed) return null;
   return (
     <div className="flex flex-col items-start gap-2">
       <Button

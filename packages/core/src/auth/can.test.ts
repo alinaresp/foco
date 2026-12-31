@@ -98,13 +98,30 @@ async function inRollback(run: (t: Tx) => Promise<void>) {
 }
 
 describe("can.owner-allows-everything", () => {
-  for (const action of ACTIONS.filter((a) => !ACCOUNT_ONLY.has(a))) {
+  // Menos irse: antes transfiere la propiedad.
+  for (const action of ACTIONS.filter((a) => !ACCOUNT_ONLY.has(a) && a !== "workspace.leave")) {
     test(`owner: ${action}`, async () => {
       for (const key of WORKSPACE_RESOURCES) {
         expect(await can(tx(), as("owner"), action, r[key])).toBe(true);
       }
     });
   }
+});
+
+describe("member.leave-workspace", () => {
+  test("todos menos el owner, solo con sesión y solo de donde están", async () => {
+    for (const who of ["admin", "member", "guestView", "guestEdit"] as const) {
+      expect(await can(tx(), as(who), "workspace.leave", r.workspace)).toBe(true);
+      const withToken = token(world.people[who], [...SCOPES]);
+      expect(await can(tx(), withToken, "workspace.leave", r.workspace)).toBe(false);
+    }
+    await expect(
+      authorize(tx(), as("owner"), "workspace.leave", r.workspace),
+    ).rejects.toBeInstanceOf(Forbidden);
+    await expect(
+      authorize(tx(), as("outsider"), "workspace.leave", r.workspace),
+    ).rejects.toBeInstanceOf(NotFound);
+  });
 });
 
 describe("can.admin-cannot-delete-workspace", () => {
@@ -220,6 +237,24 @@ describe("can.guest-without-grant-denied", () => {
     expect(await can(tx(), as("guestEdit"), "project.read", r.otherProject)).toBe(false);
     await expect(
       authorize(tx(), as("guestEdit"), "task.read", r.taskInOtherProject),
+    ).rejects.toBeInstanceOf(NotFound);
+  });
+});
+
+describe("can.focus-needs-edit", () => {
+  test("owner, admin y member dedican foco a cualquier tarea; un guest, solo a la que edita", async () => {
+    for (const who of ["owner", "admin", "member", "guestEdit"] as const) {
+      expect(await can(tx(), as(who), "task.focus", r.taskInProject)).toBe(true);
+      expect(await can(tx(), as(who), "task.focus", r.subtask)).toBe(true);
+    }
+    for (const who of ["guestView", "guestComment"] as const) {
+      // La ve: se le dice que no puede, no que no existe.
+      await expect(authorize(tx(), as(who), "task.focus", r.taskInProject)).rejects.toBeInstanceOf(
+        Forbidden,
+      );
+    }
+    await expect(
+      authorize(tx(), as("guestEdit"), "task.focus", r.taskInOtherProject),
     ).rejects.toBeInstanceOf(NotFound);
   });
 });
@@ -401,6 +436,14 @@ describe("tokens y actores especiales", () => {
     expect(await can(tx(), token(guestNone, ["pomodoro"]), "pomodoro.use", r.account)).toBe(true);
   });
 
+  test("task.focus: con token basta el scope pomodoro; editar no lo da", async () => {
+    const owner = world.people.owner;
+    expect(await can(tx(), token(owner, ["pomodoro"]), "task.focus", r.taskInProject)).toBe(true);
+    expect(await can(tx(), token(owner, ["read", "write"]), "task.focus", r.taskInProject)).toBe(
+      false,
+    );
+  });
+
   test("system salta can; una automatización solo actúa en su workspace", async () => {
     expect(await can(tx(), { via: "system" }, "task.purge", r.taskInProject)).toBe(true);
     const automation = (workspaceId: string): Actor => ({
@@ -421,6 +464,42 @@ describe("tokens y actores especiales", () => {
     for (const action of ["pomodoro.use", "tokens.manage"] as const) {
       expect(await can(tx(), automation(world.workspaces.foc), action, r.account)).toBe(false);
     }
+  });
+});
+
+describe("can.admin-actions-need-session", () => {
+  test("lo que ningún token puede, tampoco una automatización, ni la de un owner", async () => {
+    const denied: string[] = [];
+    for (const action of ACTIONS) {
+      const resource =
+        action === "tokens.manage" || action === "pomodoro.use" ? r.account : r.workspace;
+      // Salir es lo único que el owner no puede.
+      const userId = world.people[action === "workspace.leave" ? "admin" : "owner"];
+      const everyScope = token(userId, [...SCOPES]);
+      const automation: Actor = {
+        via: "automation",
+        userId,
+        workspaceId: world.workspaces.foc,
+        automationId: "0190a000-0000-7000-8000-0000000000e1",
+      };
+      expect(await can(tx(), session(userId), action, resource)).toBe(true);
+      if (await can(tx(), everyScope, action, resource)) continue;
+      denied.push(action);
+      expect(await can(tx(), automation, action, resource)).toBe(false);
+    }
+    // Escritas aquí a propósito: una acción nueva de administración tiene que decidirse, no heredarse.
+    expect(denied.toSorted()).toEqual([
+      "automation.manage",
+      "comment.moderate",
+      "members.manage",
+      "structure.manage",
+      "task.purge",
+      "tokens.manage",
+      "workspace.delete",
+      "workspace.leave",
+      "workspace.manage",
+      "workspace.transfer",
+    ]);
   });
 });
 

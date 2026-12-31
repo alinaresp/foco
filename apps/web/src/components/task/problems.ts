@@ -17,6 +17,8 @@ const KNOWN = [
   "too_many_items",
   "checklist_grew",
   "tag_exists",
+  "tag_renamed",
+  "tag_spread",
   "parent_trashed",
   "too_many_replies",
   "too_many_attachments",

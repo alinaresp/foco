@@ -286,6 +286,16 @@ test("race.property-random-interleaving: operaciones al azar en paralelo mantien
   const columnsOf = (board: typeof a) => Object.values(board.columns);
   const ids: string[] = [];
   for (let i = 0; i < 8; i++) ids.push((await task(a.boardId, a.columns.not_started, `T${i}`)).id);
+  // La base apunta cada cambio de sitio: si faltara o sobrara un evento, se vería al compararlos.
+  await db.execute(sql`CREATE TABLE test_moves (task_id uuid, board_id uuid, column_id uuid,
+    position text COLLATE "C")`);
+  await db.execute(sql`CREATE FUNCTION test_note_move() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN INSERT INTO test_moves VALUES (NEW.id, NEW.board_id, NEW.column_id, NEW.position);
+    RETURN NULL; END $$`);
+  await db.execute(sql`CREATE TRIGGER test_note_move AFTER UPDATE ON tasks FOR EACH ROW
+    WHEN ((OLD.board_id, OLD.column_id, OLD.position)
+      IS DISTINCT FROM (NEW.board_id, NEW.column_id, NEW.position))
+    EXECUTE FUNCTION test_note_move()`);
 
   for (let round = 0; round < 4; round++) {
     // Cada ronda parte de dónde está cada tarea: casi siempre se mueve en su tablero o se
@@ -350,7 +360,20 @@ test("race.property-random-interleaving: operaciones al azar en paralelo mantien
       expect(new Set(positions).size).toBe(positions.length);
     }
   }
-  // Un evento por cambio: el último evento de cada tarea describe dónde está.
+  // Un evento por cambio, ni uno más ni uno menos.
+  const changes = await db.execute(sql`SELECT task_id, board_id, column_id, position
+    FROM test_moves ORDER BY 1, 2, 3, 4`);
+  const told = await db.execute(sql`SELECT task_id, board_id,
+      coalesce(payload->>'toColumnId', payload->>'columnId')::uuid AS column_id,
+      (payload->>'position') COLLATE "C" AS position
+    FROM events WHERE ${inArray(events.taskId, ids)} AND type IN ('task.moved', 'task.transferred')
+    ORDER BY 1, 2, 3, 4`);
+  expect(changes.rows.length).toBeGreaterThan(10);
+  expect(told.rows).toEqual(changes.rows);
+  await db.execute(sql`DROP TRIGGER test_note_move ON tasks`);
+  await db.execute(sql`DROP FUNCTION test_note_move()`);
+  await db.execute(sql`DROP TABLE test_moves`);
+  // Y el último de cada tarea describe dónde está.
   const rows = await db.select().from(tasks).where(inArray(tasks.id, ids));
   for (const row of rows) {
     const [last] = await db

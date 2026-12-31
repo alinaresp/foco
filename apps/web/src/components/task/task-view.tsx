@@ -24,13 +24,14 @@ import { Presence } from "../realtime/presence";
 import { Avatar } from "../settings/avatar";
 import { boardPath, projectPath, taskPath } from "../shell/paths";
 import { Button } from "../ui/button";
-import { CheckPicker } from "./check-picker";
+import { CheckPicker, type PickRemoval } from "./check-picker";
 import { Checklists } from "./checklists";
 import { Comments } from "./comments";
 import { Description } from "./description";
 import { AddLine, EditableLine } from "./line-form";
 import { useProblemText } from "./problems";
 import { TaskRepeat } from "./repeat";
+import { TagRemoval } from "./tag-removal";
 import { ScheduleForm, ScheduleText } from "./schedule-form";
 import { UnsavedNotice } from "./unsaved";
 import { TaskActions } from "./task-actions";
@@ -43,8 +44,10 @@ const NOTHING: TaskDetail["allowed"] = {
   comment: false,
   addSubtask: false,
   createTags: false,
+  deleteTags: false,
   transfer: false,
   repeat: false,
+  focus: false,
   restore: false,
   share: false,
 };
@@ -149,6 +152,7 @@ export function TaskView({
   const removeTag = useMutation(trpc.tasks.removeTag.mutationOptions());
   const createTag = useMutation(trpc.tags.create.mutationOptions());
   const renameTag = useMutation(trpc.tags.rename.mutationOptions());
+  const deleteTag = useMutation(trpc.tags.delete.mutationOptions());
   const createTask = useMutation(trpc.tasks.create.mutationOptions());
   const watch = useMutation(trpc.tasks.watch.mutationOptions());
   const restore = useMutation(trpc.tasks.restore.mutationOptions());
@@ -297,7 +301,7 @@ export function TaskView({
           </EditableLine>
           {task.trashed || trashing ? null : (
             <div className="flex flex-wrap items-start gap-2">
-              <FocusOnTask taskId={taskId} archived={task.archived} />
+              <FocusOnTask taskId={taskId} allowed={task.allowed.focus} />
               {/* En un proyecto archivado ya no se empieza a observar nada. */}
               {task.archived && !task.watching ? null : (
                 <Button
@@ -519,6 +523,22 @@ export function TaskView({
                       invalid: t("tagInvalid"),
                       onSave: (tagId: string, name: string) =>
                         save(() => renameTag.mutateAsync({ tagId, name })),
+                    },
+                  }
+                : {})}
+              {...(task.allowed.deleteTags
+                ? {
+                    remove: {
+                      label: (name: string) => t("deleteTag", { name }),
+                      question: (props: PickRemoval) => <TagRemoval {...props} />,
+                      renamed: problemText("tag_renamed"),
+                      onRemove: async (tagId: string, name: string, tasks: number) => {
+                        const reason = await save(() =>
+                          deleteTag.mutateAsync({ tagId, name, tasks }),
+                        );
+                        // Otra persona lo borró antes: ya está hecho.
+                        return reason === null || reason === "gone" ? null : problemText(reason);
+                      },
                     },
                   }
                 : {})}

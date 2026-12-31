@@ -8,7 +8,8 @@
 // dos con el filtro SQL de grants de D49, en la misma consulta.
 import { and, asc, eq, isNull, notInArray, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { type Actor, authorize } from "../../auth/can";
+import { type Actor, authorize, roleAllows, scopeAllows } from "../../auth/can";
+import type { MemberRole } from "../../auth/roles";
 import { resolveWorkspace } from "../../auth/resolve";
 import { member, organization } from "../../db/schema/auth";
 import { grants } from "../../db/schema/grants";
@@ -29,6 +30,8 @@ export interface MyTask extends TaskCard {
   projectId: string | null;
   /** La columna se ve con la tarea, también con un grant solo de ella. */
   columnName: string;
+  /** Si puede dedicarle foco: lo asignado puede ser de solo lectura (PRD DP-32). */
+  focusable: boolean;
 }
 
 export interface MyTasks {
@@ -77,7 +80,13 @@ export const myTasks = readUseCase(
         and(eq(member.organizationId, workspace.workspaceId), eq(member.userId, actor.userId)),
       );
     if (membership === undefined) throw new NotFound("workspace");
-    const guest = membership.role === "guest";
+    const role = membership.role as MemberRole;
+    const guest = role === "guest";
+    const focusable: SQL<boolean> = !scopeAllows(actor, "task.focus")
+      ? sql<boolean>`false`
+      : guest
+        ? guestGrantReaches(actor.userId, "task.focus")
+        : sql<boolean>`${roleAllows(role, "task.focus")}::boolean`;
     // Del padre, a un guest solo si un grant suyo lo alcanza (proyecto o el propio padre).
     const parentVisible: SQL<boolean> = guest
       ? sql<boolean>`EXISTS (SELECT 1 FROM ${grants} WHERE ${grants.userId} = ${actor.userId}
@@ -101,6 +110,7 @@ export const myTasks = readUseCase(
           boardId: tasks.boardId,
           projectId: boards.projectId,
           columnName: columns.name,
+          focusable,
         })
         .from(taskAssignees)
         .innerJoin(tasks, eq(tasks.id, taskAssignees.taskId))

@@ -1,5 +1,5 @@
-// Las fechas de una tarea en una línea: «5 ene → 12 ene», «Vence 12 ene» o «Empieza 5 ene». Vencida y
-// sin terminar, también con palabras.
+// Las fechas de una tarea en una línea: «5 ene → 12 ene», «Vence 12 ene» o «Empieza 5 ene». Vencida,
+// también con palabras.
 import type { TaskCard } from "@foco/core";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
@@ -14,8 +14,7 @@ export interface GanttItem {
   category: string | null;
 }
 
-export const isLate = ({ card, category }: GanttItem) =>
-  card.dueGroup === "overdue" && category !== "done" && category !== "closed";
+export const isLate = ({ card }: GanttItem) => card.dueGroup === "overdue";
 
 export function GanttTask({
   item,
@@ -64,7 +63,9 @@ export function GanttTask({
           </>
         ) : dueDate !== null ? (
           <>
-            {isLate(item) ? null : <span>{board("due.upcoming")}</span>}
+            {isLate(item) ? null : (
+              <span>{board(card.dueGroup === "past" ? "due.past" : "due.upcoming")}</span>
+            )}
             {day(dueDate, card.dueTime)}
           </>
         ) : startDate !== null ? (

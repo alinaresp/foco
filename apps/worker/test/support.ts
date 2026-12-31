@@ -24,11 +24,20 @@ export async function setUp(options: {
   reminderMs?: number;
   automationMs?: number;
   maxSocketsPerAccount?: number;
+  /** Donde dejar lo que registra; sin él, nada. */
+  lines?: string[];
 }) {
   // Holgura para tests que retienen conexiones (un candado abierto, una pasada esperando).
   const db = await createPgTestDb({ max: 10 });
   const t = createTestAuth(db);
-  const log = createLogger({ service: "worker", level: "silent" });
+  const { lines } = options;
+  const log =
+    lines === undefined
+      ? createLogger({ service: "worker", level: "silent" })
+      : createLogger(
+          { service: "worker", level: "error" },
+          { write: (line: string) => void lines.push(line) },
+        );
   const jobs = createJobs(db.url, { log });
   await jobs.start();
   // Los emails de los avisos, de verdad y al buzón local.
@@ -148,7 +157,8 @@ export const session = (userId: string): Actor => ({
   activeWorkspaceId: null,
 });
 
-export async function until(check: () => boolean | Promise<boolean>, timeoutMs = 5_000) {
+/** Espera a que se cumpla. El límite es para un equipo cargado: lo normal es que tarde décimas. */
+export async function until(check: () => boolean | Promise<boolean>, timeoutMs = 15_000) {
   const deadline = Date.now() + timeoutMs;
   while (!(await check())) {
     if (Date.now() > deadline) throw new Error("no se cumplió a tiempo");

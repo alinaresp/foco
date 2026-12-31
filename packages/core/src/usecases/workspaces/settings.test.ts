@@ -28,15 +28,15 @@ describe("can.member-sees-handles-not-emails: ajustes según el rol", () => {
       key: "FOC",
       slug: "foco",
       role: "owner",
-      allowed: { rename: true, manageMembers: true, delete: true, transfer: true },
+      allowed: { rename: true, manageMembers: true, delete: true, transfer: true, leave: false },
       seenActive: null,
     });
     expect(
       (await workspaceSettings(db, { actor: session(world.people.admin), slug: "foco" })).allowed,
-    ).toEqual({ rename: true, manageMembers: true, delete: false, transfer: false });
+    ).toEqual({ rename: true, manageMembers: true, delete: false, transfer: false, leave: true });
   });
 
-  test("un member solo ve: ninguna acción", async () => {
+  test("un member solo ve: ninguna acción, salvo salir", async () => {
     const settings = await workspaceSettings(db, {
       actor: session(world.people.member),
       slug: "foco",
@@ -47,13 +47,20 @@ describe("can.member-sees-handles-not-emails: ajustes según el rol", () => {
       manageMembers: false,
       delete: false,
       transfer: false,
+      leave: true,
     });
   });
 
   test("un token nunca administra, aunque sea del owner", async () => {
     expect(
       (await workspaceSettings(db, { actor: token(world.people.owner), slug: "foco" })).allowed,
-    ).toEqual({ rename: false, manageMembers: false, delete: false, transfer: false });
+    ).toEqual({
+      rename: false,
+      manageMembers: false,
+      delete: false,
+      transfer: false,
+      leave: false,
+    });
   });
 
   test("un guest no ve los ajustes; uno de fuera o una dirección inexistente, 404", async () => {

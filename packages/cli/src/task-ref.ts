@@ -1,5 +1,5 @@
 // Una tarea por lo que se escribe: su clave (`FOC-42`), que ya dice su workspace aunque el activo sea
-// otro (PRD §5.6), o su UUID.
+// otro (PRD §5.5), o su UUID.
 import { fromReason } from "./errors";
 import { plain } from "./output";
 import type { Outputs, Session } from "./session";

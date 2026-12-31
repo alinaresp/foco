@@ -5,6 +5,7 @@ import {
   and,
   asc,
   between,
+  desc,
   eq,
   exists,
   isNull,
@@ -17,7 +18,7 @@ import {
 } from "drizzle-orm";
 import { CronExpressionParser } from "cron-parser";
 import type { Db, Tx } from "../db/client";
-import { automationDueTasks, automations } from "../db/schema/automations";
+import { automationDueTasks, automationRuns, automations } from "../db/schema/automations";
 import { customFieldDefs, customFieldValues } from "../db/schema/fields";
 import { user } from "../db/schema/auth";
 import { boards, columns, projects, tasks, taskTags } from "../db/schema/work";
@@ -75,14 +76,14 @@ export async function firstRun(
 
 const triggerType = sql`${automations.rule}->'trigger'->>'type'`;
 
-/** Las reglas a las que quizá les toca. */
+/** Las reglas a las que quizá les toca. `expires`: si no se dispara antes de que venza la tarea, ya no se hace. */
 export async function timedAutomations(
   db: Db,
   input: { now?: Temporal.Instant },
-): Promise<string[]> {
+): Promise<{ automationId: string; expires: boolean }[]> {
   const now = input.now ?? Temporal.Now.instant();
-  const rows = await db
-    .select({ id: automations.id })
+  return db
+    .select({ automationId: automations.id, expires: sql<boolean>`${triggerType} = 'due_soon'` })
     .from(automations)
     .where(
       and(
@@ -107,7 +108,6 @@ export async function timedAutomations(
       ),
     )
     .orderBy(asc(automations.id));
-  return rows.map(({ id }) => id);
 }
 
 /** Lo mismo que decide `applies` al ejecutar, en la consulta: así el tope cuenta solo las que cumplen. */
@@ -239,6 +239,16 @@ export function fireAutomation(
               ),
             ),
           );
+    // Con más tareas que el tope, cada vez las que más llevan esperando: ninguna se queda sin turno. Un
+    // intento fallido también lo gasta (DP-30). Los ids de las ejecuciones van en orden de tiempo.
+    const lastRun = tx
+      .select({ id: automationRuns.id })
+      .from(automationRuns)
+      .where(
+        and(eq(automationRuns.automationId, automation.id), eq(automationRuns.taskId, tasks.id)),
+      )
+      .orderBy(desc(automationRuns.id))
+      .limit(1);
     const query = tx
       .select({
         taskId: tasks.id,
@@ -260,7 +270,7 @@ export function fireAutomation(
           ...rule.conditions.map((condition) => holdsSql(tx, projectId, condition)),
         ),
       )
-      .orderBy(asc(tasks.id));
+      .orderBy(...(trigger === "schedule" ? [sql`${lastRun} ASC NULLS FIRST`] : []), asc(tasks.id));
     const rows =
       trigger === "schedule"
         ? await query.limit(TASKS_PER_FIRING)

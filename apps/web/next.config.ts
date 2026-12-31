@@ -11,7 +11,7 @@ import { API_POLICY, STATIC_HEADERS } from "./src/server/security-headers";
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
 /**
- * Con `next dev`, el .env de la raíz del repo (README): Next solo lee el de apps/web. Las variables
+ * Con `next dev`, el .env de la raíz del repo (guía): Next solo lee el de apps/web. Las variables
  * ya definidas en el entorno mandan. Ni `next build` ni `next start` lo leen: un servidor de
  * producción arrancado desde un clon no hereda los valores de desarrollo.
  */

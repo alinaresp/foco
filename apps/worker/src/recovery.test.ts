@@ -203,6 +203,8 @@ test("una lista de presencia retenida por esa caducidad se rehace: quien perdió
   const o = await connect(s.url, owner.cookies);
   await g.sub(channel);
   await o.sub(channel);
+  // Que lleguen antes las listas de las suscripciones: una tardía parecería la retenida.
+  await o.waitFor((m) => m.t === "presence");
   await settle();
   g.messages.length = 0;
   await s.db.execute(

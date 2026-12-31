@@ -147,4 +147,18 @@ test("un guest entra, ve lo compartido y nada más", async ({ page, browser }) =
   await guest.goto("/compartido");
   await expect(main.getByRole("link")).toHaveCount(1);
   await expect(main.getByRole("link", { name: /Reforma/ })).toBeVisible();
+
+  // member.leave-workspace: se va del todo desde aquí y deja de llegar a lo que tenía.
+  const project = (await main.getByRole("link", { name: /Reforma/ }).getAttribute("href"))!;
+  expect((await guest.request.get(project)).status()).toBe(200);
+  await main.getByRole("button", { name: /^Salir de .+ \(CAS\)$/ }).click();
+  await expect(main.getByText("solo puedes volver con otra invitación")).toBeVisible();
+  await check(guest, "salir desde /compartido");
+  const yes = main.getByRole("button", { name: "Sí, salir" });
+  // Con varias a la vez, el botón también dice de cuál.
+  await expect(yes).toHaveAccessibleDescription(/\(CAS\)/);
+  await yes.click();
+  await expect(main.getByText("Aún no te han compartido nada.")).toBeVisible();
+  await expect(main.getByRole("button", { name: /^Salir de/ })).toHaveCount(0);
+  expect((await guest.request.get(project)).status()).toBe(404);
 });

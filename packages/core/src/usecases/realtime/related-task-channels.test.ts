@@ -1,5 +1,6 @@
 // realtime.relatedTaskChannels: el padre y las subtareas a los que alcanza un evento (TRD §8).
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { sql } from "drizzle-orm";
 import { createTestDb, type TestDb } from "../../../test/db";
 import { createWorld, type World } from "../../../test/fixtures/world";
 import type { StoredEvent } from "../../events/outbox";
@@ -230,4 +231,27 @@ test("ws.guest-hears-trash: lo que cambia la papelera, a los guests que solo tie
     `task:${portada.id}`,
   ]);
   expect(await told(eventOf("task.updated", portada.id))).toEqual([]);
+});
+
+test("notifications.guest-notice-hides-live: un comentario borrado, a quien puede leer su tarea", async () => {
+  const { portada, boceto, nomina } = world.work.tasks;
+  const open = () => Object.values(world.people).map((id) => `user:${id}`);
+  const told = async (taskId: string) =>
+    (await relatedTaskChannels(db, { event: eventOf("comment.deleted", taskId), open })).filter(
+      (name) => name.startsWith("user:"),
+    );
+  const guest = `user:${world.people.guestComment}`;
+  expect(await told(portada.id)).toEqual([guest]);
+  expect(await told(boceto.id)).toEqual([guest]);
+  expect(await told(nomina.id)).toEqual([]);
+  // Quien solo tiene la subtarea no lee los comentarios de su padre.
+  await db.execute(sql`UPDATE grants SET resource_id = ${boceto.id}
+    WHERE user_id = ${world.people.guestComment}`);
+  try {
+    expect(await told(portada.id)).toEqual([]);
+    expect(await told(boceto.id)).toEqual([guest]);
+  } finally {
+    await db.execute(sql`UPDATE grants SET resource_id = ${portada.id}
+      WHERE user_id = ${world.people.guestComment}`);
+  }
 });

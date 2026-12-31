@@ -104,15 +104,16 @@ export const SUBTASK_EVENTS: ReadonlySet<string> = new Set<EventType>([
 ]);
 export const changesSubtasks = (event: StoredEvent): boolean => SUBTASK_EVENTS.has(event.type);
 
-/** Lo que cambia la papelera. Un guest que solo tiene una tarea no oye el proyecto ni el tablero: a él
- * le llega por su `user:`, si esa tarea es la suya. */
-export const TRASH_EVENTS = [
+/** Lo que cambia la papelera o se lleva un aviso. Un guest que solo tiene una tarea no oye el proyecto ni
+ * el tablero: a él le llega por su `user:`, si esa tarea es la suya. */
+export const SHARED_TASK_EVENTS = [
   "task.trashed",
   "task.restored",
   "task.purged",
+  "comment.deleted",
 ] as const satisfies readonly EventType[];
-export const changesTrash = (event: Pick<StoredEvent, "type">): boolean =>
-  (TRASH_EVENTS as readonly string[]).includes(event.type);
+export const changesSharedTask = (event: Pick<StoredEvent, "type">): boolean =>
+  (SHARED_TASK_EVENTS as readonly string[]).includes(event.type);
 
 /** Eventos de un proyecto que cambian lo que se ve o se puede hacer en sus tareas, que el evento no nombra. */
 export const PROJECT_TASK_EVENTS: ReadonlySet<string> = new Set<EventType>([

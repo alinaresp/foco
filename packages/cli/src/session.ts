@@ -172,7 +172,7 @@ export interface Session {
   /** Con `alsoRead`, lo que además nombra una tarea y exige `read`. */
   focus<T>(send: Send<T>, about?: { missing?: string; alsoRead?: true }): Promise<T>;
   current(): Promise<Outputs["tokens"]["current"]>;
-  /** Lo mismo en otro workspace: una clave de tarea ya dice cuál es el suyo (PRD §5.6). */
+  /** Lo mismo en otro workspace: una clave de tarea ya dice cuál es el suyo (PRD §5.5). */
   within(key: string | null): Session;
 }
 

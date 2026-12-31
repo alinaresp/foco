@@ -22,7 +22,7 @@ interface Return {
   ids: readonly string[];
   /** Los datos que había al terminar la acción; `null` si no hay nada que releer. */
   until: unknown;
-  /** Ya se releyeron. Puede ser una lectura pedida antes por otro cambio, que aún no trae la acción. */
+  /** Ya se releyeron, o no hay nada que releer. Puede ser una lectura pedida antes por otro cambio, que aún no trae la acción. */
   reread: boolean;
   /** La persona ya hizo algo: lo siguiente es cosa suya. */
   acted: boolean;
@@ -44,7 +44,10 @@ export function useFocusReturn(data: unknown) {
       control?.focus();
       if (control?.matches(":disabled") === true) return;
     }
-    if (target.until === null || (target.reread && target.acted)) back.current = null;
+    // Al cancelar, este efecto puede ser aún el del pintado anterior, sin el botón: solo se ha acabado
+    // cuando el botón tiene el foco.
+    const returned = target.until === null && document.activeElement === controlOf(target);
+    if (returned || (target.reread && target.acted)) back.current = null;
   });
   useEffect(() => {
     const act = (event: Event) => {
@@ -63,9 +66,9 @@ export function useFocusReturn(data: unknown) {
       document.removeEventListener("pointerdown", act, true);
     };
   }, []);
-  /** Al control que abrió lo que se cierra. */
-  const cancelled = useCallback((id: string) => {
-    back.current = { ids: [id], until: null, reread: false, acted: false };
+  /** Al control que abrió lo que se cierra o, si no está, al primero de los demás que lo esté. */
+  const cancelled = useCallback((...ids: readonly string[]) => {
+    back.current = { ids, until: null, reread: true, acted: false };
   }, []);
   /** Al primero de estos que siga ahí, hasta que se vuelvan a leer los datos y la persona siga con
    * otra cosa. */

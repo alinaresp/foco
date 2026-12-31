@@ -1,4 +1,4 @@
-// Eliminar tareas para siempre (PRD §8.4, TRD D112): a mano o a los 30 días. Quien llama ya las tiene
+// Eliminar tareas para siempre (PRD §8.3, TRD D112): a mano o a los 30 días. Quien llama ya las tiene
 // bloqueadas en la papelera. Se van con sus subtareas, comentarios y adjuntos (el archivo, un día
 // después, D41); con los accesos y las invitaciones pendientes a ellas, que no tienen clave foránea. Los
 // eventos y los minutos de foco se quedan (D12, D71).

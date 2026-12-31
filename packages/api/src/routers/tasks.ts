@@ -1,4 +1,4 @@
-// Tareas (PRD §7.2–§7.6, FLUJO §6–§9): listar, Mis tareas, crear, editar, mover, transferir, papelera,
+// Tareas (PRD §7.6 y §8, FLUJO §6–§9): listar, Mis tareas, crear, editar, mover, transferir, papelera,
 // asignados y tags. Un arrastre de la web llega aquí como ids y nada más (dnd.drag-data-not-trusted):
 // la posición la calcula `core`, que vuelve a resolver y autorizar cada id; cualquier otro campo se
 // rechaza por la forma estricta de la entrada.

@@ -169,14 +169,22 @@ test("ver el plan, mover, estirar y unir barras", async ({ page }) => {
     await page.route("**/api/trpc/*tasks.list*", async (route) => {
       reading += 1;
       if (saved < 2) {
+        // La respuesta ya es la de antes del segundo: solo se retrasa su entrega.
+        const response = await route.fetch();
         waiting += 1;
         await replacement;
-      } else {
-        replaced();
-        await new Promise((resolve) => setTimeout(resolve, 700));
+        // La sustituida puede estar cancelada.
+        await route.fulfill({ response }).catch(() => undefined);
+        reading -= 1;
+        return;
       }
+      replaced();
+      const response = await route.fetch();
+      // Un nombre que solo trae esta respuesta: al verlo, ya se ha pintado.
+      const body = (await response.text()).replaceAll('"Pintura"', '"Pintura leída"');
+      await new Promise((resolve) => setTimeout(resolve, 700));
       // La sustituida puede estar cancelada.
-      await route.continue().catch(() => undefined);
+      await route.fulfill({ response, body }).catch(() => undefined);
       reading -= 1;
     });
     await pull(page, roof.taskId, "due", 1);
@@ -205,8 +213,12 @@ test("ver el plan, mover, estirar y unir barras", async ({ page }) => {
     await pull(page, roof.taskId, "start", 1);
     await expect.poll(() => datesOf(page, roof.taskId)).toEqual([`${YEAR}-03-15`, `${YEAR}-03-18`]);
     await replacement;
+    // Hasta que se pinta la que sustituye a las demás, y dos fotogramas por si algo volviera después.
+    await expect(gantt(page).getByRole("link", { name: /Pintura leída/ })).toBeVisible();
     await expect.poll(() => reading).toBe(0);
-    await page.waitForTimeout(500);
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
     const seen = await page.evaluate(() => [
       ...(window as unknown as { seenBars: Set<string> }).seenBars,
     ]);
@@ -361,6 +373,8 @@ test("calendar.drag-without-permission (gantt)", async ({ page, browser }) => {
   await expect
     .poll(async () => (await guest.request.get("/api/auth/get-session")).text())
     .toContain("zanja");
+  // Tras confirmar, la página se va sola a su inicio: sin esperarla, cortaría la siguiente navegación.
+  await guest.waitForURL((address) => !address.pathname.startsWith("/verificar"));
   await mutate(guest, "invitations.accept", { invitationId });
   await guest.goto(`${url}?vista=gantt`);
   await expect(bar(guest, taskId)).toBeInViewport();

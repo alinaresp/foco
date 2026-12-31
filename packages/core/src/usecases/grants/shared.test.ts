@@ -1,5 +1,6 @@
 // «Compartido conmigo» (FLUJO §16): lo de cada guest y nada más.
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 import { createTestDb, type TestDb } from "../../../test/db";
 import { createWorld, type World } from "../../../test/fixtures/world";
 import { session, token } from "../../../test/invitations";
@@ -62,7 +63,7 @@ describe("compartido conmigo", () => {
       "workspace",
     ]);
     for (const who of ["owner", "admin", "member", "outsider"] as const) {
-      expect(await shared(world.people[who])).toEqual({ projects: [], tasks: [] });
+      expect(await shared(world.people[who])).toEqual({ projects: [], tasks: [], workspaces: [] });
     }
   });
 
@@ -98,6 +99,15 @@ describe("compartido conmigo", () => {
       userId: world.people.guestEdit,
     });
     expect((await shared(world.people.guestEdit)).projects).toEqual([]);
+  });
+
+  test("member.leave-workspace: dice en qué workspaces es guest, también sin nada compartido", async () => {
+    await conn().delete(grants).where(eq(grants.userId, world.people.guestView));
+    expect(await shared(world.people.guestView)).toEqual({
+      projects: [],
+      tasks: [],
+      workspaces: [{ workspaceId: world.workspaces.foc, name: "Foco", key: "FOC" }],
+    });
   });
 
   test("solo con sesión", async () => {

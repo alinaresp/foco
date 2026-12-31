@@ -2,7 +2,7 @@
 
 [lint]
 # Los fixtures de lint fallan a propósito; scripts/lint-rules.test.ts los analiza aparte. Los workflows de
-# Claude Code llevan `return` fuera de una función, que no es un módulo válido (scripts/foco-hito.test.ts).
+# Claude Code llevan `return` fuera de una función, que no es un módulo válido (scripts/siguiente-tarea.test.ts).
 ignorePatterns = [
   ".claude/workflows/",
   "scripts/fixtures/",

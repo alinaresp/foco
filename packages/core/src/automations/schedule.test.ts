@@ -9,13 +9,16 @@ import { session } from "../../test/invitations";
 import { addTask } from "../../test/work";
 import { user } from "../db/schema/auth";
 import { automationRuns, automations } from "../db/schema/automations";
+import { comments } from "../db/schema/comments";
 import { events } from "../db/schema/events";
 import { customFieldValues } from "../db/schema/fields";
 import { projects, tags, tasks, taskTags } from "../db/schema/work";
+import { TASKS_PER_FIRING } from "../schemas/automation";
 import { createAutomation } from "../usecases/automations/create";
 import { dueAutomations } from "../usecases/automations/due";
 import { runAutomation } from "../usecases/automations/run";
 import { updateAutomation } from "../usecases/automations/update";
+import { addDependency } from "../usecases/dependencies/add";
 import { fireAutomation, nextRun, timedAutomations } from "./schedule";
 
 let db: TestDb;
@@ -36,12 +39,17 @@ const add = (over: { columnId?: string; dueDate?: string; title?: string } = {})
   return addTask(db, { ...place, ...over }).then(({ id }) => id);
 };
 /** Una regla de `admin`, que vive en UTC. */
-async function rule(trigger: object, conditions: object[] = [], nextAt?: string) {
+async function rule(
+  trigger: object,
+  conditions: object[] = [],
+  nextAt?: string,
+  actions: object[] = [comment],
+) {
   await db.update(user).set({ timezone: "UTC" }).where(eq(user.id, world.people.admin));
   const automationId = await addAutomation(db, {
     projectId: world.resources.project,
     createdBy: world.people.admin,
-    rule: { trigger, conditions, actions: [comment] },
+    rule: { trigger, conditions, actions },
   });
   if (nextAt !== undefined) {
     await db
@@ -51,6 +59,8 @@ async function rule(trigger: object, conditions: object[] = [], nextAt?: string)
   }
   return automationId;
 }
+const timed = async (input: { now: Temporal.Instant }) =>
+  (await timedAutomations(db, input)).map(({ automationId }) => automationId);
 const nextOf = async (automationId: string) => {
   const [row] = await db.select().from(automations).where(eq(automations.id, automationId));
   return row!.nextAt === null ? null : at(row!.nextAt).toString();
@@ -105,11 +115,11 @@ test("automations.schedule-fires-once: una vez por hora señalada, solo en las a
   const automationId = await rule(schedule("0 9 * * *"), [], "2026-01-05T09:00:00Z");
   const fire = (now: string) => fireAutomation(db, { automationId, now: at(now) });
 
-  expect(await timedAutomations(db, { now: at("2026-01-05T08:59:59Z") })).toEqual([]);
+  expect(await timed({ now: at("2026-01-05T08:59:59Z") })).toEqual([]);
   expect(await fire("2026-01-05T08:59:59Z")).toBe(0);
   // Tres días tarde: una sola vez.
   const late = "2026-01-08T10:00:00Z";
-  expect(await timedAutomations(db, { now: at(late) })).toEqual([automationId]);
+  expect(await timedAutomations(db, { now: at(late) })).toEqual([{ automationId, expires: false }]);
   expect(await fire(late)).toBe(2);
   expect(await fire(late)).toBe(0);
   expect(await nextOf(automationId)).toBe("2026-01-09T09:00:00Z");
@@ -130,6 +140,80 @@ test("automations.schedule-fires-once: una vez por hora señalada, solo en las a
   });
   expect(await db.$count(automationRuns)).toBe(1);
 });
+
+/** Límite de los dos de abajo, que ejecutan la regla cientos de veces: con el equipo cargado pasan de los
+ * 30 s de los demás. Solo corta un cuelgue. */
+const ROTATES_MS = 120_000;
+
+/** Un día de una regla: se dispara y se ejecuta por cada tarea que le toca. Devuelve cuáles y cómo acabó. */
+async function runDay(automationId: string, date: string) {
+  const seen = (await fired(automationId)).length;
+  await fireAutomation(db, { automationId, now: at(`2026-01-${date}T09:00:00Z`) });
+  const today = (await fired(automationId)).slice(seen);
+  const outcomes = new Set<string>();
+  for (const { id: eventId } of today) {
+    outcomes.add((await runAutomation(db, { automationId, eventId })).outcome);
+  }
+  return { ids: today.map(({ taskId }) => taskId!), outcomes: [...outcomes] };
+}
+
+test(
+  "automation.schedule-rotates: primero las que nunca tocó; después, las de hace más tiempo",
+  async () => {
+    // Dos veces el tope y la mitad: hacen falta tres días para llegar a todas.
+    const ids: string[] = [];
+    for (let index = 0; index < TASKS_PER_FIRING * 2.5; index += 1) ids.push(await add());
+    const automationId = await rule(schedule("0 9 * * *"), [], "2026-01-05T09:00:00Z");
+    const other = await rule(schedule("0 9 * * *"), [], "2026-01-05T09:00:00Z");
+    const commented = async () =>
+      new Set(
+        (await db.select({ taskId: comments.taskId }).from(comments)).map((row) => row.taskId),
+      );
+
+    const done = ["done"];
+    expect(await runDay(automationId, "05")).toEqual({ ids: ids.slice(0, 100), outcomes: done });
+    expect(await commented()).toEqual(new Set(ids.slice(0, 100)));
+    expect(await runDay(automationId, "06")).toEqual({ ids: ids.slice(100, 200), outcomes: done });
+    const third = [...ids.slice(200), ...ids.slice(0, 50)];
+    expect(await runDay(automationId, "07")).toEqual({ ids: third, outcomes: done });
+    expect(await commented()).toEqual(new Set(ids));
+    // Lo que tocó una regla no cuenta para otra.
+    await fireAutomation(db, { automationId: other, now: at("2026-01-09T09:00:00Z") });
+    expect((await fired(other)).map(({ taskId }) => taskId!)).toEqual(ids.slice(0, 100));
+  },
+  ROTATES_MS,
+);
+
+test(
+  "automation.schedule-rotates: las que fallan gastan su turno y no se lo quitan a las demás",
+  async () => {
+    const ids: string[] = [];
+    for (let index = 0; index < TASKS_PER_FIRING + 20; index += 1) ids.push(await add());
+    const move = { type: "move", to: { category: "done" } };
+    const start = "2026-01-05T09:00:00Z";
+    const automationId = await rule(schedule("0 9 * * *"), [], start, [move]);
+    // Las cien primeras no se pueden terminar: a cada una la bloquea otra, de otro proyecto.
+    const { interno } = world.work.boards;
+    const place = { workspaceId: world.workspaces.foc, boardId: interno.boardId };
+    for (const taskId of ids.slice(0, 100)) {
+      const blocker = await addTask(db, { ...place, columnId: interno.columns.active });
+      await addDependency(db, {
+        actor: session(world.people.owner),
+        taskId,
+        relation: "blocked_by",
+        otherTaskId: blocker.id,
+      });
+    }
+    expect(await runDay(automationId, "05")).toEqual({
+      ids: ids.slice(0, 100),
+      outcomes: ["failed"],
+    });
+    const second = await runDay(automationId, "06");
+    expect(second.ids).toEqual([...ids.slice(100), ...ids.slice(0, 80)]);
+    expect(second.outcomes).toEqual(["done", "failed"]);
+  },
+  ROTATES_MS,
+);
 
 test("las condiciones de la consulta dicen lo mismo que al ejecutar", async () => {
   const projectId = world.resources.project;
@@ -181,7 +265,9 @@ test("por vencimiento: una vez por tarea y vencimiento, en la zona de quien la c
   const automationId = await rule({ type: "due_soon" });
   const fire = (now: string) => fireAutomation(db, { automationId, now: at(now) });
   expect(await fire("2026-01-05T08:59:00Z")).toBe(0);
-  expect(await timedAutomations(db, { now: at("2026-01-05T09:00:00Z") })).toEqual([automationId]);
+  expect(await timedAutomations(db, { now: at("2026-01-05T09:00:00Z") })).toEqual([
+    { automationId, expires: true },
+  ]);
   expect(await fire("2026-01-05T09:00:00Z")).toBe(1);
   expect(await fire("2026-01-05T09:01:00Z")).toBe(0);
   const [due] = await fired();
@@ -228,12 +314,12 @@ test("si quien la creó se cambia de zona, le toca a su hora de ahora", async ()
   await add();
   const automationId = await rule(schedule("0 9 * * *"), [], "2026-01-05T09:00:00Z");
   const now = at("2026-01-04T12:00:00Z");
-  expect(await timedAutomations(db, { now })).toEqual([]);
+  expect(await timed({ now })).toEqual([]);
   await db.update(user).set({ timezone: "Asia/Tokyo" }).where(eq(user.id, world.people.admin));
-  expect(await timedAutomations(db, { now })).toEqual([automationId]);
+  expect(await timed({ now })).toEqual([automationId]);
   expect(await fireAutomation(db, { automationId, now })).toBe(0);
   expect(await nextOf(automationId)).toBe("2026-01-05T00:00:00Z");
-  expect(await timedAutomations(db, { now })).toEqual([]);
+  expect(await timed({ now })).toEqual([]);
   expect(await fireAutomation(db, { automationId, now: at("2026-01-05T00:00:00Z") })).toBe(1);
 });
 
@@ -309,7 +395,7 @@ test("parada, archivado su proyecto o sin quien la creó: no actúa", async () =
   const now = at("2026-01-05T09:00:00Z");
   const automationId = await rule(schedule("0 9 * * *"), [], "2026-01-05T09:00:00Z");
   await db.update(automations).set({ enabled: false });
-  expect(await timedAutomations(db, { now })).toEqual([]);
+  expect(await timed({ now })).toEqual([]);
   expect(await fireAutomation(db, { automationId, now })).toBe(0);
   await db.update(automations).set({ enabled: true });
   const mine = eq(projects.id, world.resources.project);

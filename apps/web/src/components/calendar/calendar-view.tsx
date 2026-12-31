@@ -23,7 +23,7 @@ import { Button } from "../ui/button";
 import { useWide } from "../ui/use-wide";
 import type { CalendarItem } from "./calendar-grid";
 import { CalendarTask } from "./calendar-task";
-import { longDay, ownRange, rangeTitle, type Scale, shiftDay } from "./range";
+import { byDay, longDay, ownRange, rangeTitle, type Scale, shiftDay } from "./range";
 
 function Loading() {
   const t = useTranslations("calendar");
@@ -97,10 +97,7 @@ function BoardCalendar({
   const wide = useWide();
   const go = (to: string | null) => void setParams({ dia: to });
   const own = ownRange(scale, day);
-  const days = Map.groupBy(
-    items.filter((item) => item.day >= own.from && item.day <= own.to),
-    (item) => item.day,
-  );
+  const days = byDay(items.filter((item) => item.day >= own.from && item.day <= own.to));
 
   return (
     <section

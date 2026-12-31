@@ -1,4 +1,4 @@
-// Checklists de una tarea (PRD §7.2): cada llamada nombra la tarea, que `core` resuelve y autoriza.
+// Checklists de una tarea (PRD §8.1): cada llamada nombra la tarea, que `core` resuelve y autoriza.
 import {
   addChecklistItem,
   createChecklist,

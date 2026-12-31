@@ -15,6 +15,7 @@ export const ACTIONS = [
   "workspace.manage",
   "workspace.delete",
   "workspace.transfer",
+  "workspace.leave",
   "workspace.activity",
   "members.list",
   "members.manage",
@@ -25,6 +26,7 @@ export const ACTIONS = [
   "task.read",
   "task.comment",
   "task.write",
+  "task.focus",
   "task.purge",
   "resource.people",
   "comment.moderate",
@@ -68,7 +70,8 @@ export type ResolvedResource =
       parentTaskId: string | null;
     };
 
-/** Scope que un token necesita para cada acción; `null`, nunca con token (TRD §6, PRD §5.7). */
+/** Scope que un token necesita para cada acción; `null`, solo con sesión: ni un token ni una
+ * automatización (TRD §6, PRD §5.7). */
 const TOKEN_SCOPE: Record<Action, Scope | null> = {
   "workspace.read": "read",
   "workspace.subscribe": "read",
@@ -81,10 +84,12 @@ const TOKEN_SCOPE: Record<Action, Scope | null> = {
   "task.comment": "write",
   "task.write": "write",
   "structure.create": "write",
+  "task.focus": "pomodoro",
   "pomodoro.use": "pomodoro",
   "workspace.manage": null,
   "workspace.delete": null,
   "workspace.transfer": null,
+  "workspace.leave": null,
   "members.manage": null,
   "structure.manage": null,
   "task.purge": null,
@@ -94,7 +99,10 @@ const TOKEN_SCOPE: Record<Action, Scope | null> = {
 };
 
 const ROLE_ACTIONS: Record<Exclude<MemberRole, "guest">, ReadonlySet<Action>> = {
-  owner: new Set(ACTIONS.filter((a) => a !== "tokens.manage" && a !== "pomodoro.use")),
+  // No se va: antes transfiere la propiedad (PRD DP-11).
+  owner: new Set(
+    ACTIONS.filter((a) => a !== "workspace.leave" && a !== "tokens.manage" && a !== "pomodoro.use"),
+  ),
   admin: new Set(
     ACTIONS.filter(
       (a) =>
@@ -105,6 +113,7 @@ const ROLE_ACTIONS: Record<Exclude<MemberRole, "guest">, ReadonlySet<Action>> = 
     ),
   ),
   member: new Set<Action>([
+    "workspace.leave",
     "workspace.read",
     "workspace.subscribe",
     "workspace.activity",
@@ -115,13 +124,14 @@ const ROLE_ACTIONS: Record<Exclude<MemberRole, "guest">, ReadonlySet<Action>> = 
     "task.read",
     "task.comment",
     "task.write",
+    "task.focus",
     "resource.people",
   ]),
 };
 
 /** Lo que un rol (no guest) permite en su workspace: la misma regla que `can()` aplica tras leer
  * la membresía. Para quien decide por muchas cuentas a la vez con una sola consulta (el reparto en
- * tiempo real); un guest nunca tiene acciones de workspace más allá de leerlo. */
+ * tiempo real); un guest nunca tiene acciones de workspace más allá de leerlo y salir. */
 export function roleAllows(role: MemberRole, action: Action): boolean {
   return role !== "guest" && ROLE_ACTIONS[role].has(action);
 }
@@ -142,8 +152,24 @@ const GUEST_LEVEL: Partial<Record<Action, GrantLevel>> = {
   "resource.people": "view",
   "task.comment": "comment",
   "task.write": "edit",
+  "task.focus": "edit",
   "project.write": "edit",
 };
+
+/** Los niveles de grant con los que un guest puede hacerla: para filtrar en SQL con la misma regla. */
+export function guestLevels(action: Action): GrantLevel[] {
+  const needed = GUEST_LEVEL[action];
+  if (needed === undefined) return [];
+  const levels = Object.keys(LEVEL_RANK) as GrantLevel[];
+  return levels.filter((level) => LEVEL_RANK[level] >= LEVEL_RANK[needed]);
+}
+
+/** Si la vía del actor admite la acción, antes de mirar su rol o sus grants. */
+export function scopeAllows(actor: Actor, action: Action): boolean {
+  const scope = TOKEN_SCOPE[action];
+  if (scope === null) return actor.via === "session" || actor.via === "system";
+  return actor.via !== "token" || actor.scopes.includes(scope);
+}
 
 /** Recurso al que apunta la acción: una acción de proyecto con una tarea se evalúa sobre su
  * proyecto, para que un grant de tarea nunca dé acceso al proyecto (PRD §5.3). */
@@ -176,16 +202,12 @@ export async function can(
 ): Promise<boolean> {
   if (actor.via === "system") return true;
   const resource = targetOf(action, requested);
-  if (actor.via === "token") {
-    const scope = TOKEN_SCOPE[action];
-    if (scope === null || !actor.scopes.includes(scope)) return false;
-  }
+  if (!scopeAllows(actor, action)) return false;
 
   if (resource.kind === "account") {
     // Una automatización actúa solo dentro de su workspace, nunca sobre la cuenta.
     if (actor.via === "automation") return false;
-    if (action === "tokens.manage") return actor.via === "session";
-    return action === "pomodoro.use";
+    return action === "tokens.manage" || action === "pomodoro.use";
   }
   if (action === "tokens.manage" || action === "pomodoro.use") return false;
   // Una automatización actúa con los permisos actuales de quien la creó, solo en su workspace.
@@ -199,7 +221,7 @@ export async function can(
   const role = membership.role as MemberRole;
   if (role !== "guest") return roleAllows(role, action);
 
-  if (action === "workspace.read") return true;
+  if (action === "workspace.read" || action === "workspace.leave") return true;
   const needed = GUEST_LEVEL[action];
   if (needed === undefined || resource.kind === "workspace") return false;
   return guestAllows(tx, actor.userId, resource, needed);

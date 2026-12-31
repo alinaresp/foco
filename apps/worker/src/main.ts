@@ -1,5 +1,5 @@
 // Arranque del worker: variables, logger, base, Better Auth (solo para leer sesiones) y servidor.
-// Si la configuración no vale, sale con 1 nombrando la variable (README, «Variables de entorno»).
+// Si la configuración no vale, sale con 1 nombrando la variable (guía, «Variables de entorno»).
 import {
   connectDb,
   createAuth,

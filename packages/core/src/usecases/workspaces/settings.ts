@@ -15,7 +15,13 @@ export interface WorkspaceSettings {
   key: string;
   slug: string;
   role: MemberRole;
-  allowed: { rename: boolean; manageMembers: boolean; delete: boolean; transfer: boolean };
+  allowed: {
+    rename: boolean;
+    manageMembers: boolean;
+    delete: boolean;
+    transfer: boolean;
+    leave: boolean;
+  };
   /** El activo de la sesión (o `null`): si no es este, la web lo cambia al abrir los ajustes. */
   seenActive: string | null;
 }
@@ -57,6 +63,7 @@ export const workspaceSettings = readUseCase(
         manageMembers: await allowedTo("members.manage"),
         delete: await allowedTo("workspace.delete"),
         transfer: await allowedTo("workspace.transfer"),
+        leave: await allowedTo("workspace.leave"),
       },
     };
   },

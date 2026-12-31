@@ -1,5 +1,5 @@
 // cli.commands-table: la tabla de TRD §10 y los comandos que hay son los mismos, con sus argumentos y
-// sus opciones; y los ejemplos del README, comandos que existen.
+// sus opciones; y los ejemplos de la guía, comandos que existen.
 import { expect, test } from "bun:test";
 import type { Command } from "commander";
 import { readFileSync } from "node:fs";
@@ -95,9 +95,9 @@ test("cli.commands-table: los comandos del binario son los de TRD §10", () => {
   expect(sorted(existing(program))).toEqual(sorted(table));
 });
 
-test("cli.commands-table: los ejemplos del README se pueden escribir tal cual", () => {
-  const readme = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
-  const section = /## CLI y MCP\n([\s\S]*?)\n## /.exec(readme)![1]!;
+test("cli.commands-table: los ejemplos de la guía se pueden escribir tal cual", () => {
+  const guide = readFileSync(new URL("../../../docs/guia-completa.md", import.meta.url), "utf8");
+  const section = /## CLI y MCP\n([\s\S]*?)\n## /.exec(guide)![1]!;
   // También la orden con la que un asistente arranca el servidor: lo que va tras `--`.
   const examples = [...section.matchAll(/^(?:claude .* -- )?foco (.+?)(?: {2,}#.*)?$/gm)].map(
     ([, text]) => text!,

@@ -1,4 +1,4 @@
-// Esquemas de entrada de las tareas (PRD §7.2): los usan los casos de uso, el router, el CLI y el
+// Esquemas de entrada de las tareas (PRD §8.1): los usan los casos de uso, el router, el CLI y el
 // MCP (ESTANDARES §4). Las longitudes se cuentan en grafemas, lo que una persona ve como un carácter
 // (adv.unicode.titles), y ningún grafema puede pasar de 32 unidades UTF-16: el emoji más largo
 // (pareja con tonos de piel) ocupa 15, y así un grafema con cientos de marcas combinantes («zalgo»)

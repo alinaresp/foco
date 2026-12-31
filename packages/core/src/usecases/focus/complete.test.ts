@@ -8,6 +8,7 @@ import { session } from "../../../test/invitations";
 import { member } from "../../db/schema/auth";
 import { events } from "../../db/schema/events";
 import { pomodoroSettings } from "../../db/schema/focus";
+import { grants } from "../../db/schema/grants";
 import { archiveProject } from "../projects/archive";
 import { trashTask } from "../tasks/trash";
 import { completeFocus } from "./complete";
@@ -182,17 +183,36 @@ describe("inicio automático", () => {
     expect(await sessionsOf(db, me)).toHaveLength(1);
   });
 
+  test("quien ya no puede editar la tarea termina su foco; el siguiente va sin ella", async () => {
+    const userId = world.people.guestEdit;
+    const mine = eq(grants.userId, userId);
+    const taskId = world.work.tasks.texto.id;
+    await auto(userId, { autoStartBreak: true, autoStartFocus: true });
+    await startFocus(db, { actor: session(userId), kind: "focus", taskId });
+    await db.update(grants).set({ level: "view" }).where(mine);
+    try {
+      expect((await reachZero(userId)).completed).toBe(true);
+      const [first] = await sessionsOf(db, userId);
+      expect(first).toMatchObject({ status: "completed", taskId });
+      expect((await reachZero(userId)).completed).toBe(true);
+      const [running] = (await sessionsOf(db, userId)).filter((s) => s.status === "running");
+      expect(running).toMatchObject({ kind: "focus", cycleIndex: 2, taskId: null });
+    } finally {
+      await db.update(grants).set({ level: "edit" }).where(mine);
+    }
+  });
+
   test("sin acceso ya a la tarea, o en la papelera o archivada, el siguiente foco va sin ella", async () => {
     const cases: [string, string, () => Promise<unknown>][] = [
       [
-        world.people.guestView,
+        world.people.guestEdit,
         world.work.tasks.texto.id,
         () =>
           db
             .delete(member)
             .where(
               and(
-                eq(member.userId, world.people.guestView),
+                eq(member.userId, world.people.guestEdit),
                 eq(member.organizationId, world.workspaces.foc),
               ),
             ),

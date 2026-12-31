@@ -1,6 +1,6 @@
 "use client";
 
-// Checklists de la tarea (PRD §7.2): marcar, añadir, reescribir y borrar ítems, y crear, renombrar
+// Checklists de la tarea (PRD §8.1): marcar, añadir, reescribir y borrar ítems, y crear, renombrar
 // y borrar la lista. Marcar se pinta al instante; borrar una lista con ítems pide confirmación.
 import type { TaskDetail } from "@foco/core";
 import { useMutation } from "@tanstack/react-query";

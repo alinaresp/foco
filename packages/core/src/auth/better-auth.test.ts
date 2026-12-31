@@ -522,18 +522,63 @@ describe("auth.rate-limit-sign-in", () => {
     expect(statuses.every((status) => status === 401)).toBe(true);
   });
 
-  test("por email: 50 intentos contra el mismo email desde IPs distintas → 429 tras el límite", async () => {
+  /** Cada intento, 7 s después del anterior: por debajo del límite por IP y minuto. */
+  async function spaced(tries: readonly (() => Promise<{ status: number }>)[]): Promise<number[]> {
+    const start = Date.now();
     const statuses: number[] = [];
-    for (let index = 0; index < attempts; index++) {
-      statuses.push((await t.signIn("ana@foco.test", "contraseña-equivocada")).status);
+    try {
+      for (const [index, attempt] of tries.entries()) {
+        setSystemTime(start + index * 7_000);
+        statuses.push((await attempt()).status);
+      }
+    } finally {
+      setSystemTime();
     }
-    const max = RATE_LIMITS.signInPerEmail.points;
-    expect(statuses.slice(0, max).every((status) => status === 401 || status === 403)).toBe(true);
-    expect(statuses.slice(max).every((status) => status === 429)).toBe(true);
-    // El límite es del email, no de la IP: con la contraseña buena también se bloquea.
-    expect((await t.signIn("ana@foco.test", STRONG_PASSWORD)).status).toBe(429);
-    // Y no se cruza con otros emails.
+    return statuses;
+  }
+  const times = (count: number, attempt: () => Promise<{ status: number }>) =>
+    Array.from({ length: count }, () => attempt);
+  const failed = (count: number) => Array<number>(count).fill(401);
+
+  test("por email e IP: quien prueba contraseñas se queda fuera; la dueña, desde otra IP, entra", async () => {
+    await t.signedIn("sara@foco.test");
+    const ip = freshIp();
+    const wrong = () => t.signIn("sara@foco.test", "contraseña-equivocada", ip);
+    const { points } = RATE_LIMITS.signInPerEmailAndIp;
+    const statuses = await spaced([
+      ...times(points, wrong),
+      () => t.signIn("sara@foco.test", STRONG_PASSWORD, ip),
+      // Lo que ya se rechaza no gasta el tope del email: aquí bastaría para agotarlo.
+      ...times(RATE_LIMITS.signInPerEmail.points, wrong),
+      () => t.signIn("sara@foco.test"),
+      () => t.signIn("otra@fuera.test", "contraseña-equivocada", ip),
+    ]);
+    expect(statuses.slice(0, points)).toEqual(failed(points));
+    expect(new Set(statuses.slice(points, -2))).toEqual(new Set([429]));
+    expect(statuses.slice(-2)).toEqual([200, 401]);
+  });
+
+  test("por email: un ataque repartido entre muchas IP también se corta", async () => {
+    const { points } = RATE_LIMITS.signInPerEmail;
+    const statuses: number[] = [];
+    for (let index = 0; index < points + 5; index++) {
+      statuses.push((await t.signIn("repartido@fuera.test", "contraseña-equivocada")).status);
+    }
+    expect(statuses).toEqual([...failed(points), ...Array<number>(5).fill(429)]);
     expect((await t.signIn("otro@fuera.test", "contraseña-equivocada")).status).toBe(401);
+  });
+
+  test("entrar bien pone a cero los fallos de esa IP y no gasta el tope del email", async () => {
+    await t.signedIn("flor@foco.test");
+    const ip = freshIp();
+    const wrong = () => t.signIn("flor@foco.test", "contraseña-equivocada", ip);
+    const right = () => t.signIn("flor@foco.test", STRONG_PASSWORD, ip);
+    const almost = RATE_LIMITS.signInPerEmailAndIp.points - 1;
+    const statuses = await spaced([...times(almost, wrong), right, ...times(almost, wrong), right]);
+    expect(statuses).toEqual([...failed(almost), 200, ...failed(almost), 200]);
+    for (let index = 0; index < RATE_LIMITS.signInPerEmail.points; index++) {
+      expect((await t.signIn("flor@foco.test")).status).toBe(200);
+    }
   });
 });
 
@@ -754,23 +799,28 @@ describe("auth.password-change-closes-sessions", () => {
     expect(update.status).toBe(400);
   });
 
-  test("nombre nulo o avatar que no es una URL https ASCII: 400; uno válido o quitarlo, sí", async () => {
+  test("adv.avatar.external-image: ninguna foto de fuera, ni al editar la cuenta ni en el alta", async () => {
     const cookies = (await t.signIn("quique@foco.test", NEW_STRONG_PASSWORD)).cookies;
     const update = (body: unknown) => t.call("/update-user", { body, cookies });
-    for (const body of [
-      { name: null },
-      { image: "http://foco.test/a.png" },
-      { image: "javascript:alert(1)" },
-      { image: "https://ejemplo.com/ñandú.png" },
-      { image: `https://ejemplo.com/${"\u00e9".repeat(10)}` },
-      { image: "https://user:pass@ejemplo.com/a.png" },
-      { image: "https://ejemplo.com/a b.png" },
-      { image: 42 },
+    for (const image of [
+      "https://ejemplo.com/avatar.png",
+      "http://foco.test/a.png",
+      "//ejemplo.com/a.png",
+      "data:image/png;base64,AAAA",
+      "javascript:alert(1)",
+      "",
+      42,
     ]) {
-      expect((await update(body)).status).toBe(400);
+      expect((await update({ image })).status).toBe(400);
     }
-    expect((await update({ image: "https://ejemplo.com/avatar.png?v=2" })).status).toBe(200);
+    // Con un handle libre: solo puede fallar por la foto.
+    const signUp = await t.signUp("zoe@foco.test", {
+      handle: "zoe_con_foto",
+      image: "https://ejemplo.com/avatar.png",
+    });
+    expect([signUp.status, signUp.body]).toMatchObject([400, { code: "INVALID_IMAGE" }]);
     expect((await update({ image: null })).status).toBe(200);
+    expect((await update({ name: null })).status).toBe(400);
   });
 
   test("un cambio de contraseña que leyó una credencial ya superada no se escribe", async () => {

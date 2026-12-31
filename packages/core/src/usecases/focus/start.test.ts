@@ -235,9 +235,25 @@ describe("adv.pomodoro.task-without-access", () => {
     }
   });
 
-  test("un guest que solo la ve sí puede ligarla", async () => {
+  test("can.focus-needs-edit: a un guest que solo la ve o la comenta se le niega", async () => {
+    const { portada } = world.work.tasks;
+    for (const userId of [world.people.guestView, world.people.guestComment]) {
+      const error = await leavesNothing(userId, () =>
+        startFocus(db, { actor: session(userId), kind: "focus", taskId: portada.id }),
+      );
+      expect(error).toMatchObject({ name: "Forbidden", action: "task.focus" });
+      // Sin tarea, sí: el foco es de su cuenta.
+      const free = await startFocus(db, { actor: session(userId), kind: "focus" });
+      expect(free.session?.task).toBeNull();
+    }
+  });
+
+  test("un guest que puede editarla la liga; un token de lectura y pomodoro, también", async () => {
     const { texto } = world.work.tasks;
-    const actor = session(world.people.guestView);
+    const reader = { ...token(me), scopes: ["read", "pomodoro"] } as Actor;
+    const read = await startFocus(db, { actor: reader, kind: "focus", taskId: texto.id });
+    expect(read.session?.task).toMatchObject({ visible: true, taskId: texto.id });
+    const actor = session(world.people.guestEdit);
     const state = await startFocus(db, { actor, kind: "focus", taskId: texto.id });
     expect(state.session?.task).toMatchObject({ visible: true, taskId: texto.id });
   });

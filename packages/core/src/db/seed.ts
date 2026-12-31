@@ -1,4 +1,4 @@
-// Semilla de desarrollo (F0-T21, README): cuenta demo verificada y workspace FOC, con proyectos y tareas
+// Semilla de desarrollo (F0-T21, guía): cuenta demo verificada y workspace FOC, con proyectos y tareas
 // de ejemplo si no tiene ninguno (seed-work.ts). Solo en local:
 // `seedRefusal` la para antes de conectar si el entorno es de producción (D30) o si la base o la
 // web no son locales. Repetirla no duplica nada.
@@ -14,7 +14,7 @@ import { projects } from "./schema/work";
 import { seedWork } from "./seed-work";
 
 export const DEMO_EMAIL = "demo@foco.localhost";
-/** Pública a propósito (README): solo existe en bases locales. */
+/** Pública a propósito (guía): solo existe en bases locales. */
 export const DEMO_PASSWORD = ["foco", "demo", "tablero", "azul"].join("-");
 export const DEMO_WORKSPACE = { name: "Foco", key: "FOC" } as const;
 
@@ -38,7 +38,7 @@ function isLocalDatabase(url: string | undefined): boolean {
   return host.startsWith("/") || LOCAL_HOSTS.has(host) || LOCAL_HOSTS.has(`[${host}]`);
 }
 
-/** La semilla no puede dejar la cuenta demo o FOC como dice el README sin pisar datos. */
+/** La semilla no puede dejar la cuenta demo o FOC como dice la guía sin pisar datos. */
 export class SeedConflict extends Error {
   override readonly name = "SeedConflict";
 }

@@ -1,4 +1,4 @@
-// Checklists e ítems se resuelven siempre desde su tarea (PRD §7.2): un id de checklist o de ítem de
+// Checklists e ítems se resuelven siempre desde su tarea (PRD §8.1): un id de checklist o de ítem de
 // otra tarea, aunque sea del mismo tablero, no existe para la tarea indicada
 // (idor.checklist-item-of-other-task). La tarea ya está bloqueada por `writableTask`.
 import { and, eq } from "drizzle-orm";

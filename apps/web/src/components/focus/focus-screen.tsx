@@ -113,7 +113,7 @@ function ActiveSession({
   );
 }
 
-/** Iniciar un foco, con o sin tarea. Las asignadas se sugieren; vale cualquiera que se pueda leer. */
+/** Iniciar un foco, con o sin tarea. Las asignadas se sugieren; vale cualquiera que se pueda editar. */
 function StartForm({
   state,
   workspaceId,
@@ -136,7 +136,9 @@ function StartForm({
     ...trpc.tasks.mine.queryOptions({ workspaceId: workspaceId ?? "" }),
     enabled: workspaceId !== null,
   });
-  const suggestions = Object.values(mine?.groups ?? {}).flat();
+  const suggestions = Object.values(mine?.groups ?? {})
+    .flat()
+    .filter((item) => item.focusable);
   function submit(event: FormEvent) {
     event.preventDefault();
     const value = Number(minutes);

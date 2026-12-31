@@ -6,6 +6,8 @@ import { columnCategory, TASK_PRIORITIES, taskPriority } from "../work/values";
 /** Grupos de fecha de vencimiento, en el orden en que se muestran (DP-19). */
 export const DUE_GROUPS = ["overdue", "today", "week", "later", "none"] as const;
 export type DueGroup = (typeof DUE_GROUPS)[number];
+/** El de una tarea ya leída: `past` es la fecha pasada de algo terminado, que no está vencido. */
+export type TaskDueGroup = DueGroup | "past";
 
 /** Tareas por grupo y página en Mis tareas. */
 export const GROUP_LIMIT = 200;

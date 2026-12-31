@@ -217,8 +217,10 @@ export function checkCommitMessage(raw: string, comment = "#"): string[] {
   }
   const refs = footers.get("Refs");
   // Una tarea partida en el plan lleva letra: F1-T06a, F1-T06b.
-  if (refs !== undefined && !/^F\d+-T\d{2}[a-z]?$/.test(refs.trim())) {
-    errors.push(`El pie «Refs:» debe ser un id de tarea (F1-T06 o F1-T06a); es «${refs}».`);
+  if (refs !== undefined && !/^(F\d+-T\d{2}[a-z]?|suelta)$/.test(refs.trim())) {
+    errors.push(
+      `El pie «Refs:» debe ser un id de tarea (F1-T06 o F1-T06a) o «suelta»; es «${refs}».`,
+    );
   }
   const hasBreakingFooter = footers.has("BREAKING CHANGE");
   if (breaking && !hasBreakingFooter) {

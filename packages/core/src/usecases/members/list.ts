@@ -1,4 +1,4 @@
-// Personas de un workspace (PRD §6.3.4, DP-06; FLUJO §5). Owner y admin con sesión ven nombre,
+// Personas de un workspace (PRD §6.3.5, DP-06; FLUJO §5). Owner y admin con sesión ven nombre,
 // handle, avatar, email, rol, grants e invitaciones pendientes; un member (y cualquier token, que
 // nunca administra) solo nombre, handle y avatar; un guest no ve la lista.
 import { and, asc, eq, sql } from "drizzle-orm";

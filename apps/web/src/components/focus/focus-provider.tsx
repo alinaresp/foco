@@ -35,7 +35,15 @@ const ZERO_POLL_MS = 2_000;
 const LATE_MS = 60_000;
 
 export type FocusProblem =
-  "taken" | "gone" | "changed" | "task" | "trashed" | "archived" | "minutes" | "failed";
+  | "taken"
+  | "gone"
+  | "changed"
+  | "task"
+  | "readOnly"
+  | "trashed"
+  | "archived"
+  | "minutes"
+  | "failed";
 
 export interface StartInput {
   kind: "focus" | "break";
@@ -71,6 +79,7 @@ function problemOf(error: unknown): FocusProblem {
   if (reason === "task_trashed") return "trashed";
   if (reason === "project_archived") return "archived";
   if (code === "NOT_FOUND") return "task";
+  if (code === "FORBIDDEN") return "readOnly";
   if (reason === "minutes_invalid") return "minutes";
   return "failed";
 }

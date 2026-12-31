@@ -1,4 +1,4 @@
-// Eliminar para siempre una tarea de la papelera (PRD §8.4, FLUJO §11): owner y admin, nunca con un
+// Eliminar para siempre una tarea de la papelera (PRD §8.3, FLUJO §11): owner y admin, nunca con un
 // token (DP-16). También de un proyecto archivado: lo que está en la papelera ya no es parte de él.
 import type { Actor } from "../../auth/can";
 import { Conflict, Forbidden } from "../../errors";
@@ -25,7 +25,7 @@ export const purgeTask = writeUseCase(
       allowTrashed: true,
       allowArchived: true,
     });
-    // Solo una persona, desde la web: ni un token ni una automatización suya.
+    // Tampoco el sistema, que `can` no filtra: su purga por antigüedad va por otro camino.
     if (input.actor.via !== "session") throw new Forbidden("task", "task.purge");
     if (!task.trashed) throw new Conflict("task_not_trashed");
     await requireSameTrashing(tx, task.taskId, input.trashedAt);

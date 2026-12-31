@@ -1,4 +1,4 @@
-// Una tarea completa por su UUID o su clave, para `/t/<clave>` (PRD §5.6 y §7.2, FLUJO §9). Se
+// Una tarea completa por su UUID o su clave, para `/t/<clave>` (PRD §5.5 y §8.1, FLUJO §9). Se
 // resuelve en su workspace, esté o no activo (can.resource-workspace-not-active): quien no puede
 // leerla recibe el mismo 404 que por una clave inexistente. Es lo único, con la vista de papelera,
 // que alcanza una tarea en la papelera; entonces es solo de lectura.
@@ -22,8 +22,8 @@ import {
 } from "../../db/schema/work";
 import { NotFound } from "../../errors";
 import { dedicatedMs } from "../../focus/history";
-import { accountCalendar, dueGroup } from "../../work/calendar";
-import type { DueGroup } from "../../schemas/task-list";
+import { accountCalendar, dueGroup, isFinished } from "../../work/calendar";
+import type { TaskDueGroup } from "../../schemas/task-list";
 import { resolveProject } from "../../work/resolve";
 import { personFields, readersOf, type TaskPerson } from "../../work/people";
 import { dependenciesOf, type TaskDependency } from "../../work/dependencies";
@@ -54,7 +54,7 @@ export interface TaskDetail {
   startTime: string | null;
   dueDate: string | null;
   dueTime: string | null;
-  dueGroup: DueGroup;
+  dueGroup: TaskDueGroup;
   estimateMinutes: number | null;
   /** Tiempo dedicado: los focos completados de todas las cuentas, en milisegundos. */
   dedicatedMs: number;
@@ -75,10 +75,14 @@ export interface TaskDetail {
     comment: boolean;
     addSubtask: boolean;
     createTags: boolean;
+    /** Borrar un tag del workspace, y con él de todas las tareas: owner y admin, con sesión. */
+    deleteTags: boolean;
     /** A otro tablero: no una subtarea, ni quien solo tiene un grant de la tarea (FLUJO §10). */
     transfer: boolean;
     /** De ella saldrán otras: hace falta escribir en el proyecto, y no ser una subtarea. */
     repeat: boolean;
+    /** Dedicarle foco: no basta con leerla (PRD DP-32). */
+    focus: boolean;
     /** Está en la papelera y puede volver; una subtarea, no antes que su padre. */
     restore: boolean;
     /** Ver y dar accesos a invitados: owner y admin, con sesión (PRD §6.4). */
@@ -233,7 +237,10 @@ export const getTask = readUseCase(
       startTime: shortTime(row.startTime),
       dueDate: row.dueDate,
       dueTime: shortTime(row.dueTime),
-      dueGroup: dueGroup(row.dueDate, calendar),
+      dueGroup: dueGroup(
+        { ...row, finished: isFinished(columnOf(task.columnId)?.category) },
+        calendar,
+      ),
       estimateMinutes: row.estimateMinutes,
       dedicatedMs: await dedicatedMs(tx, task.taskId),
       trashed: task.trashed,
@@ -254,6 +261,7 @@ export const getTask = readUseCase(
         // Lo mismo que crear una subtarea: escribir en el proyecto y no ser una de ellas.
         transfer: write && addSubtask,
         repeat: write && addSubtask,
+        focus: live && (await can(tx, actor, "task.focus", task)),
         restore: task.trashed && mayWrite && !parentTrashed,
         // En un proyecto archivado se ven y se revocan los accesos; darlos lo rechaza `core`.
         share:
@@ -266,6 +274,12 @@ export const getTask = readUseCase(
         createTags:
           write &&
           (await can(tx, actor, "structure.create", {
+            kind: "workspace",
+            workspaceId: task.workspaceId,
+          })),
+        deleteTags:
+          write &&
+          (await can(tx, actor, "structure.manage", {
             kind: "workspace",
             workspaceId: task.workspaceId,
           })),

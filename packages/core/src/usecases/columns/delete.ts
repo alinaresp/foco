@@ -1,4 +1,4 @@
-// Borrar una columna (PRD §6.4, FLUJO §7): owner y admin. Si tiene tareas fuera de la papelera, exige
+// Borrar una columna (PRD §7.4, FLUJO §7): owner y admin. Si tiene tareas fuera de la papelera, exige
 // una columna destino del mismo tablero y las pasa al final de ella en su orden; cada traslado lo
 // registra el sistema (`task.moved` con actor `system`), porque es consecuencia del borrado y no una
 // decisión sobre cada tarea. Las de la papelera se quedan sin columna (`ON DELETE SET NULL`) y al

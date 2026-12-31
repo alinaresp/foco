@@ -49,6 +49,7 @@ export const SIGNUP_EMAILS = [
   "ciro@foco.test",
   "delia@foco.test",
   "elio@foco.test",
+  "flor@foco.test",
 ] as const;
 export const STRONG_PASSWORD = "lámpara-verde-junto-al-río-7";
 /** Otra contraseña fuerte, para cambiarla. */

@@ -1,4 +1,4 @@
-// El .env de la raíz (README, Desarrollo local) llega a cada proceso de desarrollo: `bun run --filter`
+// El .env de la raíz (guía, Desarrollo local) llega a cada proceso de desarrollo: `bun run --filter`
 // los lanza desde la carpeta de su paquete, donde Bun no lo busca. Sin él, el worker no arranca y la
 // semilla no ve un FOCO_ENV=production escrito ahí. Se ejecutan los comandos de verdad, en un repo de
 // mentira cuyos programas solo dicen qué han recibido.

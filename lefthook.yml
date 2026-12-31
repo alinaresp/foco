@@ -3,12 +3,19 @@
 pre-commit:
   parallel: false
   commands:
+    # Código, solo por la puerta (repo.commit-gate). Va la última: compara lo que de verdad se commitea.
+    puerta:
+      priority: 9
+      run: bash .claude/orquestador/puerta.sh hook
     lint:
+      priority: 1
       run: bun lint --staged
     format:
+      priority: 2
       # Formatea lo preparado y lo vuelve a preparar.
       run: bun fmt --staged
     secrets:
+      priority: 3
       run: gitleaks git --pre-commit --staged --config .gitleaks.toml --redact --no-banner
 
 commit-msg:

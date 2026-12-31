@@ -41,7 +41,7 @@ test("cada cuenta ve su sesión, con la hora del servidor", async () => {
 });
 
 test("quien pierde el acceso a la tarea conserva la sesión sin su clave ni su título", async () => {
-  const userId = world.people.guestView;
+  const userId = world.people.guestEdit;
   const actor = session(userId);
   const { texto } = world.work.tasks;
   await startFocus(db, { actor, kind: "focus", taskId: texto.id });

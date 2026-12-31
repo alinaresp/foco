@@ -1,4 +1,4 @@
-// Columnas de un tablero (PRD §7.3): crear, renombrar, mover, cambiar de categoría y borrar.
+// Columnas de un tablero (PRD §7.4): crear, renombrar, mover, cambiar de categoría y borrar.
 import {
   columnCategory,
   createColumn,

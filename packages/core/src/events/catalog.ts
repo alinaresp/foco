@@ -102,6 +102,7 @@ export const eventPayloads = {
   "board.deleted": z.strictObject({}),
   "tag.created": z.strictObject({ tagId: uuid, name: z.string().min(1) }),
   "tag.renamed": z.strictObject({ tagId: uuid, name: z.string().min(1) }),
+  "tag.deleted": z.strictObject({ tagId: uuid, name: z.string().min(1) }),
   // Campos personalizados de un proyecto (F4, D115). Sin las opciones: quien las muestra las relee.
   "field.created": z.strictObject({ fieldId: uuid, name: z.string().min(1), type: fieldType }),
   "field.updated": z.strictObject({
@@ -270,7 +271,7 @@ export const eventPayloads = {
     title: z.string().min(1),
     subtasks: z.number().int().nonnegative(),
   }),
-  // Eliminada para siempre, a mano o a los 30 días (PRD §8.4). `subtasks`, las que se fueron con ella;
+  // Eliminada para siempre, a mano o a los 30 días (PRD §8.3). `subtasks`, las que se fueron con ella;
   // `parentId`, el padre que se queda si era una subtarea: ya no hay fila en la que mirarlo.
   "task.purged": z.strictObject({
     title: z.string().min(1),

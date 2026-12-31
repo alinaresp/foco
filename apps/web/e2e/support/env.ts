@@ -13,6 +13,8 @@ export const E2E_ATTACHMENTS = "/tmp/foco-e2e-adjuntos";
 /** FOCO_SIGNUP_EMAILS de los E2E: cada test usa la suya, así el orden no importa. */
 export const E2E_SIGNUP_EMAILS = [
   "vera@foco.test",
+  "aurelia@foco.test",
+  "rosaura@foco.test",
   "fulgencia@foco.test",
   "gervasia@foco.test",
   "leocadia@foco.test",

@@ -60,3 +60,14 @@ export function rangeTitle(scale: Scale, day: string): string {
 
 /** «lunes, 5 de enero». */
 export const longDay = (day: string): string => LONG.format(at(day));
+
+/** Lo de cada día, en su orden. A mano: `Map.groupBy` falta en Safari anterior a 17.4. */
+export function byDay<T extends { day: string }>(items: readonly T[]): Map<string, T[]> {
+  const days = new Map<string, T[]>();
+  for (const item of items) {
+    const list = days.get(item.day);
+    if (list === undefined) days.set(item.day, [item]);
+    else list.push(item);
+  }
+  return days;
+}
