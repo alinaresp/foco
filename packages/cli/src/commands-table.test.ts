@@ -3,6 +3,7 @@
 import { expect, test } from "bun:test";
 import type { Command } from "commander";
 import { readFileSync } from "node:fs";
+import { hasDocs, spec } from "../../../scripts/spec";
 import type { Io } from "./io";
 import { createProgram } from "./run";
 
@@ -43,7 +44,7 @@ function shapeOf(text: string): { words: string[]; shape: Shape } {
 }
 
 function documented(): Map<string, Shape> {
-  const trd = readFileSync(new URL("../../../docs/TRD.md", import.meta.url), "utf8");
+  const trd = spec("cli");
   const block = /## 10\. CLI y MCP[\s\S]*?```\n([\s\S]*?)```/.exec(trd)![1]!;
   const table = new Map<string, Shape>();
   for (const line of block.split("\n").filter(Boolean)) {
@@ -95,30 +96,34 @@ test("cli.commands-table: los comandos del binario son los de TRD §10", () => {
   expect(sorted(existing(program))).toEqual(sorted(table));
 });
 
-test("cli.commands-table: los ejemplos de la guía se pueden escribir tal cual", () => {
-  const guide = readFileSync(new URL("../../../docs/guia-completa.md", import.meta.url), "utf8");
-  const section = /## CLI y MCP\n([\s\S]*?)\n## /.exec(guide)![1]!;
-  // También la orden con la que un asistente arranca el servidor: lo que va tras `--`.
-  const examples = [...section.matchAll(/^(?:claude .* -- )?foco (.+?)(?: {2,}#.*)?$/gm)].map(
-    ([, text]) => text!,
-  );
-  expect(examples.length).toBeGreaterThan(4);
-  expect(section).toMatch(/^claude mcp add \S+ -- foco /m);
-  const table = new Map(existing(createProgram({} as Io, "0.0.0").program));
-  for (const example of examples) {
-    const { words, shape } = shapeOf(example.replaceAll(/"[^"]*"/g, "X"));
-    // Un valor en minúsculas parece otra palabra del comando.
-    const known = words.map((_, i) => words.slice(0, words.length - i).join(" "));
-    const command = known.find((name) => table.has(name));
-    expect([example, command]).toEqual([example, expect.any(String)]);
-    const { args, options } = table.get(command!)!;
-    expect([example, shape.args + words.length - command!.split(" ").length]).toEqual([
-      example,
-      args,
-    ]);
-    const accepted = options.map((option) => option.replaceAll(/[[\]]/g, ""));
-    for (const option of shape.options) expect(accepted, example).toContain(option);
-    const mandatory = options.filter((option) => !option.startsWith("["));
-    for (const option of mandatory) expect(shape.options, example).toContain(option);
-  }
-});
+// La guía no se publica: sin ella no hay ejemplos que comprobar.
+test.skipIf(!hasDocs)(
+  "cli.commands-table: los ejemplos de la guía se pueden escribir tal cual",
+  () => {
+    const guide = readFileSync(new URL("../../../docs/guia-completa.md", import.meta.url), "utf8");
+    const section = /## CLI y MCP\n([\s\S]*?)\n## /.exec(guide)![1]!;
+    // También la orden con la que un asistente arranca el servidor: lo que va tras `--`.
+    const examples = [...section.matchAll(/^(?:claude .* -- )?foco (.+?)(?: {2,}#.*)?$/gm)].map(
+      ([, text]) => text!,
+    );
+    expect(examples.length).toBeGreaterThan(4);
+    expect(section).toMatch(/^claude mcp add \S+ -- foco /m);
+    const table = new Map(existing(createProgram({} as Io, "0.0.0").program));
+    for (const example of examples) {
+      const { words, shape } = shapeOf(example.replaceAll(/"[^"]*"/g, "X"));
+      // Un valor en minúsculas parece otra palabra del comando.
+      const known = words.map((_, i) => words.slice(0, words.length - i).join(" "));
+      const command = known.find((name) => table.has(name));
+      expect([example, command]).toEqual([example, expect.any(String)]);
+      const { args, options } = table.get(command!)!;
+      expect([example, shape.args + words.length - command!.split(" ").length]).toEqual([
+        example,
+        args,
+      ]);
+      const accepted = options.map((option) => option.replaceAll(/[[\]]/g, ""));
+      for (const option of shape.options) expect(accepted, example).toContain(option);
+      const mandatory = options.filter((option) => !option.startsWith("["));
+      for (const option of mandatory) expect(shape.options, example).toContain(option);
+    }
+  },
+);

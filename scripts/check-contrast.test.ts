@@ -5,9 +5,10 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkContrast, contrast, parseDocPairs } from "./check-contrast";
+import { spec } from "./spec";
 
 const repo = join(import.meta.dir, "..");
-const designSystem = readFileSync(join(repo, "docs", "DESIGN-SYSTEM.md"), "utf8");
+const designSystem = spec("colores");
 const tokens = readFileSync(join(repo, "apps", "web", "src", "styles", "tokens.css"), "utf8");
 
 describe("a11y.contrast-tokens", () => {

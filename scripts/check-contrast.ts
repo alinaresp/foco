@@ -1,11 +1,12 @@
-// Contraste de los tokens (a11y.contrast-tokens). Lee los colores y los pares de
-// docs/DESIGN-SYSTEM.md, que manda, y comprueba:
+// Contraste de los tokens (a11y.contrast-tokens). Lee los colores y los pares de DESIGN-SYSTEM §2, que
+// manda, en su extracto (scripts/spec.ts), y comprueba:
 //   1. que apps/web/src/styles/tokens.css tiene exactamente esos colores, en claro y en oscuro;
 //   2. que cada par llega a su umbral de WCAG en los dos temas;
 //   3. que la razón escrita en el documento es la calculada (redondeada a dos decimales).
 // Uso: bun run check-contrast. Sale con 1 y lista los problemas si hay alguno.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { spec } from "./spec";
 
 type Mode = "light" | "dark";
 type Palette = Record<Mode, Map<string, string>>;
@@ -189,7 +190,7 @@ export function checkContrast(designSystem: string, tokensCss: string): string[]
 if (import.meta.main) {
   const repo = join(import.meta.dir, "..");
   const problems = checkContrast(
-    readFileSync(join(repo, "docs", "DESIGN-SYSTEM.md"), "utf8"),
+    spec("colores"),
     readFileSync(join(repo, "apps", "web", "src", "styles", "tokens.css"), "utf8"),
   );
   if (problems.length > 0) {

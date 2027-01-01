@@ -28,3 +28,6 @@ packages/core/src/db/schema/auth.generated.ts
 next-env.d.ts
 # Next, dentro de Docker, crea aquí el almacén de su telemetría (desactivada con NEXT_TELEMETRY_DISABLED).
 apps/web/cache/
+
+# La especificación y los planes no se publican: son un repositorio git aparte, dentro de esta carpeta.
+/docs/

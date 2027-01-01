@@ -296,6 +296,17 @@ chmod -R u+w "$r"; rm -rf "$r"
 r="$(new_repo)"; rm -rf "$r/.git"; echo "gitdir: /no/existe" > "$r/.git"
 expect "git roto" git-error "$r"
 
+# docs/ en su propio repositorio, que el de fuera ignora: cuenta lo mismo, y su historial.
+docs_repo() {
+  r="$(new_repo)"; echo /docs/ > "$r/.gitignore"; git -C "$r" add -A; git -C "$r" commit -qm inicio
+  git init -q -b main "$r/docs"; git -C "$r/docs" config user.email test@example.invalid; git -C "$r/docs" config user.name test
+  echo "# TRD" > "$r/docs/TRD.md"; git -C "$r/docs" add -A; git -C "$r/docs" commit -qm inicio
+}
+docs_repo; expect "docs/ aparte y limpia pasa" pass "$r"
+docs_repo; new_token > "$r/docs/nota.md"; expect "secreto en un documento sin commitear de docs/ aparte" leak "$r"
+docs_repo; new_token > "$r/docs/nota.md"; git -C "$r/docs" add -A; git -C "$r/docs" commit -qm x
+git -C "$r/docs" rm -q nota.md; git -C "$r/docs" commit -qm y; expect "secreto en el historial de docs/ aparte" leak "$r"
+
 # Artefactos de una release (F2-T14): `check-secrets.sh <carpeta>` analiza lo que se va a adjuntar.
 # gitleaks puede saltarse un ejecutable por su cabecera: un token dentro de uno debe detectarse igual.
 binary() {   # binary <archivo> <cabecera> [texto escondido]

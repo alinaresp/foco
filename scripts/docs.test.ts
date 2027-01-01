@@ -1,12 +1,15 @@
 // repo.docs-links: la documentación no enlaza a nada que no exista, y las variables de entorno que
 // describe la guía son las que leen los servicios (packages/core/src/env.ts), ni más ni menos.
 //
+// `docs/` no se publica: en un clon sin ella no hay guía que comprobar, y los enlaces que se miran son los demás.
+//
 // Una variable cuenta como usada si el código la lee (`env.X`, `env["X"]`), no si la nombra.
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import { $ } from "bun";
 import { brokenLinks, read } from "../.claude/orquestador/documentos";
+import { hasDocs } from "./spec";
 
 const repo = join(import.meta.dir, "..");
 /** Las variables que valida `env.ts`. */
@@ -33,34 +36,44 @@ describe("repo.docs-links", () => {
 
   test("ningún enlace interno de los documentos está roto", () => {
     const docs = read(repo, "folder");
-    expect(docs.size).toBeGreaterThan(10);
+    expect(docs.size).toBeGreaterThan(hasDocs ? 10 : 3);
     expect(brokenLinks(docs, (path) => existsSync(join(repo, path)))).toEqual([]);
   });
 
-  test("la guía describe las variables que leen los servicios, ni más ni menos", async () => {
-    const guide = await Bun.file(join(repo, "docs/guia-completa.md")).text();
-    const table = guide.slice(
-      guide.indexOf("## Variables de entorno"),
-      guide.indexOf("Para el CLI (en el equipo"),
-    );
-    const documented = [...table.matchAll(/^\| `([A-Z_]+)` \|/gm)].map(([, name]) => name!);
-    expect(documented.toSorted()).toEqual((await validated()).toSorted());
+  test("docs/ no se versiona aquí: lo que entra en un commit se publica", async () => {
+    expect(await $`git ls-files docs`.cwd(repo).quiet().text()).toBe("");
   });
 
-  test("los pasos para probarlo son en la portada los de la guía, y en su orden", async () => {
-    const orders = async (path: string, title: string) => {
-      const text = await Bun.file(join(repo, path)).text();
-      const [, section] = text.split(`\n## ${title}\n`);
-      const [, block] = /^```bash\n([\s\S]*?)^```/m.exec(section!.split("\n## ")[0]!)!;
-      return block!
-        .split("\n")
-        .map((line) => line.replace(/(^|\s+)#.*$/, "").trim())
-        .filter((line) => line !== "");
-    };
-    const cover = await orders("README.md", "Probarlo en local");
-    expect(cover.length).toBeGreaterThan(4);
-    expect(cover).toEqual(await orders("docs/guia-completa.md", "Desarrollo local"));
-  });
+  test.skipIf(!hasDocs)(
+    "la guía describe las variables que leen los servicios, ni más ni menos",
+    async () => {
+      const guide = await Bun.file(join(repo, "docs/guia-completa.md")).text();
+      const table = guide.slice(
+        guide.indexOf("## Variables de entorno"),
+        guide.indexOf("Para el CLI (en el equipo"),
+      );
+      const documented = [...table.matchAll(/^\| `([A-Z_]+)` \|/gm)].map(([, name]) => name!);
+      expect(documented.toSorted()).toEqual((await validated()).toSorted());
+    },
+  );
+
+  test.skipIf(!hasDocs)(
+    "los pasos para probarlo son en la portada los de la guía, y en su orden",
+    async () => {
+      const orders = async (path: string, title: string) => {
+        const text = await Bun.file(join(repo, path)).text();
+        const [, section] = text.split(`\n## ${title}\n`);
+        const [, block] = /^```bash\n([\s\S]*?)^```/m.exec(section!.split("\n## ")[0]!)!;
+        return block!
+          .split("\n")
+          .map((line) => line.replace(/(^|\s+)#.*$/, "").trim())
+          .filter((line) => line !== "");
+      };
+      const cover = await orders("README.md", "Probarlo en local");
+      expect(cover.length).toBeGreaterThan(4);
+      expect(cover).toEqual(await orders("docs/guia-completa.md", "Desarrollo local"));
+    },
+  );
 
   test("toda variable del entorno de ejemplo y de producción la lee alguien", async () => {
     const known = await validated();

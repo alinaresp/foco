@@ -80,7 +80,7 @@ inside bash -c "
   # Un paquete con avisos graves de siempre.
   bun add --dev --exact lodash@4.17.11 >/dev/null 2>&1
   sed -i 's/^USER bun\$/# ci-fallo-imagen: sin USER/' docker/worker.Dockerfile
-  printf 'token de una grabación: %s\n' '$token' > docs/ci-fallo-secreto.txt
+  printf 'token de una grabación: %s\n' '$token' > ci-fallo-secreto.txt
   git add -A
   git -c user.name=ci -c user.email=ci@example.invalid commit -q --no-verify \
     -m 'test(ci): ✅ fallos plantados para la prueba de la CI' \
