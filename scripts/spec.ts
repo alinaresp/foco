@@ -1,4 +1,4 @@
-// La especificación vive en `docs/`, que no se publica: es un repositorio git aparte dentro de este. Los tests
+// La especificación vive en `docs/`, que no está en este repositorio. Los tests
 // que comparan el código con ella leen un extracto, `spec/`, con solo las tablas que necesitan; así corren
 // enteros también en la CI. scripts/spec.test.ts comprueba, donde está `docs/`, que el extracto es el de hoy.
 //

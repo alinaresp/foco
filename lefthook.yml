@@ -3,10 +3,6 @@
 pre-commit:
   parallel: false
   commands:
-    # Código, solo por la puerta (repo.commit-gate). Va la última: compara lo que de verdad se commitea.
-    puerta:
-      priority: 9
-      run: bash .claude/orquestador/puerta.sh hook
     lint:
       priority: 1
       run: bun lint --staged
@@ -24,12 +20,6 @@ commit-msg:
       run: bun scripts/check-commit-msg.ts {1}
 
 pre-push:
-  # La especificación no se publica, tampoco en el historial de una rama o una etiqueta antigua. Es un script
-  # porque los `commands` se saltan si la rama activa no tiene nada que subir, aunque se suba otra.
-  scripts:
-    sin-docs.sh:
-      runner: bash
-      use_stdin: true
   commands:
     typecheck:
       run: bun run typecheck

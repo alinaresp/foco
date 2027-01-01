@@ -2,7 +2,6 @@
 # repo.no-secrets-in-history: gitleaks detecta secretos plantados y el repo está limpio.
 # Uso (dentro del contenedor dev): bash scripts/check-secrets.sh            el repo y su historial
 #                                  bash scripts/check-secrets.sh <carpeta>  los artefactos de una release
-# Con `docs/` en su propio repositorio (TRD D129), el repo son los dos: Codex también la lee.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd -P)"   # ruta física, la misma que da realpath
@@ -19,10 +18,6 @@ case "$work/" in
   "$repo"/*) echo "FALLO: no hay carpeta temporal fuera del repo" >&2; rm -rf "$work"; exit 1 ;;
 esac
 trap 'rm -rf "$work"' EXIT
-
-# --docs: lo que se analiza es `docs/`. Lo usa este mismo script al acabar con el repo.
-name="el repo"
-if [ "${1:-}" = --docs ]; then shift; repo="$repo/docs"; name=docs/; fi
 
 # Deja en PARENT la carpeta padre de una ruta de git. Sin sustitución de comando ni dirname,
 # que recortarían los saltos de línea finales de un nombre válido.
@@ -234,8 +229,4 @@ phase "blobs del historial"
 scan dir "$work/blobs"
 rm -rf "$work/blobs"   # la copia ya no hace falta: libera espacio
 
-echo "ok: sin secretos en $name"
-if [ "$name" != docs/ ] && [ -e "$repo/docs/.git" ]; then
-  rm -rf "$work"
-  exec bash "$repo/scripts/check-secrets.sh" --docs
-fi
+echo "ok: sin secretos en el repo"
