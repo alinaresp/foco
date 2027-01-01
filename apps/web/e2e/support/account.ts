@@ -3,6 +3,13 @@
 import { expect, type Page } from "@playwright/test";
 import { E2E_PASSWORD, WEB_URL } from "./env";
 
+/** Una zona horaria donde ahora son las doce y pico: lo que se cuenta por días no cambia de día a mitad
+ * de una prueba. En `Etc/GMT` el signo va al revés: `Etc/GMT-3` va tres horas por delante de UTC. */
+export function noonZone(now = new Date()): string {
+  const ahead = 12 - now.getUTCHours();
+  return ahead === 0 ? "UTC" : `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
+}
+
 export async function signUp(page: Page, email: string, timezone = "Europe/Madrid"): Promise<void> {
   const handle = email.split("@")[0]!;
   const response = await page.request.post("/api/auth/sign-up/email", {

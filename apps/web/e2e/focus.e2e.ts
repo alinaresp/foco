@@ -3,7 +3,7 @@
 // a cero, los ajustes, las estadísticas y su CSV.
 import type { APIResponse, BrowserContext, Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { linkFromMailbox, signUp } from "./support/account";
+import { linkFromMailbox, noonZone, signUp } from "./support/account";
 import { mutate, query } from "./support/api";
 import { violations } from "./support/axe";
 import { setUpBoard } from "./support/board";
@@ -94,7 +94,8 @@ test("una sesión de foco compartida: iniciar, pausar, detener, descansar y term
 }) => {
   test.setTimeout(240_000);
   const { notices, notes } = await heard(context);
-  const { task, url, workspaceId } = await setUpBoard(page, "elena@foco.test", "ELE");
+  // Un foco cuenta en el día en que empezó: a medianoche, el de un minuto acabaría siendo de ayer.
+  const { task, url, workspaceId } = await setUpBoard(page, "elena@foco.test", "ELE", noonZone());
   // La otra pestaña es la de un equipo con el reloj una hora adelantado.
   const other = await context.newPage();
   await other.addInitScript(() => {
