@@ -2,7 +2,7 @@
 // Arrastrar cambia la fecha; si no se guarda, la tarea vuelve a su día. calendar.drag-without-permission:
 // con solo `view` nada se arrastra, y con un permiso perdido a media página el servidor lo rechaza.
 // trash.hidden-everywhere y a11y.axe-pages, también aquí.
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 import { linkFromMailbox, signUp } from "./support/account";
 import { mutate, query } from "./support/api";
 import { violations } from "./support/axe";
@@ -37,6 +37,21 @@ async function drag(page: Page, title: string, day: string) {
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
   await page.mouse.up();
 }
+/** Espera a que no quede ninguna petición a medias durante medio segundo. Al cortar la red, una relectura en
+ * marcha falla y su aviso mueve las filas del calendario bajo el ratón. */
+function watchRequests(page: Page): () => Promise<void> {
+  const pending = new Set<Request>();
+  let last = Date.now();
+  page.on("request", (request) => {
+    if (request.url().includes("/api/trpc/")) pending.add(request);
+  });
+  const done = (request: Request) => {
+    if (pending.delete(request)) last = Date.now();
+  };
+  page.on("requestfinished", done);
+  page.on("requestfailed", done);
+  return () => expect.poll(() => pending.size === 0 && Date.now() - last > 500).toBe(true);
+}
 const toast = (page: Page, text: string) => page.locator("output li").filter({ hasText: text });
 
 // Un control que no aparece falla pronto, no al acabarse el tiempo del test.
@@ -46,6 +61,7 @@ test("ver el mes y la semana, y cambiar fechas arrastrando", async ({ page }) =>
   test.setTimeout(120_000);
   const board = await setUpBoard(page, "eustaquia@foco.test", "EUS");
   const { add, url } = board;
+  const quiet = watchRequests(page);
   const wall = await add("Tabique", { dueDate: "2027-03-10", dueTime: "09:30" });
   await add("Zócalo", { startDate: "2027-03-09", dueDate: "2027-03-11" });
   await add("Remate", { parentId: wall.taskId, dueDate: "2027-03-24" });
@@ -96,11 +112,14 @@ test("ver el mes y la semana, y cambiar fechas arrastrando", async ({ page }) =>
     await isOn(page, "Tabique", "2027-03-19");
     await expect.poll(async () => (await dueOf()).dueDate).toBe("2027-03-19");
     // Sin red, lo mismo: no se queda esperando a que vuelva.
+    await quiet();
     await page.context().setOffline(true);
     await drag(page, "Tabique", "2027-03-25");
     await expect(failed).toBeVisible();
     await isOn(page, "Tabique", "2027-03-19");
     await page.context().setOffline(false);
+    await quiet();
+    await expect(calendar(page).getByRole("alert")).toHaveCount(0);
     // Otra persona cambia el tablero a mitad del arrastre: se suelta y se guarda igual.
     const from = (await task(page, "Tabique").boundingBox())!;
     const to = (await cell(page, "2027-03-25").boundingBox())!;
