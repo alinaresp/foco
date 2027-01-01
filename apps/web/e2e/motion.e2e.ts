@@ -1,10 +1,9 @@
 // Movimiento y tema (DESIGN-SYSTEM §2 y §8). Sin preferencia, los cambios se animan en 150–300 ms y solo
 // con transform, opacidad y color; con movimiento reducido, solo opacidad y en 100 ms o menos.
 // a11y.contrast-tokens: los pares del documento, con los colores que pinta el navegador en cada tema.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { contrast, parseDocPairs } from "../../../scripts/check-contrast";
+import { spec } from "../../../scripts/spec";
 import { setUpBoard } from "./support/board";
 import { type Motion, recorded, recordMotion, settled } from "./support/motion";
 import { expect, test } from "./support/test";
@@ -129,9 +128,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto("/entrar");
     await expect(page.locator("html")).toHaveClass(new RegExp(scheme));
-    const pairs = parseDocPairs(
-      readFileSync(join(import.meta.dirname, "../../../docs/DESIGN-SYSTEM.md"), "utf8"),
-    );
+    const pairs = parseDocPairs(spec("colores"));
     const painted = await page.evaluate(
       (names) => {
         const probe = document.createElement("span");

@@ -17,6 +17,7 @@
     "build": "bun run --filter '@foco/web' build",
     "cli:build": "bun build --compile --aot --no-compile-autoload-dotenv --no-compile-autoload-bunfig --external react-devtools-core packages/cli/src/main.ts --outfile dist/foco",
     "check-contrast": "bun scripts/check-contrast.ts",
+    "spec": "bun scripts/spec.ts",
     "test:e2e": "bun scripts/e2e.ts"
   },
   "devDependencies": {

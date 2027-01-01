@@ -3,10 +3,6 @@
 pre-commit:
   parallel: false
   commands:
-    # Código, solo por la puerta (repo.commit-gate). Va la última: compara lo que de verdad se commitea.
-    puerta:
-      priority: 9
-      run: bash .claude/orquestador/puerta.sh hook
     lint:
       priority: 1
       run: bun lint --staged

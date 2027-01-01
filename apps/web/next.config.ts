@@ -44,8 +44,7 @@ const config: NextConfig = {
   // en vivo deja la página sin título (WCAG 2.4.2) hasta unos 300 ms.
   htmlLimitedBots: /.*/,
   reactStrictMode: true,
-  // `next dev` y `next build` no escriben archivos de instrucciones para agentes en el repo: las
-  // del proyecto están en AGENTS.md de la raíz.
+  // `next dev` y `next build` no escriben archivos de instrucciones para agentes en el repo.
   agentRules: false,
   experimental: { agentUpgrade: false },
 };

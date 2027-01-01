@@ -229,5 +229,4 @@ phase "blobs del historial"
 scan dir "$work/blobs"
 rm -rf "$work/blobs"   # la copia ya no hace falta: libera espacio
 
-
 echo "ok: sin secretos en el repo"

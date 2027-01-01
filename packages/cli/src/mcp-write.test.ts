@@ -1,7 +1,7 @@
 // Las tools de escritura y de foco de `foco mcp` (TRD §10): qué hay, con qué scope, y que lo que
 // escribe una y lee otra sigue siendo un dato.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { spec } from "../../../scripts/spec";
 import { addField } from "../../core/test/fields";
 import { assistant } from "../test/mcp";
 import { CLOSE, OPEN } from "../test/reply";
@@ -35,7 +35,7 @@ async function connected(scopes?: Parameters<typeof s.loggedIn>[1]) {
 
 /** Las tools de la tabla del TRD, con los scopes que pide cada una. */
 function documented(): Map<string, string[]> {
-  const trd = readFileSync(new URL("../../../docs/TRD.md", import.meta.url), "utf8");
+  const trd = spec("cli");
   const section = trd.slice(trd.indexOf("**Tools MCP.**"));
   const tools = new Map<string, string[]>();
   for (const [, names, scopes] of section.matchAll(

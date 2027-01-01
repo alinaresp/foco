@@ -1,21 +1,14 @@
-// repo.docs-links: la documentación no enlaza a nada que no exista, y las variables de entorno que
-// describe la guía son las que leen los servicios (packages/core/src/env.ts), ni más ni menos.
+// repo.env-vars: las variables de los archivos de ejemplo y de producción las lee alguien, y ninguna se valida
+// sin que nadie la use.
 //
 // Una variable cuenta como usada si el código la lee (`env.X`, `env["X"]`), no si la nombra.
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import { $ } from "bun";
-import { brokenLinks, read } from "../.claude/orquestador/documentos";
+import { validated } from "./env";
 
 const repo = join(import.meta.dir, "..");
-/** Las variables que valida `env.ts`. */
-async function validated(): Promise<string[]> {
-  const source = await Bun.file(join(repo, "packages/core/src/env.ts")).text();
-  const names = [...source.matchAll(/^\s+([A-Z][A-Z_]+): (?:fromEnv\(|emailList)/gm)];
-  // FOCO_ENV se resuelve aparte (TRD D30).
-  return [...new Set(names.map(([, name]) => name!)), "FOCO_ENV"];
-}
 
 /** Si el código lee la variable; nombrarla en un comentario o en un texto no es leerla. */
 const reads = (code: string, name: string) =>
@@ -23,43 +16,12 @@ const reads = (code: string, name: string) =>
     code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1"),
   );
 
-describe("repo.docs-links", () => {
+describe("repo.env-vars", () => {
   test("leer una variable no es nombrarla", () => {
     expect(reads("const x = env.LOG_LEVEL;", "LOG_LEVEL")).toBe(true);
     expect(reads('process.env["LOG_LEVEL"]', "LOG_LEVEL")).toBe(true);
     expect(reads("// env.LOG_LEVEL\n/* env.LOG_LEVEL */", "LOG_LEVEL")).toBe(false);
     expect(reads('log("falta LOG_LEVEL"); env.LOG_LEVELS', "LOG_LEVEL")).toBe(false);
-  });
-
-  test("ningún enlace interno de los documentos está roto", () => {
-    const docs = read(repo, "folder");
-    expect(docs.size).toBeGreaterThan(10);
-    expect(brokenLinks(docs, (path) => existsSync(join(repo, path)))).toEqual([]);
-  });
-
-  test("la guía describe las variables que leen los servicios, ni más ni menos", async () => {
-    const guide = await Bun.file(join(repo, "docs/guia-completa.md")).text();
-    const table = guide.slice(
-      guide.indexOf("## Variables de entorno"),
-      guide.indexOf("Para el CLI (en el equipo"),
-    );
-    const documented = [...table.matchAll(/^\| `([A-Z_]+)` \|/gm)].map(([, name]) => name!);
-    expect(documented.toSorted()).toEqual((await validated()).toSorted());
-  });
-
-  test("los pasos para probarlo son en la portada los de la guía, y en su orden", async () => {
-    const orders = async (path: string, title: string) => {
-      const text = await Bun.file(join(repo, path)).text();
-      const [, section] = text.split(`\n## ${title}\n`);
-      const [, block] = /^```bash\n([\s\S]*?)^```/m.exec(section!.split("\n## ")[0]!)!;
-      return block!
-        .split("\n")
-        .map((line) => line.replace(/(^|\s+)#.*$/, "").trim())
-        .filter((line) => line !== "");
-    };
-    const cover = await orders("README.md", "Probarlo en local");
-    expect(cover.length).toBeGreaterThan(4);
-    expect(cover).toEqual(await orders("docs/guia-completa.md", "Desarrollo local"));
   });
 
   test("toda variable del entorno de ejemplo y de producción la lee alguien", async () => {

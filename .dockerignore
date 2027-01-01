@@ -1,19 +1,20 @@
-# Contexto de las imágenes de producción (docker/web.Dockerfile, docker/worker.Dockerfile): solo el
-# código. Ni secretos ni dependencias o builds del equipo, que se instalan y construyen dentro.
-.git
+# Contexto de las imágenes de producción (docker/web.Dockerfile, docker/worker.Dockerfile): solo lo que copian,
+# nombrado uno a uno. Lo demás de la carpeta no llega a Docker: ni secretos ni nada que solo exista en un equipo.
+*
+!package.json
+!bun.lock
+!bunfig.toml
+!tsconfig.base.json
+!apps
+!packages
 # En cualquier carpeta: Next copia a standalone los .env de apps/web.
 **/.env*
-.claude
-.spikes
-.reviews
-.data
+# Dependencias y builds del equipo, que se instalan y construyen dentro.
 **/node_modules
 **/.next
+**/dist
+**/coverage
 apps/web/cache
-coverage
-dist
 # Los E2E montan el repo; aquí `next build` comprobaría sus tipos, e importan `scripts/`, que no se copia.
 apps/web/e2e
 apps/web/playwright.config.ts
-playwright-report
-test-results

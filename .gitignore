@@ -1,8 +1,6 @@
 # Spikes desechables y revisiones de Codex: nunca van al repo.
 .spikes/
 .reviews/
-# Permisos de Claude Code de cada persona; los agentes y el workflow sí van al repo.
-.claude/settings.local.json
 # Clon de la prueba de la CI (scripts/ci.test.sh).
 .ci-test/
 
@@ -14,9 +12,8 @@ coverage/
 playwright-report/
 test-results/
 
-# Variables de entorno: solo .env.example se versiona.
+# Variables de entorno: nunca van al repo. .env.example, el de ejemplo, ya está versionado y sigue estándolo.
 .env*
-!.env.example
 
 # Esquema de Better Auth regenerado para comparar con auth.ts (README, db:auth-schema).
 packages/core/src/db/schema/auth.generated.ts
