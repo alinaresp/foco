@@ -5,8 +5,8 @@ import { linkFromMailbox, signUp } from "./account";
 import { mutate, query } from "./api";
 
 /** Un workspace con un tablero, una tarea completa y otra en la papelera. */
-export async function setUpBoard(page: Page, email: string, key: string) {
-  await signUp(page, email);
+export async function setUpBoard(page: Page, email: string, key: string, timezone?: string) {
+  await signUp(page, email, timezone);
   await page.goto(await linkFromMailbox(page, email, "/verificar?token="));
   await page.getByRole("button", { name: "Confirmar mi email" }).click();
   await page.waitForURL("**/w/nuevo");
