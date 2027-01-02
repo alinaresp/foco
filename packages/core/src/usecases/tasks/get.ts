@@ -6,7 +6,7 @@
 // padre que no puede leer. `allowed`, decidido por `can()`, dice qué controles tienen sentido; cada
 // acción lo vuelve a comprobar en su caso de uso.
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import { type Actor, authorize, can } from "../../auth/can";
+import { type Actor, authorize, can, denial } from "../../auth/can";
 import { organization, user } from "../../db/schema/auth";
 import { taskWatchers } from "../../db/schema/comments";
 import {
@@ -30,7 +30,7 @@ import { dependenciesOf, type TaskDependency } from "../../work/dependencies";
 import { recurrenceOf, type TaskRecurrence } from "../../recurrences/view";
 import { type PreviousField, type TaskField, taskFieldsOf } from "../../work/fields";
 import { visibleTags } from "../../work/tag-visibility";
-import { resolveTask, shortTime } from "../../work/tasks";
+import { resolveTask, shortTime, mayCarrySubtasks, trashedWith } from "../../work/tasks";
 import { readUseCase } from "../define";
 
 export interface TaskTag {
@@ -70,6 +70,8 @@ export interface TaskDetail {
   parent: { key: string; title: string } | "hidden" | null;
   /** Quien mira la observa. */
   watching: boolean;
+  /** Con un token: para cambiarla solo le falta tenerla asignada (DP-40). */
+  needsAssignment: boolean;
   allowed: {
     write: boolean;
     comment: boolean;
@@ -146,10 +148,14 @@ export const getTask = readUseCase(
     if (row === undefined) throw new NotFound("task");
 
     const live = !task.trashed && !project.archived;
-    const mayWrite = !project.archived && (await can(tx, actor, "task.write", task));
+    const why = await denial(tx, actor, "task.write", task);
+    const mayWrite = !project.archived && why === null;
     const write = live && mayWrite;
     const addSubtask =
-      live && task.parentTaskId === null && (await can(tx, actor, "project.write", project));
+      live &&
+      mayWrite &&
+      task.parentTaskId === null &&
+      (await can(tx, actor, "project.write", project));
     const seesPlace = await can(tx, actor, "project.read", project);
 
     let parent: TaskDetail["parent"] = null;
@@ -254,15 +260,20 @@ export const getTask = readUseCase(
         : null,
       parent,
       watching: watching !== undefined,
+      needsAssignment: why === "task_not_assigned",
       allowed: {
         write,
         comment: live && (await can(tx, actor, "task.comment", task)),
         addSubtask,
         // Lo mismo que crear una subtarea: escribir en el proyecto y no ser una de ellas.
-        transfer: write && addSubtask,
+        transfer: write && addSubtask && (await mayCarrySubtasks(tx, actor, task)),
         repeat: write && addSubtask,
         focus: live && (await can(tx, actor, "task.focus", task)),
-        restore: task.trashed && mayWrite && !parentTrashed,
+        restore:
+          task.trashed &&
+          mayWrite &&
+          !parentTrashed &&
+          (await mayCarrySubtasks(tx, actor, task, trashedWith(task.taskId))),
         // En un proyecto archivado se ven y se revocan los accesos; darlos lo rechaza `core`.
         share:
           !task.trashed &&

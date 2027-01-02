@@ -8,7 +8,7 @@ import { ACTIVITY_PER_PAGE } from "../../activity/values";
 import type { Actor } from "../../auth/can";
 import { user } from "../../db/schema/auth";
 import { events } from "../../db/schema/events";
-import { tasks } from "../../db/schema/work";
+import { tasks, taskAssignees } from "../../db/schema/work";
 import { Invalid, NotFound } from "../../errors";
 import { createColumn } from "../columns/create";
 import { startFocus } from "../focus/start";
@@ -71,6 +71,7 @@ test("quién, qué, dónde y con qué cliente, lo último primero", async () => 
   };
   const { taskId, key } = await newTask("Con historia");
   const { tablero } = world.work.boards;
+  await db.insert(taskAssignees).values({ taskId: taskId, userId: world.people.member });
   await moveTask(db, { actor: agent, taskId, columnId: tablero.columns.done });
   await updateTask(db, {
     actor: session(world.people.owner),

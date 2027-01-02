@@ -138,7 +138,12 @@ export function taskCommands(program: Command, io: Io, asJson: () => boolean): v
       .option("--board <tablero>", "tablero; no hace falta si solo hay uno o con --parent")
       .option("--column <columna>", "columna; por defecto, la primera"),
   )
-    .option("--assign <@persona>", "a quién se asigna; se puede repetir", collect, [])
+    .option(
+      "--assign <@persona>",
+      "a quién se asigna, por defecto a ti; se puede repetir",
+      collect,
+      [],
+    )
     .option("--tag <tag>", "tag, que se crea si no existe; se puede repetir", collect, [])
     .action(
       async (

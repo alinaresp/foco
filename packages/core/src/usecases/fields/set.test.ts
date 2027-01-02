@@ -10,7 +10,7 @@ import { session, token } from "../../../test/invitations";
 import { addBoard, addTask } from "../../../test/work";
 import { customFieldValues } from "../../db/schema/fields";
 import { grants } from "../../db/schema/grants";
-import { projects, tasks } from "../../db/schema/work";
+import { projects, tasks, taskAssignees } from "../../db/schema/work";
 import { Forbidden, Invalid, NotFound } from "../../errors";
 import type { FieldType, FieldValue } from "../../schemas/field";
 import { taskActivity } from "../activity/task";
@@ -148,6 +148,7 @@ test("quien puede editar la tarea, también con un token con write; quien solo l
   const set = (actor: ReturnType<typeof session> | ReturnType<typeof token>, value: string) =>
     setField(db, { actor, taskId: portada(), fieldId, value });
   await set(session(world.people.guestEdit), "De un guest");
+  await db.insert(taskAssignees).values({ taskId: portada(), userId: world.people.member });
   await set(token(world.people.member), "Desde la terminal");
   await expect(set(session(world.people.guestView), "x")).rejects.toBeInstanceOf(Forbidden);
   await expect(set(session(world.people.outsider), "x")).rejects.toBeInstanceOf(NotFound);

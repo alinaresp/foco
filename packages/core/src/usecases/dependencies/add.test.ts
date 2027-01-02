@@ -11,7 +11,7 @@ import type { Actor } from "../../auth/can";
 import { member } from "../../db/schema/auth";
 import { taskDependencies } from "../../db/schema/dependencies";
 import { grants } from "../../db/schema/grants";
-import { columns, tasks } from "../../db/schema/work";
+import { columns, tasks, taskAssignees } from "../../db/schema/work";
 import { Conflict, Forbidden, Invalid, NotFound } from "../../errors";
 import type { DependencyKind } from "../../schemas/dependency";
 import { archiveProject } from "../projects/archive";
@@ -178,6 +178,7 @@ test("pasar a hechas una tarea bloqueada se rechaza solo si se pide", async () =
   await expect(attempt).rejects.toMatchObject({ reason: "task_blocked" });
   expect(await eventState(db)).toEqual(before);
   // Un token que no lee no puede preguntarlo; moverla sin más, sí.
+  await db.insert(taskAssignees).values({ taskId: portada.id, userId: world.people.member });
   const writer = { ...token(world.people.member), scopes: ["write"] } as Actor;
   await expect(move(done, writer, "reject")).rejects.toBeInstanceOf(NotFound);
   await move(done, writer);

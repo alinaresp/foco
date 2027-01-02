@@ -4,6 +4,7 @@ import { setUp } from "../test/support";
 let s: Awaited<ReturnType<typeof setUp>>;
 beforeAll(async () => {
   s = await setUp();
+  await s.assign("member", "FOC-1", "FOC-2", "FOC-4", "FOC-5");
 });
 afterAll(() => s.tearDown());
 

@@ -9,14 +9,21 @@ export class NotFound extends Error {
   }
 }
 
+/** `task_not_assigned`: su rol le deja, pero con un token solo cambia las tareas que tiene asignadas. */
+export type ForbiddenReason = "task_not_assigned";
+
 /** El actor puede ver el recurso, pero no hacer la acción. */
 export class Forbidden extends Error {
   override readonly name = "Forbidden";
   constructor(
     readonly resource: string,
     readonly action: string,
+    /** Lo que le falta, si se le puede decir: un código estable, como el de `Conflict`. */
+    readonly reason?: ForbiddenReason,
   ) {
-    super(`${resource}: acción ${action} no permitida`);
+    super(
+      `${resource}: acción ${action} no permitida${reason === undefined ? "" : ` (${reason})`}`,
+    );
   }
 }
 

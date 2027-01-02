@@ -1,12 +1,15 @@
 // Los tags de un workspace: quién puede cambiarlos y la escritura con su nombre único.
 import { eq, sql } from "drizzle-orm";
-import { type Actor, can } from "../auth/can";
+import { type Actor, authorize, can } from "../auth/can";
 import { lockWorkspaceForWrite } from "../auth/resolve";
 import type { Tx } from "../db/client";
 import { uniqueViolation } from "../db/pg-errors";
 import { tags } from "../db/schema/work";
-import { Conflict, Forbidden, NotFound } from "../errors";
+import { Conflict, Forbidden, Invalid, NotFound } from "../errors";
+import { eventActor } from "../events/actor";
 import { uuidOrNull } from "../schemas/id";
+import { tagName } from "../schemas/structure";
+import type { WriteContext } from "../usecases/define";
 
 type TagAction = "structure.create" | "structure.manage";
 interface FoundTag {
@@ -85,4 +88,33 @@ export async function withUniqueTagName<T>(
     if (uniqueViolation(error) === "tags_workspace_name_unique") throw new Conflict("tag_exists");
     throw error;
   }
+}
+
+/** Crea un tag del workspace, con su evento, para quien tiene `structure.create`. */
+export async function newTag(
+  { tx, emit }: Pick<WriteContext, "tx" | "emit">,
+  actor: Actor,
+  inWorkspace: string,
+  typed: string,
+): Promise<{ id: string; name: string }> {
+  // `FOR KEY SHARE`: borrar el workspace espera a que el tag exista o no.
+  const workspace = await lockWorkspaceForWrite(tx, inWorkspace, "accept");
+  await authorize(tx, actor, "structure.create", workspace);
+  const { workspaceId } = workspace;
+  const name = tagName.safeParse(typed);
+  if (!name.success) throw new Invalid("name_invalid", ["name"]);
+  const id = await withUniqueTagName(tx, workspaceId, async (savepoint) => {
+    const [row] = await savepoint
+      .insert(tags)
+      .values({ workspaceId, name: name.data })
+      .returning({ id: tags.id });
+    return row!.id;
+  });
+  await emit({
+    type: "tag.created",
+    workspaceId,
+    actor: eventActor(actor),
+    payload: { tagId: id, name: name.data },
+  });
+  return { id, name: name.data };
 }

@@ -65,6 +65,9 @@ const appRouter = router({
   forbidden: procedure.mutation(() => {
     throw new Forbidden(`workspace ${INTERNAL_ID}`, "members.manage");
   }),
+  notAssigned: procedure.mutation(() => {
+    throw new Forbidden(`task ${INTERNAL_ID}`, "task.write", "task_not_assigned");
+  }),
   conflict: procedure.mutation(() => {
     throw new Conflict("handle_taken", `handle ocupado por ${INTERNAL_ID}`);
   }),
@@ -282,6 +285,13 @@ describe("api.errors-no-internals", () => {
 
   test("los datos públicos de cada error: motivo estable, campos seguros y espera", async () => {
     expect((await call("conflict")).body.error.data["reason"]).toBe("handle_taken");
+    const notAssigned = await call("notAssigned");
+    expect(notAssigned.body.error.data).toMatchObject({
+      code: "FORBIDDEN",
+      reason: "task_not_assigned",
+    });
+    expectNoLeaks(notAssigned);
+    expect((await call("forbidden")).body.error.data["reason"]).toBeUndefined();
     const invalid = await call("invalid");
     expect(invalid.body.error.data["reason"]).toBe("due_before_start");
     expect(invalid.body.error.data["fields"]).toEqual(["dueDate"]);

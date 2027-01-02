@@ -6,7 +6,7 @@
 // quien no puede ver ese padre. `restore` dice si se ofrece «Restaurar»; `restoreTask` lo comprueba.
 import { and, desc, eq, isNotNull, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { type Actor, authorize, can } from "../../auth/can";
+import { type Actor, authorize, can, denial, missingAssignment } from "../../auth/can";
 import { resolveWorkspace } from "../../auth/resolve";
 import { organization } from "../../db/schema/auth";
 import { grants } from "../../db/schema/grants";
@@ -95,7 +95,7 @@ export const listTrash = readUseCase(
         parentTrashed: sql<boolean>`${parent.deletedAt} IS NOT NULL`,
         trashedAt: sql<string>`to_char(${tasks.deletedAt} AT TIME ZONE 'UTC',
           'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
-        subtasks: sql<number>`(SELECT count(*)::int FROM tasks child
+        subtaskIds: sql<string[]>`(SELECT coalesce(json_agg(child.id), '[]') FROM tasks child
           WHERE child.parent_id = ${tasks.id} AND child.deleted_at = ${tasks.deletedAt})`,
       })
       .from(tasks)
@@ -120,18 +120,24 @@ export const listTrash = readUseCase(
     const page = rows.slice(0, TRASH_LIMIT);
 
     // Al equipo, escribir le viene del rol (y de los scopes de su token), no de la tarea: una llamada
-    // a `can()` decide por todas. A un guest, una por tarea, como mucho las de una página.
-    const mayWrite = (row: (typeof page)[number]) =>
-      can(tx, actor, "task.write", {
+    // decide por todas. A un guest, una por tarea, como mucho las de una página. Que a un token le falte
+    // tenerlas asignadas se mira después, de todas a la vez.
+    const mayWrite = async (row: (typeof page)[number]) => {
+      const why = await denial(tx, actor, "task.write", {
         kind: "task",
         workspaceId,
         projectId: row.projectId,
         taskId: row.taskId,
         parentTaskId: row.parentId,
       });
+      return why !== "denied";
+    };
     const [first] = page;
     const last = page.at(-1);
     const team = !guest && first !== undefined && (await mayWrite(first));
+    // Cada una vuelve con las subtareas que se fueron con ella: tiene que poder con todas.
+    const together = page.flatMap((row) => [row.taskId, ...row.subtaskIds]);
+    const missing = await missingAssignment(tx, actor, workspaceId, together);
     // Es del rol, y nunca de un token: vale para todas.
     const purge =
       first !== undefined &&
@@ -144,7 +150,9 @@ export const listTrash = readUseCase(
       }));
     const listed: TrashedTask[] = [];
     for (const row of page) {
-      const write = guest ? await mayWrite(row) : team;
+      const write =
+        [row.taskId, ...row.subtaskIds].every((id) => !missing.has(id)) &&
+        (guest ? await mayWrite(row) : team);
       listed.push({
         taskId: row.taskId,
         key: row.key,
@@ -152,7 +160,7 @@ export const listTrash = readUseCase(
         project: row.projectVisible ? row.project : null,
         trashedAt: row.trashedAt,
         mark: row.sentAt,
-        subtasks: row.subtasks,
+        subtasks: row.subtaskIds.length,
         restore: !write
           ? "no"
           : row.archived

@@ -3,9 +3,11 @@
 // Consulta la base en cada llamada, así que quitar una membresía o un grant surte efecto enseguida.
 import { and, eq, inArray, or } from "drizzle-orm";
 import type { Tx } from "../db/client";
+import { inUuids } from "../db/in-uuids";
 import { member } from "../db/schema/auth";
 import { grants } from "../db/schema/grants";
-import { Forbidden, NotFound } from "../errors";
+import { taskAssignees } from "../db/schema/work";
+import { Forbidden, type ForbiddenReason, NotFound } from "../errors";
 import type { Scope } from "../tokens/values";
 import type { GrantLevel, MemberRole } from "./roles";
 
@@ -200,31 +202,89 @@ export async function can(
   action: Action,
   requested: ResolvedResource,
 ): Promise<boolean> {
-  if (actor.via === "system") return true;
+  return (await denial(tx, actor, action, requested)) === null;
+}
+
+/** Por qué no puede, o `null` si puede: para quien tiene que decirlo además de impedirlo. */
+export async function denial(
+  tx: Tx,
+  actor: Actor,
+  action: Action,
+  requested: ResolvedResource,
+): Promise<"denied" | ForbiddenReason | null> {
   const resource = targetOf(action, requested);
-  if (!scopeAllows(actor, action)) return false;
+  const role = await allowedAs(tx, actor, action, resource);
+  if (role === null) return "denied";
+  // Con un token, member y guest solo cambian las tareas que tienen asignadas (PRD §5.7, DP-40).
+  if (actor.via !== "token" || action !== "task.write" || resource.kind !== "task") return null;
+  if (role === "owner" || role === "admin") return null;
+  const missing = await unassigned(tx, actor.userId, [resource.taskId]);
+  return missing.size === 0 ? null : "task_not_assigned";
+}
 
-  if (resource.kind === "account") {
-    // Una automatización actúa solo dentro de su workspace, nunca sobre la cuenta.
-    if (actor.via === "automation") return false;
-    return action === "tokens.manage" || action === "pomodoro.use";
-  }
-  if (action === "tokens.manage" || action === "pomodoro.use") return false;
-  // Una automatización actúa con los permisos actuales de quien la creó, solo en su workspace.
-  if (actor.via === "automation" && actor.workspaceId !== resource.workspaceId) return false;
+/** De estas tareas de un workspace, las que un token no puede cambiar porque su cuenta no las tiene
+ * asignadas: la misma regla que `denial`, con dos consultas sean las que sean. No dice nada de lo demás
+ * que hace falta para cambiarlas. */
+export async function missingAssignment(
+  tx: Tx,
+  actor: Actor,
+  workspaceId: string,
+  taskIds: readonly string[],
+): Promise<Set<string>> {
+  if (actor.via !== "token" || taskIds.length === 0) return new Set();
+  const role = await roleIn(tx, actor.userId, workspaceId);
+  if (role === "owner" || role === "admin") return new Set();
+  return unassigned(tx, actor.userId, taskIds);
+}
 
+async function unassigned(
+  tx: Tx,
+  userId: string,
+  taskIds: readonly string[],
+): Promise<Set<string>> {
+  const rows = await tx
+    .select({ taskId: taskAssignees.taskId })
+    .from(taskAssignees)
+    .where(and(inUuids(taskAssignees.taskId, taskIds), eq(taskAssignees.userId, userId)));
+  const own = new Set(rows.map(({ taskId }) => taskId));
+  return new Set(taskIds.filter((id) => !own.has(id)));
+}
+
+async function roleIn(tx: Tx, userId: string, workspaceId: string): Promise<MemberRole | null> {
   const [membership] = await tx
     .select({ role: member.role })
     .from(member)
-    .where(and(eq(member.organizationId, resource.workspaceId), eq(member.userId, actor.userId)));
-  if (membership === undefined) return false;
-  const role = membership.role as MemberRole;
-  if (role !== "guest") return roleAllows(role, action);
+    .where(and(eq(member.organizationId, workspaceId), eq(member.userId, userId)));
+  return membership === undefined ? null : (membership.role as MemberRole);
+}
 
-  if (action === "workspace.read" || action === "workspace.leave") return true;
+/** Como qué se le permite por su vía, su rol y sus grants; `null` si no se le permite. */
+async function allowedAs(
+  tx: Tx,
+  actor: Actor,
+  action: Action,
+  resource: ResolvedResource,
+): Promise<MemberRole | "system" | "account" | null> {
+  if (actor.via === "system") return "system";
+  if (!scopeAllows(actor, action)) return null;
+
+  if (resource.kind === "account") {
+    // Una automatización actúa solo dentro de su workspace, nunca sobre la cuenta.
+    if (actor.via === "automation") return null;
+    return action === "tokens.manage" || action === "pomodoro.use" ? "account" : null;
+  }
+  if (action === "tokens.manage" || action === "pomodoro.use") return null;
+  // Una automatización actúa con los permisos actuales de quien la creó, solo en su workspace.
+  if (actor.via === "automation" && actor.workspaceId !== resource.workspaceId) return null;
+
+  const role = await roleIn(tx, actor.userId, resource.workspaceId);
+  if (role === null) return null;
+  if (role !== "guest") return roleAllows(role, action) ? role : null;
+
+  if (action === "workspace.read" || action === "workspace.leave") return role;
   const needed = GUEST_LEVEL[action];
-  if (needed === undefined || resource.kind === "workspace") return false;
-  return guestAllows(tx, actor.userId, resource, needed);
+  if (needed === undefined || resource.kind === "workspace") return null;
+  return (await guestAllows(tx, actor.userId, resource, needed)) ? role : null;
 }
 
 /** PRD §5.3–5.4: grants sobre el proyecto, la tarea y su tarea padre; basta con que uno alcance. */
@@ -267,7 +327,8 @@ export async function authorize(
   action: Action,
   resource: ResolvedResource,
 ): Promise<void> {
-  if (await can(tx, actor, action, resource)) return;
+  const why = await denial(tx, actor, action, resource);
+  if (why === null) return;
   const target = targetOf(action, resource);
   const read = readActionOf(target);
   const name = target.kind;
@@ -277,7 +338,7 @@ export async function authorize(
     !INVISIBLE_ACTIONS.has(action) &&
     (await can(tx, actor, read, target))
   ) {
-    throw new Forbidden(name, action);
+    throw new Forbidden(name, action, why === "denied" ? undefined : why);
   }
   if (read === null) throw new Forbidden(name, action);
   throw new NotFound(name);

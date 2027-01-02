@@ -9,7 +9,7 @@ import { boards, columns, projects } from "../../db/schema/work";
 import { Conflict } from "../../errors";
 import { isGuest } from "../../work/guest";
 import { resolveProject } from "../../work/resolve";
-import { resolveTask } from "../../work/tasks";
+import { authorizeSubtasks, resolveTask } from "../../work/tasks";
 import { readUseCase } from "../define";
 import type { TaskColumn } from "./get";
 
@@ -35,6 +35,7 @@ export const taskDestinations = readUseCase(
     if (task.trashed) throw new Conflict("task_trashed");
     if ((await resolveProject(tx, task.projectId)).archived) throw new Conflict("project_archived");
     if (task.parentTaskId !== null) return { projects: [] };
+    await authorizeSubtasks(tx, actor, task);
 
     const guest = await isGuest(tx, actor, task.workspaceId);
     const candidates = await tx

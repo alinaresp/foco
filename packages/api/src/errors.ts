@@ -72,7 +72,10 @@ const safeFields = (fields: readonly (string | number | symbol)[][]) =>
 export function toPublicError(error: unknown): PublicError {
   if (error instanceof PublicError) return error;
   if (error instanceof NotFound) return new PublicError("NOT_FOUND", {}, error);
-  if (error instanceof Forbidden) return new PublicError("FORBIDDEN", {}, error);
+  if (error instanceof Forbidden) {
+    const data = error.reason === undefined ? {} : withReason(error.reason);
+    return new PublicError("FORBIDDEN", data, error);
+  }
   if (error instanceof Conflict) {
     return new PublicError("CONFLICT", withReason(error.reason), error);
   }

@@ -13,7 +13,6 @@ import {
   projectBy,
   same,
   structureOf,
-  workspaceIdOf,
 } from "./refs";
 import type { Session } from "./session";
 import { editable, forTask, getTask, noTask, type Task } from "./task-ref";
@@ -57,28 +56,21 @@ export async function createBoard(
 const tagBy = (tags: readonly { tagId: string; name: string }[], name: string) =>
   pick(tags, name, "el tag", (tag) => ({ id: tag.tagId, name: tag.name }));
 
-/** Pone los tags que se llaman así, o los crea, como al escribirlos en la web. */
-async function addTags(
-  session: Session,
-  taskId: string,
-  visible: Known["tags"],
-  names: readonly string[],
-): Promise<void> {
-  const tags = [...visible];
+type Wanted = { tagId: string } | { newTag: string };
+
+/** Los tags que se llaman así, en su orden; los que no son de ninguno se crean, como en la web. */
+function tagsNamed(known: Known["tags"], names: readonly string[]): Wanted[] {
+  const wanted = new Map<string, Wanted>();
   for (const name of names) {
     // Un id que no está no es el nombre de uno nuevo.
-    let tag = isId(name)
-      ? tagBy(tags, name)
-      : tags.find((known) => same(known.name) === same(name));
-    if (tag === undefined) {
-      const workspaceId = await workspaceIdOf(session);
-      const { tagId } = await session.write((api) => api.tags.create.mutate({ workspaceId, name }));
-      tag = { tagId, name };
-      tags.push(tag);
-    }
-    const { tagId } = tag;
-    await session.write((api) => api.tasks.addTag.mutate({ taskId, tagId }));
+    const tag = isId(name)
+      ? tagBy(known, name)
+      : known.find((one) => same(one.name) === same(name));
+    const key = tag?.tagId ?? same(name);
+    if (!wanted.has(key))
+      wanted.set(key, tag === undefined ? { newTag: name } : { tagId: tag.tagId });
   }
+  return [...wanted.values()];
 }
 
 /** El tablero donde crear: el que se dice o, si no hay otro, el único. */
@@ -144,32 +136,22 @@ export async function createTask(opened: Session, options: NewTask) {
   const people = options.assign.map((handle) => personBy(known.people, handle).userId);
   const columnId =
     options.column === undefined ? undefined : await columnFor(session, boardId, options.column);
-  const made = await session.write((api) =>
+  const tags = tagsNamed(known.tags, options.tag);
+  const tagIds = tags.flatMap((tag) => ("tagId" in tag ? [tag.tagId] : []));
+  const newTags = tags.flatMap((tag) => ("newTag" in tag ? [tag.newTag] : []));
+  const { taskId, key } = await session.write((api) =>
     api.tasks.create.mutate({
       title,
       boardId,
       ...fields,
       ...(columnId === undefined ? {} : { columnId }),
       ...(parentId === undefined ? {} : { parentId }),
+      // Sin decir a quién, el servidor la asigna a quien la crea.
+      ...(people.length === 0 ? {} : { assigneeIds: people }),
+      ...(tagIds.length === 0 ? {} : { tagIds }),
+      ...(newTags.length === 0 ? {} : { newTags }),
     }),
   );
-  const { taskId, key } = made;
-  try {
-    if (people.length > 0) {
-      await session.write((api) =>
-        api.tasks.setAssignees.mutate({ taskId, add: people, remove: [] }),
-      );
-    }
-    await addTags(session, taskId, known.tags, options.tag);
-  } catch (error) {
-    if (!(error instanceof CliError)) throw error;
-    // Ya existe: repetirlo la duplicaría.
-    throw new CliError(
-      error.exitCode,
-      `${key} se ha creado, pero sin todo lo que pedías. ${error.message}`,
-      error.reason,
-    );
-  }
   return { taskId, key };
 }
 
@@ -257,7 +239,10 @@ export async function tagTask(opened: Session, ref: string, { add, remove }: Cha
   const { session, found } = await editable(opened, ref);
   const { taskId } = found;
   const gone = remove.map((name) => tagBy(found.tags, name));
-  await addTags(session, taskId, found.options.tags, add);
+  // En su orden, y cada uno entero: si uno falla, no quedan puestos los siguientes ni tags sin tarea.
+  for (const tag of tagsNamed(found.options.tags, add)) {
+    await session.write((api) => api.tasks.addTag.mutate({ taskId, ...tag }));
+  }
   for (const { tagId } of gone) {
     await session.write((api) => api.tasks.removeTag.mutate({ taskId, tagId }));
   }

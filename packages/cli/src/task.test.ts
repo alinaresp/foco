@@ -221,12 +221,13 @@ describe("tareas", () => {
     const { foco } = await s.loggedIn("member");
     const key = await create(foco, "Padre", "--board", "Tablero");
     const child = await create(foco, "Hija", "--parent", key);
-    expect(await show(foco, child)).toMatchObject({ parent: { key } });
+    // Sin decir a quién, para quien la crea: si no, no podría seguir con ella.
+    const own = [{ handle: "member" }];
+    expect(await show(foco, child)).toMatchObject({ parent: { key }, assignees: own });
     expect((await foco("task", "create", "--title", "Nieta", "--parent", child)).err).toContain(
       "no puede tener subtareas",
     );
-    expect((await foco("task", "assign", key, "@owner")).out).toBe(`✔ ${key}: @owner\n`);
-    expect((await foco("task", "assign", key, "@MEMBER")).out).toBe(`✔ ${key}: @owner @member\n`);
+    expect((await foco("task", "assign", key, "@OWNER")).out).toBe(`✔ ${key}: @member @owner\n`);
     expect((await foco("task", "assign", key, "@member")).out).toBe("Ya estaba así.\n");
     expect((await foco("task", "unassign", key, "@owner")).out).toBe(`✔ ${key}: @member\n`);
     expect((await foco("task", "unassign", key, "@owner")).code).toBe(5);
@@ -239,6 +240,11 @@ describe("tareas", () => {
       `✔ ${key}: uno\n`,
     );
     expect((await foco("task", "tag", key, "--remove", "dos")).code).toBe(5);
+    // Si uno no vale, el anterior queda puesto y los que iban detrás no.
+    const names = ["--add", "tres", "--add", "x".repeat(60), "--add", "infra"];
+    const mixed = await foco("task", "tag", key, ...names);
+    expect(mixed.code).toBe(2);
+    expect(await show(foco, key)).toMatchObject({ tags: [{ name: "tres" }, { name: "uno" }] });
   });
 
   test("transferir, papelera y vuelta", async () => {
@@ -268,7 +274,15 @@ describe("tareas", () => {
     const { today } = zone.rows[0] as { today: string };
     const late = await create(foco, "Tarde", ...board, ...mine, "--due", "2020-01-01");
     const now = await create(foco, "Hoy mismo", ...board, ...mine, "--due", today);
-    const other = await create(foco, "De nadie", ...board, "--due", today);
+    const other = await create(
+      foco,
+      "De otra persona",
+      ...board,
+      "--due",
+      today,
+      "--assign",
+      "@owner",
+    );
     const done = await create(foco, "Hecha", ...board, ...mine, "--column", "Hecho");
     const keys = async (...argv: string[]) =>
       (await data<{ tasks: { key: string }[] }>(foco, "task", "list", ...argv)).tasks.map(
@@ -367,12 +381,47 @@ describe("tareas", () => {
     expect(await eventCount()).toBe(before);
   });
 
-  test("si algo falla tras crearla, dice qué clave tiene", async () => {
+  test("se crea con todo lo que se pide o no se crea", async () => {
     const { foco } = await s.loggedIn("member");
+    const before = await eventCount();
     const { code, err } = await foco(
       ...["task", "create", "--title", "A medias", "--board", "Tablero", "--tag", "x".repeat(60)],
     );
-    expect([code, err]).toEqual([2, expect.stringMatching(/^✘ FOC-\d+ se ha creado, pero/)]);
+    expect([code, err]).toEqual([2, expect.stringContaining("El nombre no vale")]);
+    // Ni el tag nuevo, si lo que falla es la tarea.
+    const late = ["--start", "2031-02-02", "--due", "2031-02-01", "--tag", "suelto"];
+    const argv = ["task", "create", "--title", "x", "--board", "Tablero", ...late];
+    expect((await foco(...argv)).code).toBe(2);
+    expect(await eventCount()).toBe(before);
+  });
+
+  test("can.token-needs-assignment (CLI): la que no es suya no la cambia, y se le dice por qué", async () => {
+    const { foco } = await s.loggedIn("member");
+    const key = await create(foco, "De otra persona", "--board", "Tablero", "--assign", "@admin");
+    const mine = await create(foco, "Mía", "--board", "Tablero");
+    const before = await eventCount();
+    for (const argv of [
+      ["task", "update", key, "--title", "x"],
+      ["task", "move", key, "--to", "Hecho"],
+      ["task", "done", key],
+      ["task", "transfer", key, "--board", "Campaña"],
+      ["task", "assign", key, "@member"],
+      ["task", "unassign", key, "@admin"],
+      ["task", "tag", key, "--add", "x"],
+      ["task", "create", "--title", "x", "--parent", key],
+      ["task", "link", mine, "--type", "blocks", "--to", key],
+      ["task", "trash", key],
+      ["checklist", "add", key, "x"],
+    ]) {
+      const { code, err } = await foco(...argv);
+      expect([argv, code, err]).toEqual([argv, 4, expect.stringContaining("asignada a ti")]);
+    }
+    expect(await eventCount()).toBe(before);
+    expect(await show(foco, key)).toMatchObject({ title: "De otra persona" });
+    expect((await foco("comment", "add", key, "¿Cómo va?")).code).toBe(0);
+    // Quien administra el workspace, cualquiera.
+    const admin = await s.loggedIn("owner");
+    expect((await admin.foco("task", "done", key)).code).toBe(0);
   });
 
   test("la descripción puede llegar por la entrada", async () => {
@@ -419,6 +468,7 @@ describe("adv.token.read-scope-writes-cli", () => {
 
   test("con solo `write`, lo que necesita leer lo dice", async () => {
     const { foco } = await s.loggedIn("member", ["write"]);
+    await s.assign("member", "FOC-2");
     for (const argv of [
       ["show", "FOC-1"],
       ["move", "FOC-1", "--to", "Hecho"],
@@ -439,6 +489,8 @@ describe("lo que se nombra", () => {
     try {
       const { foco } = s.machine({ env });
       const { id } = s.world.work.tasks.factura;
+      await s.db.execute(`INSERT INTO task_assignees (task_id, user_id)
+        VALUES ('${id}', '${s.world.people.member}')`);
       expect((await foco("task", "tag", id, "--add", "ajeno")).out).toBe("✔ OTR-1: ajeno\n");
       const child = await create(foco, "Parte", "--parent", id, "--tag", "otro más");
       expect(await show(foco, child)).toMatchObject({ tags: [{ name: "otro más" }] });
@@ -474,13 +526,14 @@ describe("lo que se nombra", () => {
     const env = { FOCO_URL: "https://foco.test", FOCO_TOKEN: value, FOCO_WORKSPACE: "OTR" };
     const { foco } = s.machine({ env });
     const { id } = s.world.work.tasks.texto;
+    await s.assign("member", "FOC-2");
     expect((await foco("task", "show", id)).code).toBe(0);
     expect((await foco("task", "update", id, "--priority", "medium")).code).toBe(0);
   });
 
   test("a quien solo ve otra tarea del tablero no se le asigna una nueva, y no se crea", async () => {
     const { foco } = await s.loggedIn("member");
-    await foco("task", "assign", "FOC-1", "@guest_comment");
+    await s.assign("guestComment", "FOC-1");
     const before = await eventCount();
     const argv = ["task", "create", "--title", "x", "--board", "Tablero"];
     expect((await foco(...argv, "--assign", "@guest_comment")).code).toBe(5);
@@ -536,6 +589,7 @@ describe("lo que se nombra", () => {
 
   test("a una subtarea se asigna a quien ve a su padre, aunque sea lo único que vea", async () => {
     const { foco } = await s.loggedIn("member");
+    await s.assign("member", "FOC-1");
     const key = await create(foco, "Compartida", "--parent", "FOC-1", "--assign", "@guest_comment");
     expect(await show(foco, key)).toMatchObject({ assignees: [{ handle: "guest_comment" }] });
   });

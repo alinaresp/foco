@@ -14,6 +14,7 @@ import {
   type Action,
   type Actor,
   authorize,
+  missingAssignment,
   guestLevels,
   type ResolvedResource,
 } from "../auth/can";
@@ -169,6 +170,8 @@ export async function writableTask(
   const task = await resolveTask(tx, found.taskId, lock);
   // Se transfirió entre la resolución y el bloqueo: se reintenta desde fuera.
   if (task.boardId !== found.boardId) throw new Conflict("task_changed");
+  // Lo que un token puede cambia con los asignados: mientras esperaba pudo dejar de tenerla.
+  if (actor.via === "token") await authorize(tx, actor, action, task);
   if (task.trashed && !allowTrashed) throw new Conflict("task_trashed");
   // El bloqueo solo ordena; para contar y posicionar hay que ver lo confirmado.
   await requireReadCommitted(tx);
@@ -182,6 +185,56 @@ export async function lockSubtasks(tx: Tx, parentId: string): Promise<void> {
     .from(tasks)
     .where(eq(tasks.parentId, parentId))
     .for("no key update");
+}
+
+/** Las subtareas que se fueron a la papelera con su padre (mismo `deleted_at`) y vuelven con él. */
+export const trashedWith = (parentId: string): SQL =>
+  sql`${tasks.deletedAt} = (SELECT deleted_at FROM tasks WHERE id = ${parentId})`;
+
+type Parent = Pick<ResolvedTask, "taskId" | "workspaceId" | "projectId">;
+
+/** Las subtareas que impiden a un actor llevarse `parent`, aunque pueda cambiarlo: con un token, las que
+ * no tiene asignadas (DP-40). `carried` dice cuáles van con él; sin decirlo, todas. */
+async function subtasksInTheWay(
+  tx: Tx,
+  actor: Actor,
+  parent: Parent,
+  carried: SQL | undefined,
+): Promise<string[]> {
+  if (actor.via !== "token") return [];
+  const rows = await tx
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(and(eq(tasks.parentId, parent.taskId), carried));
+  const ids = rows.map(({ id }) => id);
+  return [...(await missingAssignment(tx, actor, parent.workspaceId, ids))];
+}
+
+/** Para decir de antemano si podrá llevárselas. */
+export const mayCarrySubtasks = async (
+  tx: Tx,
+  actor: Actor,
+  parent: Parent,
+  carried?: SQL,
+): Promise<boolean> => (await subtasksInTheWay(tx, actor, parent, carried)).length === 0;
+
+/** Antes de enviar a la papelera, restaurar o transferir `parent`, con sus subtareas ya bloqueadas. */
+export async function authorizeSubtasks(
+  tx: Tx,
+  actor: Actor,
+  parent: Parent,
+  carried?: SQL,
+): Promise<void> {
+  const [taskId] = await subtasksInTheWay(tx, actor, parent, carried);
+  if (taskId === undefined) return;
+  // Por `authorize`, que no le dice que existe a quien no puede leerla (un token con solo `write`).
+  await authorize(tx, actor, "task.write", {
+    kind: "task",
+    workspaceId: parent.workspaceId,
+    projectId: parent.projectId,
+    taskId,
+    parentTaskId: parent.taskId,
+  });
 }
 
 /**

@@ -6,7 +6,7 @@ import { createWorld, type World } from "../../../test/fixtures/world";
 import { session, token } from "../../../test/invitations";
 import type { Actor } from "../../auth/can";
 import { events } from "../../db/schema/events";
-import { tasks } from "../../db/schema/work";
+import { tasks, taskAssignees } from "../../db/schema/work";
 import { Conflict, Forbidden, Invalid, NotFound } from "../../errors";
 import type { TaskFields } from "../../schemas/task";
 import { updateTask } from "./update";
@@ -71,6 +71,7 @@ describe("editar tarea", () => {
       changed: false,
     });
     // Un token que solo escribe no averigua lo que hay probando valores.
+    await db.insert(taskAssignees).values({ taskId: taskId, userId: world.people.member });
     const blind = { ...token(world.people.member), scopes: ["write"] } as Actor;
     expect(await updateTask(db, { actor: blind, taskId, changes: { priority: "medium" } })).toEqual(
       { changed: true },

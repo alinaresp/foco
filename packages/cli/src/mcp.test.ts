@@ -173,7 +173,8 @@ describe("tools de lectura", () => {
     expect(await seen()).toEqual([true, true, true, true, true]);
     await foco("task", "trash", key);
     expect(await seen()).toEqual([false, false, false, false, false]);
-    // Ni los avisos que hablaban de ella.
+    // Ni los avisos que hablaban de ella, que se va con su subtarea.
+    await s.assign("member", "FOC-1", "FOC-3");
     await mentioned(s.db, s.world, "member");
     const told = async () => (await call("list_notifications")).text.includes('"FOC-1"');
     expect(await told()).toBe(true);
@@ -335,8 +336,12 @@ test("list_activity da lo mismo que `task show --activity`, y con `before` se ll
   // `call` falla si las marcas no son exactamente dos.
   const { data } = await call("list_activity", { task: key });
   const short = data as Page;
-  expect(short.entries.map(({ kind }) => kind)).toEqual(["task.created", "task.tag_added"]);
-  expect(short.entries[1]!.details).toEqual([tag]);
+  expect(short.entries.map(({ kind }) => kind)).toEqual([
+    "task.created",
+    "task.assigned",
+    "task.tag_added",
+  ]);
+  expect(short.entries[2]!.details).toEqual([tag]);
   const shown = JSON.parse((await foco("--json", "task", "show", key, "--activity")).out) as {
     activity: Page;
   };
@@ -350,7 +355,7 @@ test("list_activity da lo mismo que `task show --activity`, y con `before` se ll
   const first = (await call("list_activity", { task: key, before: last.before })).data as Page;
   expect([first.truncated, first.before]).toEqual([false, null]);
   expect(first.entries[0]!.kind).toBe("task.created");
-  expect(first.entries.length + last.entries.length).toBe(52);
+  expect(first.entries.length + last.entries.length).toBe(53);
   expect((await call("list_activity", { task: key, before: "x" })).isError).toBe(true);
   expect((await call("list_activity", { task: "FOC-9999" })).data).toMatchObject({
     error: { reason: "not_found" },
@@ -389,7 +394,12 @@ test("list_activity cabe siempre: lo que no, se pide desde `before` sin perder n
     before = page.before;
     pages += 1;
   } while (before !== null && pages < 30);
-  expect(names).toEqual(["", "largo", ...Array.from({ length: 12 }, (_, n) => `${n + 1}`)]);
+  expect(names).toEqual([
+    "",
+    "member",
+    "largo",
+    ...Array.from({ length: 12 }, (_, n) => `${n + 1}`),
+  ]);
   expect(pages).toBeGreaterThan(3);
   await foco("task", "trash", key);
 });

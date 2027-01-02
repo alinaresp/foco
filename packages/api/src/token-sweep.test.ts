@@ -267,6 +267,7 @@ function foreign(): Record<string, unknown> {
     watching: true,
     bodyMd: "Escrito con un token ajeno",
     changes: { title: "Escrito con un token ajeno" },
+    newTag: "Escrito con un token ajeno",
     from: "2026-12-01",
     to: "2026-12-31",
   };

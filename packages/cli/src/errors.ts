@@ -69,6 +69,12 @@ const REASONS: Record<string, string> = {
     "La checklist tiene ítems nuevos desde que la leíste. No se ha borrado: vuelve a intentarlo.",
 };
 
+/** Lo que falta para poder hacerlo, cuando el servidor lo dice. */
+const DENIED: Record<string, string> = {
+  task_not_assigned:
+    "Esa tarea, o alguna que cambia con ella, no está asignada a ti: con un token solo cambias las tuyas. Pide que te la asignen en la web.",
+};
+
 function explained(data: PublicData): string | undefined {
   if (typeof data.reason !== "string") return undefined;
   if (data.reason === "task_invalid" && Array.isArray(data.fields)) {
@@ -93,7 +99,7 @@ export function fromReason(reason: string, scope?: string): CliError {
     EXIT.forbidden,
     reason === "scope_missing" && scope !== undefined
       ? `Tu token no tiene el scope ${scope}.`
-      : "No tienes permiso para hacer esto.",
+      : (DENIED[reason] ?? "No tienes permiso para hacer esto."),
     reason,
   );
 }

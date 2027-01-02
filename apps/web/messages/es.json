@@ -1398,7 +1398,7 @@
     "scopesInvalid": "Marca al menos un permiso.",
     "scopeHelp": {
       "read": "Leer tareas, tableros y proyectos",
-      "write": "Crear y cambiar tareas, tableros y proyectos",
+      "write": "Crear tareas, tableros y proyectos, y cambiar las tareas que tienes asignadas (todas, si eres owner o admin)",
       "pomodoro": "Usar las sesiones de foco: iniciarlas, sus estadísticas y sus ajustes"
     },
     "scope": {

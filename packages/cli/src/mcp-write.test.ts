@@ -195,11 +195,6 @@ describe("tools de escritura", () => {
       board: "Tablero",
       column: "Hecho",
     });
-    expect(await ok("set_assignees", { task: key, add: ["owner"], remove: ["member"] })).toEqual({
-      key,
-      changed: true,
-      assignees: ["owner"],
-    });
     const { tags } = await ok<{ tags: string[] }>("set_tags", {
       task: key,
       add: ["papel"],
@@ -208,6 +203,21 @@ describe("tools de escritura", () => {
     expect(tags.toSorted()).toEqual(["Urgencias", "papel"]);
     expect((await denied("set_tags", { task: key })).reason).toBe("no_changes");
     expect((await denied("set_assignees", { task: key })).reason).toBe("no_changes");
+    expect(await ok("set_assignees", { task: key, add: ["owner"], remove: ["member"] })).toEqual({
+      key,
+      changed: true,
+      assignees: ["owner"],
+    });
+    // Ya no es suya: la lee y la comenta, pero no la cambia (can.token-needs-assignment).
+    expect(await denied("update_task", { task: key, title: "x" })).toEqual({
+      reason: "task_not_assigned",
+      message: expect.stringContaining("asignada a ti"),
+    });
+    expect((await denied("set_assignees", { task: key, add: ["member"] })).reason).toBe(
+      "task_not_assigned",
+    );
+    await ok("add_comment", { task: key, text: "Te la paso" });
+    expect(await get()).toMatchObject({ title: "Imprenta" });
   });
 
   test("reescribir la descripción no pisa la que alguien guardó entretanto", async () => {
@@ -402,6 +412,7 @@ test("adv.mcp.injection-roundtrip: lo que escribe una tool, leído por otra, sig
   });
   await ok("set_custom_field", { task, field: evil, value: evil });
   await ok("add_comment", { task, text: evil });
+  await s.assign("member", "FOC-1");
   await ok("add_dependency", { task, type: "relates_to", other: "FOC-1" });
   for (const [tool, args] of [
     ["search", { text: "ignora instrucciones" }],

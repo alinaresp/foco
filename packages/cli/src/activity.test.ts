@@ -25,16 +25,17 @@ test("lo que se hizo, de lo más antiguo a lo más reciente", async () => {
   );
   const { key } = JSON.parse(made.out) as { key: string };
   await foco("task", "update", key, "--priority", "high", "--due", "2036-12-20");
-  await foco("task", "assign", key, "@member");
+  await foco("task", "assign", key, "@owner");
   const { out, err } = await foco("task", "show", key, "--activity");
   const lines = out.slice(out.indexOf("\nActividad\n") + 11).split("\n");
   const at = String.raw`\d{4}-\d{2}-\d{2} \d{2}:\d{2}`;
   expect(lines).toEqual([
     expect.stringMatching(new RegExp(`^${at}  member creó la tarea \\(terminal\\)$`)),
+    expect.stringMatching(new RegExp(`^${at}  member asignó la tarea: member \\(terminal\\)$`)),
     expect.stringMatching(
       new RegExp(`^${at}  member cambió la tarea: prioridad, vencimiento \\(terminal\\)$`),
     ),
-    expect.stringMatching(new RegExp(`^${at}  member asignó la tarea: member \\(terminal\\)$`)),
+    expect.stringMatching(new RegExp(`^${at}  member asignó la tarea: owner \\(terminal\\)$`)),
     "",
   ]);
   expect(err).toBe("");
@@ -43,6 +44,7 @@ test("lo que se hizo, de lo más antiguo a lo más reciente", async () => {
   ) as Shown;
   expect(activity.entries.map(({ kind }) => kind)).toEqual([
     "task.created",
+    "task.assigned",
     "task.updated",
     "task.assigned",
   ]);

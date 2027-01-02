@@ -16,7 +16,12 @@ import { eventActor } from "../../events/actor";
 import { columnIn, columnsOf } from "../../work/columns";
 import { lockBoard, resolveBoard, resolveProject } from "../../work/resolve";
 import { checkBlocked, type IfBlocked } from "../../work/dependencies";
-import { lockColumnPositions, lockSubtasks, writableTask } from "../../work/tasks";
+import {
+  authorizeSubtasks,
+  lockColumnPositions,
+  lockSubtasks,
+  writableTask,
+} from "../../work/tasks";
 import { writeUseCase } from "../define";
 
 export const transferTask = writeUseCase(
@@ -36,6 +41,8 @@ export const transferTask = writeUseCase(
     // Las subtareas, antes que nada del destino: así dos transferencias o un movimiento de una
     // subtarea no se cruzan con el turno de una columna (TRD D47).
     await lockSubtasks(tx, task.taskId);
+    // Todas: también las que están en la papelera cambian de tablero.
+    await authorizeSubtasks(tx, input.actor, task);
     const target = await resolveBoard(tx, input.boardId);
     if (target.workspaceId !== task.workspaceId) throw new NotFound("board");
     const project = await resolveProject(tx, target.projectId, "share");

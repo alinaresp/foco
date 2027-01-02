@@ -7,7 +7,7 @@ import { and, eq, isNull, or, sql } from "drizzle-orm";
 import type { Actor } from "../../auth/can";
 import { tasks } from "../../db/schema/work";
 import { eventActor } from "../../events/actor";
-import { lockSubtasks, writableTask } from "../../work/tasks";
+import { authorizeSubtasks, lockSubtasks, writableTask } from "../../work/tasks";
 import { NothingChanged, writeUseCase } from "../define";
 
 export const trashTask = writeUseCase(
@@ -24,6 +24,7 @@ export const trashTask = writeUseCase(
     const task = await writableTask(tx, input.actor, input.taskId, { allowTrashed: true });
     if (task.trashed) throw new NothingChanged({ subtasks: 0, trashedAt: null });
     await lockSubtasks(tx, task.taskId);
+    await authorizeSubtasks(tx, input.actor, task, isNull(tasks.deletedAt));
     // node-postgres y PGlite devuelven `rows`; el tipo genérico de Drizzle no lo sabe.
     const clock = (await tx.execute(sql`
       SELECT now::text AS at, extract(epoch FROM now)::text AS mark FROM clock_timestamp() AS now`)) as unknown as {

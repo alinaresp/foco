@@ -4,7 +4,9 @@
 // nunca repiten número y los números no dejan huecos salvo por una transacción deshecha.
 // Una subtarea vive en el tablero de su padre; un padre de otro tablero o workspace no existe para
 // el alta (idor.subtask-parent-from-other-board), y uno que ya es subtarea se rechaza
-// (tasks.subtask-single-level; el trigger de la base también lo impide).
+// (tasks.subtask-single-level; el trigger de la base también lo impide). Con un padre hace falta además
+// poder cambiarlo. Con un token queda asignada a quien la crea, si no se dice a quién: si no, no podría
+// seguir con ella (DP-40).
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { generateKeyBetween } from "fractional-indexing";
 import { type Actor, authorize } from "../../auth/can";
@@ -21,7 +23,10 @@ import {
   resolveBoard,
   resolveProject,
 } from "../../work/resolve";
-import { lockColumnPositions, resolveTask } from "../../work/tasks";
+import { changeAssignees } from "../../work/assignees";
+import { newTag } from "../../work/tags";
+import { attachTag, putTag } from "../../work/task-tags";
+import { lockColumnPositions, type ResolvedTask, resolveTask } from "../../work/tasks";
 import { watchTask } from "../../work/watchers";
 import { writeUseCase } from "../define";
 
@@ -32,15 +37,18 @@ export type CreateTaskInput = {
   columnId?: string | null;
   parentId?: string | null;
   title: string;
+  /** Sin decirlo, a nadie; con un token, a quien la crea. */
+  assigneeIds?: readonly string[];
+  tagIds?: readonly string[];
+  /** Nombres de tags que aún no existen: se crean con la tarea, o no se crea nada. */
+  newTags?: readonly string[];
 } & Omit<TaskFields, "title">;
 
 export const createTask = writeUseCase(
   "tasks.create",
-  async (
-    { tx, emit },
-    input: CreateTaskInput,
-  ): Promise<{ taskId: string; key: string; number: number }> => {
-    const { actor, boardId, columnId, parentId, ...fields } = input;
+  async (ctx, input: CreateTaskInput): Promise<{ taskId: string; key: string; number: number }> => {
+    const { tx, emit } = ctx;
+    const { actor, boardId, columnId, parentId, assigneeIds, tagIds, newTags, ...fields } = input;
     // Los datos se validan antes de tomar bloqueos: una entrada enorme no los retiene.
     const parsed = taskFields.safeParse(fields);
     if (!parsed.success) {
@@ -77,6 +85,7 @@ export const createTask = writeUseCase(
       // bloqueo a otro con una transferencia esperando sería un interbloqueo (TRD D47).
       const found = await resolveTask(tx, seen.taskId, "no key update");
       if (found.boardId !== board.boardId) throw new NotFound("task");
+      await authorize(tx, actor, "task.write", found);
       if (found.trashed) throw new Conflict("task_trashed");
       if (found.parentTaskId !== null) throw new Invalid("parent_is_subtask", ["parentId"]);
       parent = found.taskId;
@@ -150,6 +159,28 @@ export const createTask = writeUseCase(
         position,
       },
     });
+    const created: ResolvedTask = {
+      kind: "task",
+      workspaceId: project.workspaceId,
+      projectId: project.projectId,
+      taskId: row!.id,
+      parentTaskId: parent,
+      boardId: board.boardId,
+      columnId: column.id,
+      trashed: false,
+      title: values.title,
+      position,
+    };
+    const people = assigneeIds ?? (actor.via === "token" ? [actor.userId] : []);
+    if (people.length > 0) await changeAssignees(ctx, actor, created, { add: people, remove: [] });
+    for (const tagId of new Set(tagIds?.map((id) => id.toLowerCase()))) {
+      await putTag(ctx, actor, created, tagId);
+    }
+    for (const name of newTags ?? []) {
+      // Lo acaba de crear: para ponerlo no hace falta poder leer los del workspace.
+      const tag = await newTag(ctx, actor, project.workspaceId, name);
+      await attachTag(ctx, actor, created, tag);
+    }
     return { taskId: row!.id, key, number };
   },
 );

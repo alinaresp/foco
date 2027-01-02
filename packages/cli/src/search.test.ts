@@ -144,6 +144,7 @@ test("notificaciones: verlas y marcarlas leídas, solo las propias", async () =>
 
 test("poner el valor de un campo según su tipo, y vaciarlo", async () => {
   const { foco, call, data } = await connected("member");
+  await s.assign("member", "FOC-1");
   const projectId = s.world.resources.project;
   for (const field of [
     { name: "Coste a=b", type: "number" },

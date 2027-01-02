@@ -149,6 +149,7 @@ const plain = (): Values => ({
   slug: "foco",
   title: "Escrito por un guest",
   name: "Escrito por un guest",
+  newTag: "Escrito por un guest",
   text: "equipo",
   bodyMd: "Escrito por un guest",
   changes: { title: "Escrito por un guest" },

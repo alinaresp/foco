@@ -33,7 +33,7 @@ import {
   sessionProcedure,
   writeProcedure,
 } from "../trpc";
-import { given, id, lineInput, taskFieldsInput } from "./inputs";
+import { given, id, lineInput, shortText, taskFieldsInput } from "./inputs";
 
 const task = z.strictObject({ taskId: id });
 const taskTag = task.extend({ tagId: id });
@@ -89,6 +89,9 @@ export const tasksRouter = router({
         columnId: id.nullable().optional(),
         parentId: id.nullable().optional(),
         title: lineInput,
+        assigneeIds: z.array(id).max(100).optional(),
+        tagIds: z.array(id).max(100).optional(),
+        newTags: z.array(shortText).max(100).optional(),
       }),
     )
     .mutation(({ ctx, input }) =>
@@ -162,7 +165,7 @@ export const tasksRouter = router({
     ),
 
   addTag: writeProcedure
-    .input(taskTag)
+    .input(z.union([taskTag, z.strictObject({ taskId: id, newTag: shortText })]))
     .mutation(({ ctx, input }) => addTag(ctx.services.db, { actor: ctx.actor, ...given(input) })),
 
   removeTag: writeProcedure

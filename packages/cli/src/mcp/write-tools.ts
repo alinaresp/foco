@@ -65,7 +65,7 @@ export function writeTools(add: AddTool): void {
       start: day.optional().describe("Inicio: 2027-01-31 o 2027-01-31T09:00."),
       due: day.optional().describe("Vencimiento, con el mismo formato."),
       estimate_minutes: estimate.optional().describe("Estimación en minutos."),
-      assign: refs("Nombres de usuario a quienes se asigna."),
+      assign: refs("Nombres de usuario a quienes se asigna. Sin ninguno, a la cuenta."),
       tags: refs("Tags que se ponen; los que no existan se crean."),
     },
     run: (session, args) =>

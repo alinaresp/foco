@@ -10,7 +10,14 @@ import type { Actor } from "../../auth/can";
 import { columns, tasks } from "../../db/schema/work";
 import { Conflict } from "../../errors";
 import { eventActor } from "../../events/actor";
-import { lockColumnPositions, lockSubtasks, resolveTask, writableTask } from "../../work/tasks";
+import {
+  authorizeSubtasks,
+  lockColumnPositions,
+  lockSubtasks,
+  resolveTask,
+  trashedWith,
+  writableTask,
+} from "../../work/tasks";
 import { requireSameTrashing } from "../../work/trashing";
 import { NothingChanged, writeUseCase } from "../define";
 
@@ -37,6 +44,8 @@ export const restoreTask = writeUseCase(
       if (parent.trashed) throw new Conflict("parent_trashed");
     }
     await lockSubtasks(tx, task.taskId);
+    const together = trashedWith(task.taskId);
+    await authorizeSubtasks(tx, input.actor, task, together);
 
     let columnId = task.columnId;
     let position = task.position;
@@ -68,12 +77,7 @@ export const restoreTask = writeUseCase(
     const back = await tx
       .update(tasks)
       .set({ deletedAt: null, columnId: sql`coalesce(${tasks.columnId}, ${columnId}::uuid)` })
-      .where(
-        and(
-          eq(tasks.parentId, task.taskId),
-          sql`${tasks.deletedAt} = (SELECT deleted_at FROM tasks WHERE id = ${task.taskId})`,
-        ),
-      )
+      .where(and(eq(tasks.parentId, task.taskId), together))
       .returning({ id: tasks.id });
     await tx
       .update(tasks)

@@ -99,11 +99,22 @@ export async function setUp(options: { db?: TestDb; unlimited?: boolean } = {}) 
     return { ...made, value, tokenId: token.tokenId };
   }
 
+  /** Asigna tareas de FOC ya creadas: con un token, member y guest solo cambian las suyas. */
+  async function assign(who: keyof World["people"], ...keys: string[]) {
+    for (const key of keys) {
+      await db.execute(`INSERT INTO task_assignees (task_id, user_id)
+        SELECT id, '${world.people[who]}' FROM tasks
+        WHERE workspace_id = '${world.workspaces.foc}' AND number = ${Number(key.slice(4))}
+        ON CONFLICT DO NOTHING`);
+    }
+  }
+
   return {
     db,
     world,
     handler,
     issue,
+    assign,
     machine,
     loggedIn,
     tearDown: async () => {

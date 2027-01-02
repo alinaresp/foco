@@ -247,6 +247,7 @@ describe("transferir tarea", () => {
       columnId: tablero.columns.not_started,
       title: "Por token",
     });
+    await db.insert(taskAssignees).values({ taskId: t.id, userId: world.people.member });
     const actor = { ...token(world.people.member), scopes: ["write"] } as Actor;
     await transferTask(db, { actor, taskId: t.id, boardId: world.work.boards.interno.boardId });
     expect((await row(t.id)).boardId).toBe(world.work.boards.interno.boardId);

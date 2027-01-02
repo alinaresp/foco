@@ -483,7 +483,12 @@ describe("scopes", () => {
     const both = await issue(world.people.member, ["read", "write"]);
     const only = await issue(world.people.member, ["write"]);
     const { member } = world.people;
-    await call("tasks.setAssignees", { taskId, userIds: [member] }, cli(both));
+    // Se la asigna quien puede con cualquiera: la cuenta del token no puede dársela (DP-40).
+    const assign = { taskId, userIds: [member] };
+    const denied = await call("tasks.setAssignees", assign, cli(both));
+    expect([denied.status, denied.reason]).toEqual([403, "task_not_assigned"]);
+    const owner = await issue(world.people.owner);
+    expect((await call("tasks.setAssignees", assign, cli(owner))).status).toBe(200);
     const { title } = (await call("tasks.get", { taskId }, cli(both))).data as { title: string };
     expect(title.length).toBeGreaterThan(0);
     expect((await call("tasks.get", { taskId }, cli(only))).status).toBe(403);

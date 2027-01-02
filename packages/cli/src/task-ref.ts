@@ -38,7 +38,7 @@ export async function editable(
     if (!token.scopes.includes("write")) throw fromReason("scope_missing", "write");
     if (found.trashed) throw fromReason("task_trashed");
     if (found.archived) throw fromReason("project_archived");
-    throw fromReason("forbidden");
+    throw fromReason(found.needsAssignment ? "task_not_assigned" : "forbidden");
   }
   return { session, found };
 }
