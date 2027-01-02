@@ -1,5 +1,7 @@
 // Better Auth de tests: la instancia real de `createAuth` sobre PGlite, con un buzón en memoria y un
 // cliente HTTP que llama a `auth.handler` como lo haría el navegador (origen, IP y cookies).
+import { randomBytes } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
 import pino from "pino";
 import {
   createAuth,
@@ -8,6 +10,7 @@ import {
   type AuthDeps,
 } from "../src/auth/better-auth";
 import type { Db } from "../src/db/client";
+import { invitation, member, organization, user } from "../src/db/schema/auth";
 
 export const APP_URL = "http://foco.test";
 /** Token del enlace de recuperación: la página `/recuperar?token=…` de la web. */
@@ -59,6 +62,44 @@ export interface SentMail {
   kind: "verify" | "reset";
   to: string;
   url: string;
+}
+
+/** Da de alta con una invitación de verdad, como cualquiera que no sea la primera cuenta (DP-39). El
+ * workspace que invita dura lo que el alta: la cuenta queda sin él, y quien invita no se ve. */
+export async function whileInvited<T>(db: Db, email: string, run: () => Promise<T>): Promise<T> {
+  const mark = randomBytes(6).toString("hex");
+  // Una clave son solo letras.
+  const key = Array.from(mark.slice(0, 5), (digit) => "ABCDEFGHIJKLMNOP"[parseInt(digit, 16)]).join(
+    "",
+  );
+  const host = await db.transaction(async (tx) => {
+    const [inviter] = await tx
+      .insert(user)
+      .values({ name: "Invita", email: `${mark}@invita.test`, handle: `invita_${mark}` })
+      .returning({ id: user.id });
+    const [org] = await tx
+      .insert(organization)
+      .values({ name: "Invita", slug: `invita-${mark}`, key })
+      .returning({ id: organization.id });
+    await tx.insert(member).values({ organizationId: org!.id, userId: inviter!.id, role: "owner" });
+    await tx.insert(invitation).values({
+      organizationId: org!.id,
+      email: email.toLowerCase(),
+      role: "member",
+      status: "pending",
+      inviterId: inviter!.id,
+      expiresAt: sql`now() + interval '1 hour'`,
+    });
+    return { userId: inviter!.id, workspaceId: org!.id };
+  });
+  try {
+    return await run();
+  } finally {
+    await db.transaction(async (tx) => {
+      await tx.delete(organization).where(eq(organization.id, host.workspaceId));
+      await tx.delete(user).where(eq(user.id, host.userId));
+    });
+  }
 }
 
 let ipCounter = 0;
@@ -139,7 +180,8 @@ export function createTestAuth(
     return { status: response.status, body, text, cookies, headers: response.headers };
   }
 
-  const signUp = async (email: string, extra: Record<string, unknown> = {}) => {
+  /** El alta tal cual, sin invitar a nadie. */
+  const signUpAlone = async (email: string, extra: Record<string, unknown> = {}) => {
     const result = await call("/sign-up/email", {
       body: {
         name: "Persona de prueba",
@@ -153,6 +195,12 @@ export function createTestAuth(
     if (result.status === 200) signupCookies.set(email.toLowerCase(), result.cookies);
     return result;
   };
+
+  /** El alta de un email de `signupEmails`, con su invitación; el resto, tal cual. */
+  const signUp = (email: string, extra: Record<string, unknown> = {}) =>
+    signupEmails.includes(email)
+      ? whileInvited(db, email, () => signUpAlone(email, extra))
+      : signUpAlone(email, extra);
 
   /**
    * Abre el último enlace de verificación enviado a `email`; devuelve las cookies de la sesión. Por
@@ -194,7 +242,7 @@ export function createTestAuth(
     return result.cookies;
   }
 
-  return { auth, mails, call, signUp, verify, signIn, signedIn };
+  return { auth, mails, call, signUp, signUpAlone, verify, signIn, signedIn };
 }
 
 /** Restablece la contraseña con el enlace del buzón, como quien la olvidó. Devuelve el estado HTTP. */

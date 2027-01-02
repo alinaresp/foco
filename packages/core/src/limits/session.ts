@@ -10,8 +10,8 @@ export const SESSION_RATE_LIMIT = { points: 600, durationSeconds: 60 } as const;
  * intento más de esa IP llega a la base (F2-T09). */
 export const INVALID_TOKEN_RATE_LIMIT = { points: 20, durationSeconds: 60 } as const;
 
-/** 60 lecturas sin sesión por minuto e IP: la vista previa de una invitación es lo único de la API
- * que contesta a cualquiera (adv.invite.preview-rate-limit). */
+/** 60 lecturas sin sesión por minuto e IP, entre la vista previa de una invitación y si se puede crear
+ * la primera cuenta: lo único de la API que contesta a cualquiera (adv.invite.preview-rate-limit). */
 export const PUBLIC_READ_RATE_LIMIT = { points: 60, durationSeconds: 60 } as const;
 
 /** 40 invitaciones o reenvíos por hora y cuenta: cada uno manda un email (adv.invite.email-flood). */

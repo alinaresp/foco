@@ -24,10 +24,12 @@ import {
   resetPassword,
   resetTokenOf,
   STRONG_PASSWORD,
+  whileInvited,
 } from "../../test/auth";
 import { session as sessionActor } from "../../test/invitations";
 import { issueToken } from "../../test/tokens";
 import { verifyToken } from "../tokens/verify";
+import { signUpOpen } from "../usecases/accounts/sign-up-open";
 import {
   AUTH_BASE_PATH,
   HANDLE_AVAILABLE_PATH,
@@ -220,6 +222,43 @@ describe("auth.signup-not-in-allowlist", () => {
   });
 });
 
+describe("auth.signup-closes-after-first-account", () => {
+  test("un email de la lista entra solo mientras nadie ha confirmado el suyo; después, invitado", async () => {
+    const own = await createTestDb();
+    try {
+      const LISTED = ["primera@foco.test", "segunda@foco.test", "tercera@foco.test"] as const;
+      const fresh = createTestAuth(own, LISTED);
+      const exists = async (email: string) =>
+        (await own.select({ id: user.id }).from(user).where(eq(user.email, email))).length === 1;
+      const open = () => signUpOpen(own, { signupEmails: LISTED });
+
+      // Recién instalada: solo los de la lista, y una cuenta sin confirmar aún no la cierra.
+      expect(await open()).toEqual({ open: true });
+      expect(await signUpOpen(own, { signupEmails: [] })).toEqual({ open: false });
+      expect((await fresh.signUpAlone("intruso@fuera.test")).status).toBe(200);
+      expect(await exists("intruso@fuera.test")).toBe(false);
+      const first = await fresh.signUpAlone(LISTED[0]);
+      expect(await exists(LISTED[0])).toBe(true);
+      expect(await open()).toEqual({ open: true });
+      await fresh.verify(LISTED[0]);
+      expect(await open()).toEqual({ open: false });
+
+      // Cerrada: estar en la lista ya no basta, y la respuesta no lo cuenta.
+      const late = await fresh.signUpAlone("SEGUNDA@foco.test", { handle: "segunda" });
+      expect([late.status, late.text]).toEqual([first.status, first.text]);
+      expect(cookieNames(late.cookies)).toEqual(cookieNames(first.cookies));
+      expect(await exists(LISTED[1])).toBe(false);
+      expect(fresh.mails.some((mail) => mail.to === LISTED[1])).toBe(false);
+
+      // Invitada, sí; y la que ya existía sigue entrando.
+      await fresh.signedIn(LISTED[2]);
+      expect((await fresh.signIn(LISTED[0])).status).toBe(200);
+    } finally {
+      await own.close();
+    }
+  });
+});
+
 describe("auth.sign-up-no-email-enumeration", () => {
   test("registrar un email existente responde igual que uno nuevo", async () => {
     const fresh = await t.signUp("carla@foco.test", { handle: "carla" });
@@ -383,10 +422,9 @@ describe("auth.signup-password-needs-mailbox", () => {
   test("fila 36: con la cookie del alta en la petición, el alta real y la simulada dejan la misma", async () => {
     const email = "yago@foco.test";
     const prior = `${signupCookieName(email)}=${proofValue()}`;
-    const real = await t.call("/sign-up/email", {
-      cookies: [prior],
-      body: signUpBody(email, "yago"),
-    });
+    const real = await whileInvited(db, email, () =>
+      t.call("/sign-up/email", { cookies: [prior], body: signUpBody(email, "yago") }),
+    );
     const simulated = await t.call("/sign-up/email", {
       cookies: [prior],
       body: signUpBody(email, "yago_bis"),
@@ -408,7 +446,7 @@ describe("auth.signup-password-needs-mailbox", () => {
         body: signUpBody(email, handle),
       });
     // Ninguno lleva aún la cookie del otro: el segundo es la respuesta simulada que llega después.
-    const first = await send("zoe");
+    const first = await whileInvited(db, email, () => send("zoe"));
     const second = await send("zoe_bis");
     expect(first.cookies).toEqual([`${signupCookieName(email)}=${proof}`]);
     expect(second.cookies).toEqual(first.cookies);

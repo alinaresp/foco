@@ -93,6 +93,8 @@ describe("adv.invite.preview-rate-limit", () => {
     await expect(page.invitations.preview(input)).rejects.toMatchObject({
       code: "TOO_MANY_REQUESTS",
     });
+    // Y lo otro que contesta a cualquiera, del mismo cupo.
+    await expect(page.session.signUpOpen()).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
 
     const paths = Array.from({ length: 8 }, () => "invitations.preview").join(",");
     const inputs = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [i, input]));

@@ -89,12 +89,12 @@ test("web.error-pages: si lo que falla es el marco, sale el último recurso, con
 }) => {
   // El tema lo pone el marco: sin esto, revienta al arrancar en el navegador.
   await page.addInitScript(() => {
-    if (window.location.pathname !== "/registro") return;
+    if (window.location.pathname !== "/recuperar") return;
     window.matchMedia = () => {
       throw new Error("roto a propósito");
     };
   });
-  await page.goto("/registro");
+  await page.goto("/recuperar");
   await expect(page.getByRole("heading", { name: "Algo ha fallado" })).toBeVisible();
   await expect(page.getByLabel("Email")).toHaveCount(0);
   await check(page, "último recurso");

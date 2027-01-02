@@ -2,6 +2,7 @@
 // formulario de registro) y lectura del buzón de desarrollo.
 import { expect, type Page } from "@playwright/test";
 import { E2E_PASSWORD, WEB_URL } from "./env";
+import { whileInvited } from "./invited";
 
 /** Una zona horaria donde ahora son las doce y pico: lo que se cuenta por días no cambia de día a mitad
  * de una prueba. En `Etc/GMT` el signo va al revés: `Etc/GMT-3` va tres horas por delante de UTC. */
@@ -10,13 +11,24 @@ export function noonZone(now = new Date()): string {
   return ahead === 0 ? "UTC" : `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
 }
 
-export async function signUp(page: Page, email: string, timezone = "Europe/Madrid"): Promise<void> {
+/** El alta tal cual, sin invitar a nadie; devuelve lo que contesta. */
+export async function signUpAlone(
+  page: Page,
+  email: string,
+  timezone = "Europe/Madrid",
+): Promise<string> {
   const handle = email.split("@")[0]!;
   const response = await page.request.post("/api/auth/sign-up/email", {
     headers: { origin: WEB_URL },
     data: { name: handle, email, password: E2E_PASSWORD, handle, timezone },
   });
   expect(response.status()).toBe(200);
+  return response.text();
+}
+
+/** Alta de alguien a quien se ha invitado. */
+export async function signUp(page: Page, email: string, timezone?: string): Promise<void> {
+  await whileInvited(email, () => signUpAlone(page, email, timezone));
 }
 
 export async function signIn(page: Page, email: string): Promise<number> {

@@ -140,6 +140,7 @@ const OWN = new Set([
   "focus.updateSettings",
   "invitations.preview",
   "notifications.list",
+  "session.signUpOpen",
   "tokens.current",
   "workspaces.list",
 ]);

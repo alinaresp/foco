@@ -57,6 +57,7 @@ export { deleteWorkspace } from "./usecases/workspaces/delete";
 export { transferOwnership } from "./usecases/workspaces/transfer-ownership";
 export { listMembers } from "./usecases/members/list";
 export type { PeopleList } from "./usecases/members/list";
+export { signUpOpen } from "./usecases/accounts/sign-up-open";
 export { removeMember } from "./usecases/members/remove";
 export { leaveWorkspace } from "./usecases/members/leave";
 export { changeMemberRole } from "./usecases/members/change-role";

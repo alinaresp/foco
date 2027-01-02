@@ -339,8 +339,9 @@ const OPEN: Record<Scope, string[]> = {
   ],
 };
 
-/** Sin actor: la vista previa de una invitación, para quien tiene su enlace. */
-const PUBLIC = ["invitations.preview"];
+/** Sin actor: la vista previa de una invitación, para quien tiene su enlace, y si se puede crear la
+ * primera cuenta. */
+const PUBLIC = ["invitations.preview", "session.signUpOpen"];
 
 describe("scopes", () => {
   const paths = () =>

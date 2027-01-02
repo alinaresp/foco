@@ -209,6 +209,11 @@ describe("invitaciones por la API", () => {
     expect(res.logs).not.toContain("fallo@foco.test");
   });
 
+  test("si se puede crear la primera cuenta se dice sin sesión, y con cuentas es que no", async () => {
+    const answer = await call("session.signUpOpen", { method: "GET", input: undefined });
+    expect([answer.status, answer.body.result?.data]).toEqual([200, { open: false }]);
+  });
+
   test("ver una invitación: sin sesión, sus datos; con otra cuenta, solo que es de otra", async () => {
     const input = { invitationId: world.invitations.outsiderToFoc };
     const anonymous = await call("invitations.preview", { method: "GET", input });

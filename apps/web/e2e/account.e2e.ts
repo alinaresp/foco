@@ -1,8 +1,9 @@
 // Registro y entrada (FLUJO §1): alta sin enumeración, registro limitado, handle en vivo y la
 // entrada con sus respuestas.
-import { linkFromMailbox, sessionEmail, signUp } from "./support/account";
+import { linkFromMailbox, sessionEmail, signUp, signUpAlone } from "./support/account";
 import { E2E_PASSWORD, OUTSIDER_EMAIL, WEB_URL } from "./support/env";
-import { signUpWithForm } from "./support/sign-up-form";
+import { signUpFirst, signUpWithForm } from "./support/sign-up-form";
+import { emptyDatabase } from "./support/sql";
 import { expect, test } from "./support/test";
 import { textOutsideCatalog } from "./support/visible-text";
 
@@ -46,8 +47,12 @@ test.describe("auth.signup-proof-per-browser", () => {
     const other = await page.context().newPage();
     // Las dos envían a la vez, sin prueba guardada aún en el navegador.
     const [first, second] = await Promise.all([
-      signUpWithForm(page, { name: "Pestaña Uno", email: OUTSIDER_EMAIL }),
-      signUpWithForm(other, { name: "Pestaña Dos", handle: "pestana_dos", email: OUTSIDER_EMAIL }),
+      signUpWithForm(page, { name: "Pestaña Uno", email: "pestanas@foco.test" }),
+      signUpWithForm(other, {
+        name: "Pestaña Dos",
+        handle: "pestana_dos",
+        email: "pestanas@foco.test",
+      }),
     ]);
     const proof = async (response: typeof first) =>
       (await response.request().allHeaders())["x-foco-signup-proof"];
@@ -57,30 +62,54 @@ test.describe("auth.signup-proof-per-browser", () => {
   });
 });
 
-test.describe("auth.signup-not-in-allowlist", () => {
-  test("un email sin permiso ve lo mismo, no recibe nada y no puede entrar", async ({ page }) => {
-    const response = await signUpWithForm(page, { name: "De Fuera", email: OUTSIDER_EMAIL });
-    expect(response.status()).toBe(200);
-    expect(await response.text()).toBe(JSON.stringify({ status: true }));
-    await expect(page.getByText(SENT, { exact: false })).toBeVisible();
+/** La instalación recién hecha: es cuando se puede crear una cuenta sin que nadie invite. Los E2E van de
+ * uno en uno y cada prueba usa cuentas propias. */
+const startOver = () => emptyDatabase();
 
-    await page.goto("/dev/buzon");
-    await expect(
-      page.getByTestId("mail-to").getByText(OUTSIDER_EMAIL, { exact: true }),
-    ).toHaveCount(0);
-
+test.describe("auth.signup-closes-after-first-account", () => {
+  test("la primera cuenta se crea en /registro; después solo entra quien fue invitado", async ({
+    page,
+    browser,
+  }) => {
+    startOver();
     await page.goto("/entrar");
-    await page.getByLabel("Email").fill(OUTSIDER_EMAIL);
-    await page.getByLabel("Contraseña").fill(E2E_PASSWORD);
-    await page.getByRole("button", { name: "Entrar" }).click();
-    await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-      "Email o contraseña incorrectos.",
-    );
-    expect(await sessionEmail(page)).toBeNull();
+    await page.getByRole("link", { name: "Crear cuenta" }).click();
+    await page.waitForURL("**/registro");
+    const first = await signUpFirst(page, { name: "Fundadora", email: "fundadora@foco.test" });
+    expect(first.status()).toBe(200);
+    const reply = await first.text();
+    await expect(page.getByText(SENT, { exact: false })).toBeVisible();
+    await page.goto(await linkFromMailbox(page, "fundadora@foco.test", "/verificar?token="));
+    await page.getByRole("button", { name: "Confirmar mi email" }).click();
+    await page.waitForURL("**/w/nuevo");
+
+    // Cerrada: ni página ni enlace, y el alta contesta lo mismo esté o no el email en la lista.
+    const other = await browser.newPage();
+    expect((await other.goto("/registro"))?.status()).toBe(404);
+    expect(await textOutsideCatalog(other)).toEqual([]);
+    await other.goto("/entrar");
+    await expect(other.getByRole("button", { name: "Entrar" })).toBeVisible();
+    await expect(other.getByRole("link", { name: "Crear cuenta" })).toHaveCount(0);
+    for (const email of ["tardia@foco.test", OUTSIDER_EMAIL]) {
+      expect(await signUpAlone(other, email)).toBe(reply);
+      await other.goto("/dev/buzon");
+      await expect(other.getByTestId("mail-to").getByText(email, { exact: true })).toHaveCount(0);
+      await other.goto("/entrar");
+      await other.getByLabel("Email").fill(email);
+      await other.getByLabel("Contraseña").fill(E2E_PASSWORD);
+      await other.getByRole("button", { name: "Entrar" }).click();
+      await expect(other.getByRole("main").getByRole("alert")).toHaveText(
+        "Email o contraseña incorrectos.",
+      );
+      expect(await sessionEmail(other)).toBeNull();
+    }
+    await other.close();
   });
 });
 
 test.describe("registro: handle", () => {
+  test.beforeEach(startOver);
+
   test("se sugiere desde el nombre y dice si está libre o en uso", async ({ page }) => {
     await signUp(page, "pablo@foco.test");
     await page.goto("/registro");
@@ -137,6 +166,7 @@ test.describe("registro: handle", () => {
 
 test.describe("formularios sin JavaScript", () => {
   test.use({ javaScriptEnabled: false });
+  test.beforeEach(startOver);
 
   test("no se envían: nada de credenciales en la URL", async ({ page }) => {
     for (const path of ["/entrar", "/registro"]) {
@@ -157,8 +187,7 @@ test.describe("entrar", () => {
   test("sin verificar: lo dice y deja reenviar; verificada: entra y vuelve a `volver`", async ({
     page,
   }) => {
-    const response = await signUpWithForm(page, { name: "Sara Luz", email: "sara@foco.test" });
-    expect(response.status()).toBe(200);
+    await signUp(page, "sara@foco.test");
 
     await page.goto("/entrar?volver=%2Fw%2Festudio%3Fpestana%3Dx");
     await page.getByLabel("Email").fill("sara@foco.test");

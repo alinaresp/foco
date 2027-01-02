@@ -4,10 +4,11 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium } from "@playwright/test";
+import { chromium, type Cookie, type TestInfo } from "@playwright/test";
 import { mutate } from "./support/api";
 import { setUpBoard } from "./support/board";
 import { WEB_URL } from "./support/env";
+import { emptyDatabase } from "./support/sql";
 import { expect, test } from "./support/test";
 
 const MIN_SCORE = 0.95;
@@ -25,6 +26,80 @@ function lhci(command: string, cwd: string): Promise<{ code: number | null; outp
   });
 }
 
+interface Group {
+  name: string;
+  cookies: Cookie[];
+  paths: string[];
+}
+
+/** Abre las pantallas en su propio Chrome, con esas cookies, y exige la nota en cada una. */
+async function audit({ name, cookies, paths }: Group, testInfo: TestInfo): Promise<void> {
+  const cwd = testInfo.outputPath(name);
+  mkdirSync(cwd, { recursive: true });
+  // La sesión va en las cookies del navegador y no como cabecera: así las renueva como cualquiera.
+  const profile = mkdtempSync(join(tmpdir(), "foco-lighthouse-"));
+  const chrome = await chromium.launchPersistentContext(profile, {
+    channel: "chromium",
+    args: ["--remote-debugging-port=0"],
+  });
+  await chrome.addCookies(cookies);
+  const port = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]);
+  writeFileSync(
+    join(cwd, "lighthouserc.json"),
+    JSON.stringify({
+      ci: {
+        collect: {
+          url: paths.map((path) => `${WEB_URL}${path}`),
+          numberOfRuns: 1,
+          chromePath: chromium.executablePath(),
+          settings: {
+            onlyCategories: ["accessibility"],
+            // Solo se mira la accesibilidad: sin simular una red lenta.
+            throttlingMethod: "provided",
+            // Un móvil de 412 px, alto para que quepa la página: un control a medias bajo la barra
+            // inferior no es un control pequeño.
+            screenEmulation: { mobile: true, width: 412, height: 3000, deviceScaleFactor: 1 },
+            port,
+          },
+        },
+        assert: {
+          assertions: { "categories:accessibility": ["error", { minScore: MIN_SCORE }] },
+        },
+      },
+    }),
+  );
+  const collected = await lhci("collect", cwd);
+  await chrome.close();
+  rmSync(profile, { recursive: true, force: true });
+  expect(collected.code, collected.output).toBe(0);
+  // Cada informe es de la pantalla pedida, no de «Entrar» ni de un error.
+  const reports = readdirSync(join(cwd, ".lighthouseci"))
+    .filter((file) => /^lhr-.*\.json$/.test(file))
+    .map(
+      (file) =>
+        JSON.parse(readFileSync(join(cwd, ".lighthouseci", file), "utf8")) as {
+          finalDisplayedUrl: string;
+          categories: { accessibility: { score: number | null } };
+        },
+    );
+  expect(reports.map((report) => report.finalDisplayedUrl.replace(WEB_URL, "")).sort()).toEqual(
+    [...paths].sort(),
+  );
+  const asserted = await lhci("assert", cwd);
+  expect(asserted.code, asserted.output).toBe(0);
+  for (const report of reports) {
+    console.log(
+      `${report.finalDisplayedUrl.replace(WEB_URL, "")}: ${report.categories.accessibility.score}`,
+    );
+  }
+}
+
+test("a11y.lighthouse: 95 o más en crear la primera cuenta, que solo existe sin ninguna", async ({}, testInfo) => {
+  test.setTimeout(120_000);
+  emptyDatabase();
+  await audit({ name: "primera-cuenta", cookies: [], paths: ["/registro"] }, testInfo);
+});
+
 test("a11y.lighthouse: 95 o más en accesibilidad en las pantallas con y sin sesión", async ({
   page,
 }, testInfo) => {
@@ -38,11 +113,11 @@ test("a11y.lighthouse: 95 o más en accesibilidad en las pantallas con y sin ses
   });
   const settings = `/w/${slug}/ajustes`;
   // Cada grupo, en su propio Chrome y de dos en dos: cuatro a la vez no caben en un equipo con poca memoria.
-  const groups = [
+  const groups: Group[] = [
     {
       name: "sin-sesion",
       cookies: [],
-      paths: ["/entrar", "/registro", "/recuperar", "/verificar", `/invitacion/${invitationId}`],
+      paths: ["/entrar", "/recuperar", "/verificar", `/invitacion/${invitationId}`],
     },
     {
       name: "tablero",
@@ -78,70 +153,10 @@ test("a11y.lighthouse: 95 o más en accesibilidad en las pantallas con y sin ses
       ],
     },
   ];
-  const audit = async ({ name, cookies, paths }: (typeof groups)[number]) => {
-    const cwd = testInfo.outputPath(name);
-    mkdirSync(cwd, { recursive: true });
-    // La sesión va en las cookies del navegador y no como cabecera: así las renueva como cualquiera.
-    const profile = mkdtempSync(join(tmpdir(), "foco-lighthouse-"));
-    const chrome = await chromium.launchPersistentContext(profile, {
-      channel: "chromium",
-      args: ["--remote-debugging-port=0"],
-    });
-    await chrome.addCookies(cookies);
-    const port = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]);
-    writeFileSync(
-      join(cwd, "lighthouserc.json"),
-      JSON.stringify({
-        ci: {
-          collect: {
-            url: paths.map((path) => `${WEB_URL}${path}`),
-            numberOfRuns: 1,
-            chromePath: chromium.executablePath(),
-            settings: {
-              onlyCategories: ["accessibility"],
-              // Solo se mira la accesibilidad: sin simular una red lenta.
-              throttlingMethod: "provided",
-              // Un móvil de 412 px, alto para que quepa la página: un control a medias bajo la barra
-              // inferior no es un control pequeño.
-              screenEmulation: { mobile: true, width: 412, height: 3000, deviceScaleFactor: 1 },
-              port,
-            },
-          },
-          assert: {
-            assertions: { "categories:accessibility": ["error", { minScore: MIN_SCORE }] },
-          },
-        },
-      }),
-    );
-    const collected = await lhci("collect", cwd);
-    await chrome.close();
-    rmSync(profile, { recursive: true, force: true });
-    expect(collected.code, collected.output).toBe(0);
-    // Cada informe es de la pantalla pedida, no de «Entrar» ni de un error.
-    const reports = readdirSync(join(cwd, ".lighthouseci"))
-      .filter((file) => /^lhr-.*\.json$/.test(file))
-      .map(
-        (file) =>
-          JSON.parse(readFileSync(join(cwd, ".lighthouseci", file), "utf8")) as {
-            finalDisplayedUrl: string;
-            categories: { accessibility: { score: number | null } };
-          },
-      );
-    expect(reports.map((report) => report.finalDisplayedUrl.replace(WEB_URL, "")).sort()).toEqual(
-      [...paths].sort(),
-    );
-    const asserted = await lhci("assert", cwd);
-    expect(asserted.code, asserted.output).toBe(0);
-    for (const report of reports) {
-      console.log(
-        `${report.finalDisplayedUrl.replace(WEB_URL, "")}: ${report.categories.accessibility.score}`,
-      );
-    }
-  };
   const pending = [...groups];
   const auditNext = async () => {
     for (let group = pending.shift(); group !== undefined; group = pending.shift()) {
-      await audit(group);
+      await audit(group, testInfo);
     }
   };
   await Promise.all([auditNext(), auditNext()]);

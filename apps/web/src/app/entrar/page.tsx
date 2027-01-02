@@ -1,6 +1,8 @@
+import { isPublicError } from "@foco/api";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { safeReturnPath } from "../../components/account/return-path";
+import { loadFromApi } from "../../server/api";
 import { SignInForm } from "./sign-in-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -15,5 +17,17 @@ export default async function SignInPage({
 }) {
   const params = await searchParams;
   const volver = params["volver"];
-  return <SignInForm returnPath={safeReturnPath(typeof volver === "string" ? volver : null)} />;
+  const { open } = await loadFromApi((api) =>
+    api.session.signUpOpen().catch((error: unknown) => {
+      // Gastado el cupo de su red, que al menos pueda entrar: lo único que falta es el enlace al alta.
+      if (isPublicError(error) && error.code === "TOO_MANY_REQUESTS") return { open: false };
+      throw error;
+    }),
+  );
+  return (
+    <SignInForm
+      returnPath={safeReturnPath(typeof volver === "string" ? volver : null)}
+      signUp={open}
+    />
+  );
 }

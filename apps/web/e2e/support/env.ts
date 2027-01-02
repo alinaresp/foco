@@ -10,7 +10,8 @@ export const SERVER_LOGS = "test-results/servidores";
 /** Adjuntos de los servidores: fuera del repo, en el contenedor de los tests. */
 export const E2E_ATTACHMENTS = "/tmp/foco-e2e-adjuntos";
 
-/** FOCO_SIGNUP_EMAILS de los E2E: cada test usa la suya, así el orden no importa. */
+/** FOCO_SIGNUP_EMAILS de los E2E, quienes pueden crear workspaces: cada test usa la suya, así el orden
+ * no importa. */
 export const E2E_SIGNUP_EMAILS = [
   "vera@foco.test",
   "aurelia@foco.test",
@@ -99,6 +100,8 @@ export const E2E_SIGNUP_EMAILS = [
   "calixta@foco.test",
   "anacleta@foco.test",
   "ildefonsa@foco.test",
+  "fundadora@foco.test",
+  "tardia@foco.test",
 ];
 
 /** Un email que no está en la lista permitida ni tiene invitación. */

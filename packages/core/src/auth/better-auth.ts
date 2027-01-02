@@ -57,7 +57,7 @@ export interface AuthDeps {
   secret: string;
   /** APP_URL: origen de la web, único origen de confianza. */
   appUrl: string;
-  /** FOCO_SIGNUP_EMAILS, ya en minúsculas. */
+  /** FOCO_SIGNUP_EMAILS, ya en minúsculas: quién puede crear la primera cuenta. */
   signupEmails: readonly string[];
   mailer: AccountMailer;
   log: Logger;
@@ -512,13 +512,14 @@ export function createAuth(deps: AuthDeps) {
   }
 
   /**
-   * ¿Puede registrarse este email? Lista permitida o invitación pendiente y vigente. La consulta va
-   * por el adaptador de la transacción en curso de Better Auth (`getCurrentAdapter`): con PGlite,
-   * otra conexión esperaría a que esa transacción acabe y nunca acabaría.
+   * ¿Puede registrarse este email? Con una invitación pendiente y vigente o, mientras la instalación no
+   * tenga ninguna cuenta con el email confirmado, si está en la lista permitida (DP-39; la web lo sabe
+   * por `signUpOpen`). Las consultas van por el adaptador de la transacción en curso de Better Auth
+   * (`getCurrentAdapter`): con PGlite, otra conexión esperaría a que esa transacción acabe y nunca
+   * acabaría.
    */
   async function maySignUp(email: string, fallback: DBAdapter): Promise<boolean> {
     const normalized = email.toLowerCase();
-    if (signupEmails.has(normalized)) return true;
     const adapter = await getCurrentAdapter(fallback);
     const pending = await adapter.findOne<{ id: string }>({
       model: "invitation",
@@ -531,7 +532,14 @@ export function createAuth(deps: AuthDeps) {
       ],
       select: ["id"],
     });
-    return pending !== null;
+    if (pending !== null) return true;
+    if (!signupEmails.has(normalized)) return false;
+    const verified = await adapter.findOne<{ id: string }>({
+      model: "user",
+      where: [{ field: "emailVerified", value: true }],
+      select: ["id"],
+    });
+    return verified === null;
   }
 
   /** Un handle ocupado se rechaza igual exista o no el email: si no, el alta lo delataría. */
@@ -703,7 +711,7 @@ export function createAuth(deps: AuthDeps) {
       },
       user: {
         create: {
-          // Registro limitado (D24). Un 403 aquí hace que Better Auth responda con el alta
+          // Registro limitado (D24, D131). Un 403 aquí hace que Better Auth responda con el alta
           // simulada, la misma que a un email ya registrado: nadie sabe si el email entró.
           before: async (user, context) => {
             const fallback = context?.context.adapter;

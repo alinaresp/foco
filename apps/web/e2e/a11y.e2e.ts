@@ -3,14 +3,22 @@
 import type { Page } from "@playwright/test";
 import { linkFromMailbox, signUp } from "./support/account";
 import { violations } from "./support/axe";
+import { emptyDatabase } from "./support/sql";
 import { expect, test } from "./support/test";
 
+/** El alta sin invitación solo existe mientras la instalación no tiene cuentas. */
+async function openSignUp(page: Page) {
+  emptyDatabase();
+  await page.goto("/registro");
+  await expect(page.getByRole("heading", { name: "Crea tu cuenta" })).toBeVisible();
+}
+
 const PAGES: { name: string; open: (page: Page) => Promise<void> }[] = [
-  { name: "registro", open: async (page) => void (await page.goto("/registro")) },
+  { name: "registro", open: openSignUp },
   {
     name: "registro con errores",
     open: async (page) => {
-      await page.goto("/registro");
+      await openSignUp(page);
       await page.getByRole("button", { name: "Crear cuenta" }).click();
       await expect(page.getByText("Escribe un email válido.")).toBeVisible();
     },
@@ -164,6 +172,7 @@ test.describe("a11y.touch-targets", () => {
       page,
     }) => {
       await page.setViewportSize({ width, height: 900 });
+      await openSignUp(page);
       for (const path of [
         "/registro",
         "/entrar",
