@@ -10,6 +10,8 @@ export interface VerifiedToken {
   tokenId: string;
   userId: string;
   scopes: Scope[];
+  /** El único workspace que alcanza; `null`, todos los de la cuenta. */
+  onlyWorkspaceId: string | null;
   /** Lo que le queda, según el reloj de la base; `null` si no caduca. */
   remainingMs: number | null;
 }
@@ -31,6 +33,7 @@ const verified = {
   tokenId: apiTokens.id,
   userId: apiTokens.userId,
   scopes: apiTokens.scopes,
+  onlyWorkspaceId: apiTokens.workspaceId,
   remainingMs: sql<
     number | null
   >`(extract(epoch FROM (${apiTokens.expiresAt} - clock_timestamp())) * 1000)::float8`,
@@ -39,11 +42,13 @@ const tokenOf = (row: {
   tokenId: string;
   userId: string;
   scopes: string[];
+  onlyWorkspaceId: string | null;
   remainingMs: number | null;
 }): VerifiedToken => ({
   tokenId: row.tokenId,
   userId: row.userId,
   scopes: row.scopes as Scope[],
+  onlyWorkspaceId: row.onlyWorkspaceId,
   remainingMs: row.remainingMs === null ? null : Number(row.remainingMs),
 });
 

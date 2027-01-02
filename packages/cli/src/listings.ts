@@ -8,6 +8,7 @@ import {
   listedProject,
   liveBoards,
   liveProjects,
+  onlyKey,
   same,
   type Structure,
   structureOf,
@@ -18,12 +19,14 @@ import type { Task } from "./task-ref";
 
 export async function workspaceRows(session: Session) {
   // Sin workspace: si el activo ya no vale, esta es la lista con la que elegir otro.
-  const list = await session.within(null).read((api) => api.workspaces.list.query());
+  const any = session.within(null);
+  const list = await any.read((api) => api.workspaces.list.query());
+  const active = session.workspace ?? onlyKey(await any.current());
   return list.map(({ key, name, role }) => ({
     key,
     name,
     role,
-    active: key === session.workspace,
+    active: key === active,
   }));
 }
 

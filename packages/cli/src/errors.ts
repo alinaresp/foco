@@ -73,6 +73,8 @@ const REASONS: Record<string, string> = {
 const DENIED: Record<string, string> = {
   task_not_assigned:
     "Esa tarea, o alguna que cambia con ella, no está asignada a ti: con un token solo cambias las tuyas. Pide que te la asignen en la web.",
+  focus_elsewhere:
+    "La sesión en marcha es de otro workspace y este token solo alcanza el suyo: cámbiala en la web.",
 };
 
 function explained(data: PublicData): string | undefined {

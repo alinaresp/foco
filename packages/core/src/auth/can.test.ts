@@ -61,6 +61,7 @@ const token = (userId: string, scopes: Scope[]): Actor => ({
   userId,
   activeWorkspaceId: null,
   scopes,
+  onlyWorkspaceId: null,
   tokenId: "0190a000-0000-7000-8000-0000000000f1",
   client: "cli",
 });
@@ -96,6 +97,36 @@ async function inRollback(run: (t: Tx) => Promise<void>) {
       if (!(error instanceof Error) || error.message !== "Rollback") throw error;
     });
 }
+
+describe("can.token-workspace-bound", () => {
+  const bound = (userId: string, onlyWorkspaceId: string) =>
+    ({ ...token(userId, [...SCOPES]), onlyWorkspaceId }) as Actor;
+  const keys = [...WORKSPACE_RESOURCES, "otherProject", "taskInOtherProject"] as const;
+
+  test("en otro workspace no puede nada, aunque su cuenta sea owner allí: no existe", async () => {
+    const actor = bound(world.people.owner, world.workspaces.otr);
+    for (const action of ACTIONS.filter((a) => !ACCOUNT_ONLY.has(a))) {
+      for (const key of keys) {
+        expect(await can(tx(), actor, action, r[key])).toBe(false);
+        await expect(authorize(tx(), actor, action, r[key])).rejects.toBeInstanceOf(NotFound);
+      }
+    }
+  });
+
+  test("en el suyo puede lo mismo que uno de todos, y en el ajeno sigue sin entrar", async () => {
+    for (const who of ["owner", "member", "guestView", "guestEdit"] as const) {
+      const actor = bound(world.people[who], world.workspaces.foc);
+      const all = token(world.people[who], [...SCOPES]);
+      for (const action of ACTIONS) {
+        for (const key of [...keys, "otr", "account"] as const) {
+          expect(await can(tx(), actor, action, r[key])).toBe(await can(tx(), all, action, r[key]));
+        }
+      }
+    }
+    const nobody = bound(world.people.owner, world.workspaces.otr);
+    expect(await can(tx(), nobody, "workspace.read", r.otr)).toBe(false);
+  });
+});
 
 describe("can.owner-allows-everything", () => {
   // Menos irse: antes transfiere la propiedad.

@@ -260,6 +260,7 @@ test("notifications.rules-never-notify-actor: ni al mencionarse, asignarse o res
       userId: me,
       activeWorkspaceId: world.workspaces.foc,
       scopes: ["read", "write"],
+      onlyWorkspaceId: null,
       tokenId: crypto.randomUUID(),
       client: "cli",
     },

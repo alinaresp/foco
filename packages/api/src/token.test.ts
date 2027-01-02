@@ -23,12 +23,13 @@ beforeAll(async () => {
 afterAll(() => db.close());
 
 const ALL: Scope[] = ["read", "write", "pomodoro"];
-const issue = async (userId: string, scopes: Scope[] = ALL) =>
+const issue = async (userId: string, scopes: Scope[] = ALL, workspaceId: string | null = null) =>
   (
     await issueToken(db, {
       actor: session(userId),
       name: "CLI",
       scopes,
+      workspaceId,
       expiresInDays: null,
     })
   ).value;
@@ -218,6 +219,19 @@ describe("workspace por cabecera", () => {
     // Las estadísticas son de la cuenta: ahí el workspace es un filtro.
     const stats = await call("focus.stats", { workspaceId: world.workspaces.otr }, headers);
     expect(stats.reason).not.toBe("workspace_mismatch");
+  });
+
+  test("escalation.token-other-workspace: para uno limitado, otro no existe, con cabecera o sin ella", async () => {
+    const { foc } = world.workspaces;
+    const value = await issue(world.people.member, ALL, foc);
+    for (const headers of [{}, { "x-foco-workspace": "FOC" }]) {
+      const ask = async (workspaceId: string) =>
+        (await call("tasks.mine", { workspaceId }, cli(value, headers))).status;
+      expect(await ask(foc)).toBe(200);
+      for (const other of [world.workspaces.otr, crypto.randomUUID()]) {
+        expect(await ask(other)).toBe(404);
+      }
+    }
   });
 
   test("adv.token.structure-other-workspace: ni tableros ni carpetas fuera de lo que declara", async () => {

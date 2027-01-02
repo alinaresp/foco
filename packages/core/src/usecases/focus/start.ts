@@ -1,7 +1,7 @@
 // Iniciar una sesión de foco (con o sin tarea) o un descanso (PRD §10). Una sola activa por cuenta:
 // el índice único de la base decide entre dos inicios a la vez (adv.pomodoro.concurrent-start).
 // Ligarla a una tarea exige `task.focus` (DP-32); una sin acceso no existe.
-import type { Actor } from "../../auth/can";
+import { type Actor, onlyWorkspaceOf } from "../../auth/can";
 import { Conflict, Forbidden, Invalid } from "../../errors";
 import { eventActor } from "../../events/actor";
 import { stepAfter } from "../../focus/cycle";
@@ -10,6 +10,7 @@ import {
   activeSession,
   closeSession,
   focusAccount,
+  focusElsewhere,
   lastInCycle,
   nowAfter,
   openSession,
@@ -58,7 +59,8 @@ export const startFocus = writeUseCase(
     if (active !== null) {
       const now = await nowAfter(tx, active);
       const finished = finishedAt(active, now);
-      if (finished === null) throw new Conflict("focus_active");
+      // La de otro workspace, a un token limitado, tampoco se la deja cerrar: lo hará el worker.
+      if (finished === null || focusElsewhere(actor, active)) throw new Conflict("focus_active");
       // Llegó a cero y el worker aún no la ha cerrado: se cierra aquí, en su instante.
       await closeSession(ctx, active, "completed", finished, { userId, client: "system" });
     }
@@ -75,6 +77,7 @@ export const startFocus = writeUseCase(
       cycleIndex: step.cycleIndex,
       minutes: input.minutes ?? step.minutes,
       task,
+      within: onlyWorkspaceOf(actor),
       at: now,
       actor: eventActor(actor),
     });

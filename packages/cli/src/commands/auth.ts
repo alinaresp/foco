@@ -10,6 +10,7 @@ import {
 import { CliError, EXIT } from "../errors";
 import type { Io } from "../io";
 import { json, plain } from "../output";
+import { onlyKey } from "../refs";
 import { call, type Connection, connection, parseToken, parseUrl } from "../session";
 
 const cancelled = () => new CliError(EXIT.unexpected, "Cancelado.", "cancelled");
@@ -43,9 +44,20 @@ async function askToken(io: Io, url: string): Promise<string> {
   return parseToken(answer);
 }
 
-/** El workspace con el que se empieza: el que ya usaba, si sigue en él, o el primero de su lista. */
-async function firstWorkspace(io: Io, target: Connection, scopes: readonly string[]) {
-  if (!scopes.includes("read")) return null;
+interface Workspace {
+  key: string;
+  name: string;
+}
+
+/** El workspace con el que se empieza: el único que alcanza el token o, si los alcanza todos, el que ya
+ * usaba, si sigue en él, o el primero de su lista. */
+async function firstWorkspace(
+  io: Io,
+  target: Connection,
+  token: { scopes: readonly string[]; workspace: Workspace | null },
+): Promise<Workspace | null> {
+  if (token.workspace !== null) return token.workspace;
+  if (!token.scopes.includes("read")) return null;
   const list = await call({ io, connection: target }, (api) => api.workspaces.list.query());
   const before = await loadCredentials(io).catch(() => null);
   const kept = before?.url === target.url ? before.workspace : null;
@@ -63,7 +75,7 @@ export function authCommands(program: Command, io: Io, asJson: () => boolean): v
       const url = await askUrl(io, options.url);
       const target = { url, token: await askToken(io, url), workspace: null };
       const me = await call({ io, connection: target }, (api) => api.tokens.current.query());
-      const workspace = await firstWorkspace(io, target, me.token.scopes);
+      const workspace = await firstWorkspace(io, target, me.token);
       await saveCredentials(io, { ...target, workspace: workspace?.key ?? null });
       if (asJson()) {
         io.out(json({ url, account: me.account, workspace: workspace?.key ?? null }));
@@ -97,21 +109,22 @@ export function authCommands(program: Command, io: Io, asJson: () => boolean): v
     .description("Con qué cuenta, token y workspace se trabaja")
     .action(async () => {
       const target = await connection(io);
-      const { account, token } = await call(
-        { io, connection: target },
-        (api) => api.tokens.current.query(),
-        { missing: `No existe el workspace ${target.workspace ?? ""} o no tienes acceso.` },
-      );
+      const me = await call({ io, connection: target }, (api) => api.tokens.current.query(), {
+        missing: `No existe el workspace ${target.workspace ?? ""} o no tienes acceso.`,
+      });
+      const { account, token } = me;
+      const workspace = target.workspace ?? onlyKey(me);
       if (asJson()) {
-        io.out(json({ url: target.url, account, workspace: target.workspace, token }));
+        io.out(json({ url: target.url, account, workspace, token }));
         return;
       }
       const lines = [
         `Cuenta      @${plain(account.handle)} (${plain(account.name)})`,
         `Foco        ${target.url}`,
-        `Workspace   ${target.workspace ?? "ninguno"}`,
+        `Workspace   ${workspace ?? "ninguno"}`,
         `Token       ${plain(token.name)} · ${token.prefix}…`,
         `Scopes      ${token.scopes.join(", ")}`,
+        `Vale para   ${token.workspace === null ? "todos tus workspaces" : `solo ${token.workspace.key} (${plain(token.workspace.name)})`}`,
         `Guardado    ${given(io) ? "FOCO_TOKEN" : credentialsPath(io)}`,
       ];
       io.out(`${lines.join("\n")}\n`);

@@ -86,6 +86,7 @@ export async function addSession(
       cycleIndex: 1,
       taskId: taskId ?? null,
       workspaceId: task?.workspaceId ?? null,
+      originWorkspaceId: task?.workspaceId ?? null,
     })
     .returning({ id: pomodoroSessions.id });
   for (const [pausedAt, resumedAt] of pauses) {

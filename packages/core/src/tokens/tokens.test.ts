@@ -22,7 +22,12 @@ beforeEach(async () => {
   await db.delete(apiTokens);
 });
 
-const input: NewTokenInput = { name: "Portátil", scopes: ["read", "write"], expiresInDays: 90 };
+const input: NewTokenInput = {
+  name: "Portátil",
+  scopes: ["read", "write"],
+  workspaceId: null,
+  expiresInDays: 90,
+};
 const create = (userId = world.people.member, extra: Partial<NewTokenInput> = {}) =>
   issueToken(db, { actor: session(userId), ...input, ...extra });
 

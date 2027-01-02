@@ -21,6 +21,9 @@ export const newTokenInput = z.strictObject({
     .min(1)
     .max(SCOPES.length)
     .refine((scopes) => new Set(scopes).size === scopes.length),
+  /** El único workspace que alcanza; `null`, todos. Sin decirlo no se crea: nadie debe llevarse uno para
+   * todos por olvidarlo. */
+  workspaceId: z.uuid().nullable(),
   expiresInDays: z.number().int().min(1).max(MAX_TOKEN_DAYS).nullable(),
 });
 export type NewTokenInput = z.input<typeof newTokenInput>;

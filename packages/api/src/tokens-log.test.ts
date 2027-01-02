@@ -45,7 +45,7 @@ test("crear un token, bien o mal, no deja rastro de su valor", async () => {
         ...(input === undefined ? {} : { body: JSON.stringify(input) }),
       }),
     );
-  const fields = { name: "Portátil", scopes: ["read"], expiresInDays: 90 };
+  const fields = { name: "Portátil", scopes: ["read"], workspaceId: null, expiresInDays: 90 };
 
   const created = await send("tokens.create", fields);
   expect(created.status).toBe(200);

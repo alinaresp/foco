@@ -9,8 +9,9 @@ export class NotFound extends Error {
   }
 }
 
-/** `task_not_assigned`: su rol le deja, pero con un token solo cambia las tareas que tiene asignadas. */
-export type ForbiddenReason = "task_not_assigned";
+/** `task_not_assigned`: su rol le deja, pero con un token solo cambia las tareas que tiene asignadas.
+ * `focus_elsewhere`: su sesión de foco es de una tarea de otro workspace que el de su token. */
+export type ForbiddenReason = "task_not_assigned" | "focus_elsewhere";
 
 /** El actor puede ver el recurso, pero no hacer la acción. */
 export class Forbidden extends Error {

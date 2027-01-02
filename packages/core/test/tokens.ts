@@ -14,7 +14,15 @@ export async function openSession(db: Db, userId: string): Promise<string> {
   return row!.id;
 }
 
-export async function issueToken(db: Db, input: { actor: Actor } & NewTokenInput) {
+/** Sin decir otra cosa, para todos los workspaces. */
+type Issue = { actor: Actor } & Omit<NewTokenInput, "workspaceId"> &
+  Partial<Pick<NewTokenInput, "workspaceId">>;
+
+export async function issueToken(db: Db, input: Issue) {
   if (input.actor.via !== "session") throw new Error("un token lo crea una sesión");
-  return createToken(db, { ...input, sessionId: await openSession(db, input.actor.userId) });
+  return createToken(db, {
+    workspaceId: null,
+    ...input,
+    sessionId: await openSession(db, input.actor.userId),
+  });
 }

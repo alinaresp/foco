@@ -128,6 +128,7 @@ describe("auth.non-allowlisted-cannot-create-workspace", () => {
       userId: world.people.owner,
       activeWorkspaceId: null,
       scopes: ["read", "write"] as const,
+      onlyWorkspaceId: null,
       tokenId: crypto.randomUUID(),
       client: "cli" as const,
     };

@@ -1,7 +1,16 @@
 // Sockets con token (F2-T09, TRD §8), como los abre el CLI: sin cookie ni `Origin`, y con `auth` como
 // primer mensaje. Con Postgres, LISTEN y worker reales.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { deleteWorkspace, discardFocus, revokeToken, type Scope, startFocus } from "@foco/core";
+import {
+  deleteWorkspace,
+  discardFocus,
+  leaveWorkspace,
+  markAllNotificationsRead,
+  revokeToken,
+  type Scope,
+  setAssignees,
+  startFocus,
+} from "@foco/core";
 import type { RealtimeEvent } from "@foco/core/realtime-protocol";
 import { sql } from "drizzle-orm";
 import { resetPassword } from "../../../packages/core/test/auth";
@@ -18,8 +27,12 @@ beforeAll(async () => {
 afterAll(() => s.tearDown());
 
 type Person = Awaited<ReturnType<typeof s.account>>;
-const issue = (person: Person, scopes: Scope[], expiresInDays: number | null = null) =>
-  issueToken(s.db, { actor: person.actor, name: "CLI", scopes, expiresInDays });
+const issue = (
+  person: Person,
+  scopes: Scope[],
+  expiresInDays: number | null = null,
+  workspaceId: string | null = null,
+) => issueToken(s.db, { actor: person.actor, name: "CLI", scopes, workspaceId, expiresInDays });
 
 async function withToken(value: string): Promise<Client> {
   const client = await open(s.url);
@@ -98,25 +111,38 @@ describe("ws.token-auth-first-message", () => {
 });
 
 test("adv.token.bruteforce-ratelimit: abrir más conexiones no da más intentos a una IP", async () => {
-  const person = await s.account("mia@foco.test");
-  const { value } = await issue(person, ["read"]);
-  const attempt = async (token: string, ip: string) => {
-    const client = await open(s.url, { "x-forwarded-for": ip });
-    client.send({ t: "auth", token });
-    return Promise.race([
-      client.closed,
-      client.waitFor((m) => m.t === "ready").then(() => "ready"),
-    ]);
-  };
-  const wrong = () => `foco_pat_${crypto.randomUUID().replaceAll("-", "").padEnd(43, "A")}`;
-  // Los buenos no gastan.
-  for (let i = 0; i < 25; i += 1) expect(await attempt(value, "10.0.0.1")).toBe("ready");
-  const codes = await Promise.all(Array.from({ length: 30 }, () => attempt(wrong(), "10.0.0.1")));
-  expect(codes.filter((code) => code === 4001)).toHaveLength(20);
-  expect(codes.filter((code) => code === 1013)).toHaveLength(10);
-  // Agotado, ni siquiera se mira si el siguiente vale; desde otra IP, sí.
-  expect(await attempt(value, "10.0.0.1")).toBe(1013);
-  expect(await attempt(value, "10.0.0.2")).toBe("ready");
+  // Con el plazo de verdad para mandar `auth`: con el corto de este archivo, en un equipo cargado las
+  // treinta a la vez se cerrarían por llegar tarde y no por el límite.
+  const patient = await setUp({ listen: false });
+  try {
+    const person = await patient.account("mia@foco.test");
+    const { value } = await issueToken(patient.db, {
+      actor: person.actor,
+      name: "CLI",
+      scopes: ["read"],
+      workspaceId: null,
+      expiresInDays: null,
+    });
+    const attempt = async (token: string, ip: string) => {
+      const client = await open(patient.url, { "x-forwarded-for": ip });
+      client.send({ t: "auth", token });
+      return Promise.race([
+        client.closed,
+        client.waitFor((m) => m.t === "ready").then(() => "ready"),
+      ]);
+    };
+    const wrong = () => `foco_pat_${crypto.randomUUID().replaceAll("-", "").padEnd(43, "A")}`;
+    // Los buenos no gastan.
+    for (let i = 0; i < 25; i += 1) expect(await attempt(value, "10.0.0.1")).toBe("ready");
+    const codes = await Promise.all(Array.from({ length: 30 }, () => attempt(wrong(), "10.0.0.1")));
+    expect(codes.filter((code) => code === 4001)).toHaveLength(20);
+    expect(codes.filter((code) => code === 1013)).toHaveLength(10);
+    // Agotado, ni siquiera se mira si el siguiente vale; desde otra IP, sí.
+    expect(await attempt(value, "10.0.0.1")).toBe(1013);
+    expect(await attempt(value, "10.0.0.2")).toBe("ready");
+  } finally {
+    await patient.tearDown();
+  }
 });
 
 describe("canales de un token", () => {
@@ -208,6 +234,105 @@ describe("ws.token-pomodoro-scope-no-notifications", () => {
       client.close();
     }
     reader.close();
+  });
+});
+
+describe("ws.token-workspace-bound", () => {
+  test("solo se suscribe a lo de su workspace y, de su cuenta, no oye nada de otro", async () => {
+    const [person, mate] = [await s.account("olga@foco.test"), await s.account("pepa@foco.test")];
+    const build = async (key: string) => {
+      const workspaceId = await s.workspace(key, mate.id, [[person.id, "admin"]]);
+      const projectId = await addProject(s.db, { workspaceId });
+      const { boardId, columns } = await addBoard(s.db, { workspaceId, projectId });
+      const { id: taskId } = await addTask(s.db, {
+        workspaceId,
+        boardId,
+        columnId: columns.active,
+      });
+      const channels = [
+        `ws:${workspaceId}`,
+        `project:${projectId}`,
+        `board:${boardId}`,
+        `task:${taskId}`,
+      ];
+      return { workspaceId, projectId, boardId, taskId, channels };
+    };
+    const [mine, other] = [await build("LIM"), await build("LIO")];
+    const scopes: Scope[] = ["read", "pomodoro"];
+    const bound = (await issue(person, scopes, null, mine.workspaceId)).value;
+    const [client, all] = [
+      await withToken(bound),
+      await withToken((await issue(person, scopes)).value),
+    ];
+    for (const channel of mine.channels) {
+      expect((await client.sub(channel)).t).toBe("subscribed");
+    }
+    for (const channel of other.channels) {
+      expect(await client.sub(channel)).toMatchObject({ t: "error", code: "not_found" });
+    }
+
+    const channel = `user:${person.id}`;
+    await Promise.all([client.sub(channel), all.sub(channel)]);
+    const heard = (from: Client) =>
+      from.messages.flatMap((m) => (m.t === "event" && m.channel === channel ? [m.event] : []));
+    // Sin tarea no es de ningún workspace: lo oyen los dos, y sirve de punto de partida.
+    await startFocus(s.db, { actor: person.actor, kind: "focus" });
+    await discardFocus(s.db, { actor: person.actor });
+    await until(() => heard(client).length === 2);
+    // En vivo no llegan siempre por orden; el que reconecta puede recibir de nuevo los de antes.
+    const first = heard(client).toSorted((a, b) => Number(a.seq) - Number(b.seq));
+    const since = first[1]!;
+    const known = new Set(first.map((event) => event.id));
+
+    const assign = (taskId: string) =>
+      setAssignees(s.db, { actor: mate.actor, taskId, userIds: [person.id] });
+    const notices = (from: Client) =>
+      heard(from).filter((event) => event.type === "notification.created").length;
+    await assign(other.taskId);
+    await until(() => notices(all) === 1);
+    await startFocus(s.db, { actor: person.actor, kind: "focus", taskId: other.taskId });
+    await discardFocus(s.db, { actor: person.actor });
+    await until(() => heard(client).length === 4);
+    // Antes de borrarlo: con el workspace se van sus eventos, y ya no habría nada que reenviar.
+    const again = await withToken(bound);
+    again.send({ t: "sub", channel, since: since.id, sinceAt: since.createdAt });
+    await again.waitFor((m) => m.t === "subscribed");
+    await deleteWorkspace(s.db, {
+      actor: mate.actor,
+      workspaceId: other.workspaceId,
+      confirmKey: "LIO",
+    });
+    await assign(mine.taskId);
+    await until(() => notices(all) === 2);
+    await markAllNotificationsRead(s.db, {
+      actor: person.actor,
+      upTo: "ffffffff-ffff-7fff-bfff-ffffffffffff",
+    });
+    // Lo que leyó pudo ser de otro: al limitado no se le dice.
+    await until(() => heard(all).some((event) => event.type === "notification.read"));
+    await until(() => [client, again].every((some) => notices(some) === 1));
+    await s.worker.drain();
+    expect(JSON.stringify(heard(all))).toContain("workspace.deleted");
+
+    for (const some of [client, again]) {
+      const later = heard(some).filter((event) => !known.has(event.id));
+      expect(later.map((event) => event.type).toSorted()).toEqual([
+        "notification.created",
+        "pomodoro.abandoned",
+        "pomodoro.started",
+      ]);
+      const text = JSON.stringify(some.messages.filter((m) => m.t === "event"));
+      for (const id of [other.workspaceId, other.projectId, other.boardId, other.taskId, "LIO"]) {
+        expect(text).not.toContain(id);
+      }
+    }
+
+    // Al salir de su workspace se cierran; el de todos sigue.
+    await leaveWorkspace(s.db, { actor: person.actor, workspaceId: mine.workspaceId });
+    expect(await Promise.all([client.closed, again.closed])).toEqual([4001, 4001]);
+    all.send({ t: "ping" });
+    await all.waitFor((m) => m.t === "pong");
+    all.close();
   });
 });
 

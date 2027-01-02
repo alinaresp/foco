@@ -10,7 +10,7 @@ import type { EventPayload, EventType } from "../../events/catalog";
 import { parseStored, storedColumns, type StoredEvent } from "../../events/outbox";
 import { eventChannels } from "../../realtime/channels";
 import type { RealtimeEvent } from "../../realtime/protocol";
-import { eventForScopes } from "../../realtime/scopes";
+import { eventForScopes, eventWithin } from "../../realtime/scopes";
 import type { Scope } from "../../tokens/values";
 import { filterRecipients } from "./filter-recipients";
 import { relatedTaskChannels } from "./related-task-channels";
@@ -217,6 +217,7 @@ interface Listener {
   since: Row;
   people: string[];
   scopes: readonly Scope[] | null;
+  onlyWorkspaceId: string | null;
 }
 
 /** Los canales del mundo; el de cada cuenta, también con un token que solo lee sus focos. */
@@ -258,18 +259,26 @@ function listenersOf(): Listener[] {
       },
       people: [userId],
     })),
-  ].map((one) => ({ ...one, scopes: null }));
-  const tokens = everyone.map((userId) => ({
-    channel: `user:${userId}`,
-    since: {
-      actorId: userId,
-      actorClient: "cli" as const,
-      type: "pomodoro.settings_changed",
-      payload: { changes: { focusMinutes: 20 } },
-    },
-    people: [userId],
-    scopes: ["pomodoro" as const],
-  }));
+  ].map((one) => ({ ...one, scopes: null, onlyWorkspaceId: null }));
+  const credentials = [
+    { scopes: ["pomodoro" as const], onlyWorkspaceId: null },
+    // ws.token-workspace-bound: del suyo, todo lo de su cuenta; de otro, nada.
+    { scopes: ["read" as const, "pomodoro" as const], onlyWorkspaceId: world.workspaces.foc },
+    { scopes: ["read" as const, "pomodoro" as const], onlyWorkspaceId: world.workspaces.otr },
+  ];
+  const tokens = credentials.flatMap((credential) =>
+    everyone.map((userId) => ({
+      channel: `user:${userId}`,
+      since: {
+        actorId: userId,
+        actorClient: "cli" as const,
+        type: "pomodoro.settings_changed",
+        payload: { changes: { focusMinutes: 20 } },
+      },
+      people: [userId],
+      ...credential,
+    })),
+  );
   return [...sessions, ...tokens];
 }
 
@@ -303,7 +312,7 @@ test("ws.replay-matches-live: cada tipo de evento llega igual en vivo y al recon
     const list = stored as StoredEvent[];
 
     /** `canal persona` → lo que le llega en vivo, en orden y con lo repetido. */
-    const live = new Map<string, RealtimeEvent[]>();
+    const live = new Map<string, { stored: StoredEvent; event: RealtimeEvent }[]>();
     for (const event of list) {
       const related = await relatedTaskChannels(db, { event, open: () => names });
       // Sin quitar repetidos, como el worker: saldría dos veces.
@@ -314,14 +323,20 @@ test("ws.replay-matches-live: cada tipo de evento llega igual en vivo y al recon
         for (const [userId, outcome] of outcomes) {
           if (outcome.kind !== "event") continue;
           const key = `${channel} ${userId}`;
-          live.set(key, [...(live.get(key) ?? []), outcome.event]);
+          live.set(key, [...(live.get(key) ?? []), { stored: event, event: outcome.event }]);
         }
       }
     }
-    for (const [index, { channel, people, scopes }] of listeners.entries()) {
+    for (const [index, { channel, people, scopes, onlyWorkspaceId }] of listeners.entries()) {
       const from = since[index]!.id;
       for (const userId of people) {
-        const replay = await replayEvents(db, { userId, scopes, channel, since: from });
+        const replay = await replayEvents(db, {
+          userId,
+          scopes,
+          onlyWorkspaceId,
+          channel,
+          since: from,
+        });
         const who = `${channel.split(":")[0]} a ${nameOf.get(userId)}${scopes === null ? "" : " con token"}`;
         if (replay.kind === "replay" && replay.resync) wrong.push(`${who}: resync`);
         // Los dos pasan por los scopes del socket al salir.
@@ -329,7 +344,17 @@ test("ws.replay-matches-live: cada tipo de evento llega igual en vivo y al recon
           found
             .filter(({ id: eventId }) => eventId !== from)
             .flatMap((event) => eventForScopes(channel, event, scopes) ?? []);
-        const now = seen(live.get(`${channel} ${userId}`) ?? []);
+        const now = seen(
+          (live.get(`${channel} ${userId}`) ?? []).flatMap(
+            ({ stored, event }) => eventWithin(stored, event, onlyWorkspaceId) ?? [],
+          ),
+        );
+        if (onlyWorkspaceId === world.workspaces.otr) {
+          const said = JSON.stringify(now);
+          if (said.includes(world.workspaces.foc) || /"type":"(?!pomodoro)/.test(said)) {
+            wrong.push(`${who}: le llega algo de otro workspace`);
+          }
+        }
         const then = seen(replay.kind === "lost" ? [] : replay.events);
         for (const event of list) {
           const same = ({ id: eventId }: RealtimeEvent) => eventId === event.id;

@@ -49,7 +49,7 @@ async function readToken(
   }
   const client = headers.get("x-foco-client");
   if (client !== "cli" && client !== "mcp") throw new Invalid("client_invalid", []);
-  const { tokenId, userId, scopes } = verified;
+  const { tokenId, userId, scopes, onlyWorkspaceId } = verified;
   const clientLabel = labelFrom(headers.get("x-foco-client-label"));
   const key = headers.get("x-foco-workspace");
   let actor: Promise<TokenActor> | undefined;
@@ -58,8 +58,11 @@ async function readToken(
     userId,
     tokenId,
     scopes,
+    onlyWorkspaceId,
     client,
-    activeWorkspaceId: key === null ? null : await workspaceByKey(db, { userId, key }),
+    // Sin cabecera, uno limitado a un workspace actúa en ese: no hay otro que elegir.
+    activeWorkspaceId:
+      key === null ? onlyWorkspaceId : await workspaceByKey(db, { userId, key, onlyWorkspaceId }),
     ...(clientLabel === undefined ? {} : { clientLabel }),
   });
   return { tokenId, scopes, actor: () => (actor ??= build()) };

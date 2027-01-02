@@ -69,6 +69,7 @@ test("la terminal y un asistente trabajan a la vez que la web, y ningún log gua
   const { value: token } = await mutate<{ value: string }>(page, "tokens.create", {
     name: "Portátil",
     scopes: ["read", "write", "pomodoro"],
+    workspaceId: null,
     expiresInDays: 30,
   });
   const home = await mkdtemp(join(tmpdir(), "foco-e2e-"));

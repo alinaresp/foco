@@ -123,12 +123,17 @@ beforeAll(async () => {
 });
 afterAll(() => db.close());
 
-const issue = async (who: WorldPerson, scopes: Scope[] = ["read", "write", "pomodoro"]) =>
+const issue = async (
+  who: WorldPerson,
+  scopes: Scope[] = ["read", "write", "pomodoro"],
+  workspaceId: string | null = null,
+) =>
   (
     await issueToken(db, {
       actor: session(world.people[who]),
       name: "Filtrado",
       scopes,
+      workspaceId,
       expiresInDays: null,
     })
   ).value;
@@ -213,6 +218,9 @@ const REFUSALS = [
   "workspace_mismatch",
   // Pausar, seguir o parar es siempre el foco propio, y no hay ninguno.
   "no_focus_session",
+  // El de un token limitado a otro workspace está ocupado con una tarea de este.
+  "focus_elsewhere",
+  "focus_active",
 ];
 
 /** Un valor ajeno y de verdad, o creíble, para cada campo que piden los procedimientos. */
@@ -281,15 +289,11 @@ function missing(value: unknown): unknown {
   return value.replace(/^OTR/, "ZZZ").replace(/^otro$/, "nadie");
 }
 
-test("adv.token.leaked-sweep: con ids de otro workspace, ningún procedimiento enseña ni cambia nada", async () => {
+/** Con esos tokens y lo de OTR, todo el router: nada sale, nada cambia, y lo ajeno es como lo que no existe. */
+async function sweep(holders: Record<string, string>) {
   expect(procedures.length).toBeGreaterThan(60);
   const send = sender();
   const values = foreign();
-  const holders = {
-    todo: await issue("member"),
-    lectura: await issue("member", ["read"]),
-    invitada: await issue("guestView"),
-  };
   const before = await contents();
   const wrong: string[] = [];
   // El workspace que declara el token es el suyo, ninguno o el ajeno.
@@ -324,6 +328,26 @@ test("adv.token.leaked-sweep: con ids de otro workspace, ningún procedimiento e
   // Sin repetir el token en lo que imprime si falla.
   expect(wrong.map((line) => line.replace(/foco_pat_[\w-]+/g, "[token]"))).toEqual([]);
   expect(await contents()).toEqual(before);
+}
+
+test("adv.token.leaked-sweep: con ids de otro workspace, ningún procedimiento enseña ni cambia nada", async () => {
+  await sweep({
+    todo: await issue("member"),
+    lectura: await issue("member", ["read"]),
+    invitada: await issue("guestView"),
+  });
+}, 60_000);
+
+test("escalation.token-other-workspace: limitado a uno, ni con la cuenta que es owner del otro", async () => {
+  const userId = world.people.outsider;
+  const { foc } = world.workspaces;
+  await db.execute(
+    `INSERT INTO member (organization_id, user_id, role) VALUES ('${foc}', '${userId}', 'admin')`,
+  );
+  await sweep({
+    limitado: await issue("outsider", ["read", "write", "pomodoro"], foc),
+    lectura: await issue("outsider", ["read"], foc),
+  });
 }, 60_000);
 
 test("adv.token.leaked-sweep: con entradas absurdas, ninguno falla por dentro", async () => {

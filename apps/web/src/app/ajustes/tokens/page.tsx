@@ -12,16 +12,19 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function TokensPage() {
-  const [{ slug }, list] = await Promise.all([
+  const [{ slug, workspaceId }, { list, workspaces }] = await Promise.all([
     accountHome(),
-    loadFromApi((api) => api.tokens.list()),
+    loadFromApi(async (api) => {
+      const [list, workspaces] = await Promise.all([api.tokens.list(), api.workspaces.list()]);
+      return { list, workspaces };
+    }),
   ]);
   const t = await getTranslations("tokens");
   return (
     <AccountFrame slug={slug}>
       <AccountNav />
       <h1 className="text-2xl font-semibold">{t("title")}</h1>
-      <TokenSettings initial={list} />
+      <TokenSettings initial={list} workspaces={workspaces} active={workspaceId} />
     </AccountFrame>
   );
 }

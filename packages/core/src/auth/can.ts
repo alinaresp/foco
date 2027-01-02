@@ -45,6 +45,8 @@ export type Actor =
       userId: string;
       activeWorkspaceId: string | null;
       scopes: readonly Scope[];
+      /** El único workspace que alcanza; `null`, todos los de la cuenta (PRD DP-41). */
+      onlyWorkspaceId: string | null;
       tokenId: string;
       client: "cli" | "mcp";
       clientLabel?: string;
@@ -166,6 +168,14 @@ export function guestLevels(action: Action): GrantLevel[] {
   return levels.filter((level) => LEVEL_RANK[level] >= LEVEL_RANK[needed]);
 }
 
+/** El único workspace que alcanza el actor, sea cual sea su rol en los demás; `null`, sin límite. Lo que
+ * se lee de toda la cuenta (sus workspaces, sus avisos, su foco) se filtra con él; lo demás pasa por
+ * `can()`, que ya lo mira. */
+export function onlyWorkspaceOf(actor: Actor): string | null {
+  if (actor.via === "automation") return actor.workspaceId;
+  return actor.via === "token" ? actor.onlyWorkspaceId : null;
+}
+
 /** Si la vía del actor admite la acción, antes de mirar su rol o sus grants. */
 export function scopeAllows(actor: Actor, action: Action): boolean {
   const scope = TOKEN_SCOPE[action];
@@ -274,8 +284,10 @@ async function allowedAs(
     return action === "tokens.manage" || action === "pomodoro.use" ? "account" : null;
   }
   if (action === "tokens.manage" || action === "pomodoro.use") return null;
-  // Una automatización actúa con los permisos actuales de quien la creó, solo en su workspace.
-  if (actor.via === "automation" && actor.workspaceId !== resource.workspaceId) return null;
+  // Una automatización actúa con los permisos actuales de quien la creó, solo en su workspace; un token
+  // limitado a uno, con los de su cuenta, solo en ese.
+  const only = onlyWorkspaceOf(actor);
+  if (only !== null && only !== resource.workspaceId) return null;
 
   const role = await roleIn(tx, actor.userId, resource.workspaceId);
   if (role === null) return null;

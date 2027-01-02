@@ -39,6 +39,7 @@ const create = (who: { id: string; sessionId: string }) =>
     sessionId: who.sessionId,
     name: "CLI",
     scopes: ["read"],
+    workspaceId: null,
     expiresInDays: null,
   });
 const live = (userId: string) =>

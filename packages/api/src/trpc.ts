@@ -138,10 +138,12 @@ function withScopes(
     }
     const actor = await token.actor();
     // Dónde se crea y qué abarca un listado lo dice la cabecera (PRD §5.5): otro en la entrada es un
-    // error de quien llama, no una forma de saltársela.
+    // error de quien llama, no una forma de saltársela. De uno limitado a un workspace responde `core`:
+    // para él, otro no existe, lo nombre o no la cabecera.
     const asked = fieldOf(raw, "workspaceId");
     if (
       options.anyWorkspace !== true &&
+      actor.onlyWorkspaceId === null &&
       actor.activeWorkspaceId !== null &&
       typeof asked === "string" &&
       asked.toLowerCase() !== actor.activeWorkspaceId

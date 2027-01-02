@@ -58,7 +58,14 @@ const change = (ago: number, title: string) =>
   });
 
 const replay = (who: keyof World["people"], channel: string, since: string, sinceAt?: string) =>
-  replayEvents(db, { userId: world.people[who], scopes: null, channel, since, sinceAt });
+  replayEvents(db, {
+    userId: world.people[who],
+    scopes: null,
+    onlyWorkspaceId: null,
+    channel,
+    since,
+    sinceAt,
+  });
 const boardOf = (name: "tablero" | "interno") => `board:${boards()[name].boardId}`;
 const RESYNC: Replay = { kind: "replay", events: [], resync: true };
 const ids = (found: Awaited<ReturnType<typeof replay>>) =>
@@ -466,7 +473,7 @@ test("un token sin `read`: lo que no puede recibir no llena el tope ni sirve de 
   for (let i = 0; i < REPLAY_LIMIT; i += 1) await put(40, hidden);
   const next = await focus(10);
   const as = (scopes: readonly ("read" | "pomodoro")[], from: string) =>
-    replayEvents(db, { userId: me, scopes, channel, since: from });
+    replayEvents(db, { userId: me, scopes, onlyWorkspaceId: null, channel, since: from });
   const found = await as(["pomodoro"], since);
   expect([ids(found), found]).toMatchObject([[next], { resync: false }]);
   expect(await as(["pomodoro"], gone)).toEqual(RESYNC);
@@ -495,9 +502,15 @@ test("realtime.guest-hears-own-grants: también al reconectar, con los tags de d
   const mine = await grant(12, world.people.member);
   expect(ids(await replay("member", `user:${world.people.member}`, mine))).toEqual([]);
   // Un token sin `read` no recibe ninguno.
-  expect(await replayEvents(db, { userId: me, scopes: ["pomodoro"], channel, since: own })).toEqual(
-    RESYNC,
-  );
+  expect(
+    await replayEvents(db, {
+      userId: me,
+      scopes: ["pomodoro"],
+      onlyWorkspaceId: null,
+      channel,
+      since: own,
+    }),
+  ).toEqual(RESYNC);
 });
 
 test("los avisos de una cuenta, también al reconectar, y ninguno de otra", async () => {
@@ -517,8 +530,59 @@ test("los avisos de una cuenta, también al reconectar, y ninguno de otra", asyn
   expect(JSON.stringify(found)).not.toMatch(/notificationId|workspaceId/);
   // Por el del workspace no pasa ninguno, ni cuenta para ponerse al día.
   expect(await replay("member", `ws:${world.workspaces.foc}`, own)).toEqual(RESYNC);
-  const input = { userId: me, scopes: ["pomodoro" as const], channel: `user:${me}`, since: own };
+  const input = {
+    userId: me,
+    scopes: ["pomodoro" as const],
+    onlyWorkspaceId: null,
+    channel: `user:${me}`,
+    since: own,
+  };
   expect(await replayEvents(db, input)).toEqual(RESYNC);
+});
+
+test("ws.token-workspace-bound: de otro workspace, ni que el evento existe ni los datos del foco", async () => {
+  const { foc, otr } = world.workspaces;
+  const me = world.people.member;
+  const focus = (ago: number) =>
+    put(ago, {
+      type: "pomodoro.completed",
+      workspaceId: null,
+      actorId: me,
+      payload: {
+        sessionId: crypto.randomUUID(),
+        kind: "focus",
+        plannedMinutes: 25,
+        cycleIndex: 1,
+        elapsedMs: 1_234_567,
+        task: null,
+      },
+    });
+  const foreign = await put(20, {
+    type: "workspace.renamed",
+    workspaceId: otr,
+    payload: { name: "Ajeno" },
+  });
+  const ended = await focus(10);
+  const ask = (since: string, sinceAt?: string) =>
+    replayEvents(db, {
+      userId: me,
+      scopes: ["read", "pomodoro"],
+      onlyWorkspaceId: foc,
+      channel: `user:${me}`,
+      since,
+      sinceAt,
+    });
+  for (const sinceAt of [at(60), undefined]) {
+    expect(await ask(foreign, sinceAt)).toEqual(await ask(crypto.randomUUID(), sinceAt));
+  }
+  const found = await ask(foreign, at(60));
+  expect(ids(found)).toEqual([ended]);
+  expect(found.kind === "replay" && Object.keys(found.events[0]!).toSorted()).toEqual([
+    "createdAt",
+    "id",
+    "seq",
+    "type",
+  ]);
 });
 
 test("ws.guest-hears-tags-and-columns: las columnas del tablero de la tarea, desde que llegó a él", async () => {

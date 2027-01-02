@@ -290,6 +290,7 @@ describe("con archivos", () => {
           userId: member,
           activeWorkspaceId: world.workspaces.foc,
           scopes: ["read", "write"],
+          onlyWorkspaceId: null,
           tokenId: crypto.randomUUID(),
           client: "cli",
         },

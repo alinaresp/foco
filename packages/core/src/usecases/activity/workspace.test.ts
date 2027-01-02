@@ -63,6 +63,7 @@ test("quién, qué, dónde y con qué cliente, lo último primero", async () => 
   const agent: Actor = {
     via: "token",
     userId: world.people.member,
+    onlyWorkspaceId: null,
     tokenId: crypto.randomUUID(),
     client: "mcp",
     clientLabel: "Claude Code",
@@ -143,6 +144,7 @@ test("ni foco ni avisos de nadie, y lo de personas solo a quien las gestiona, si
     actor: {
       via: "token",
       userId: world.people.owner,
+      onlyWorkspaceId: null,
       tokenId: crypto.randomUUID(),
       client: "cli",
       scopes: ["read"],

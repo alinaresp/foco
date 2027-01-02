@@ -1,7 +1,8 @@
 // Workspaces de la cuenta, para el selector (PRD §6.2.3) y `foco workspace list`: los de sus
-// membresías, con su rol. Cualquier actor con cuenta; un token necesita `read`.
-import { asc, eq } from "drizzle-orm";
-import type { Actor } from "../../auth/can";
+// membresías, con su rol. Cualquier actor con cuenta; un token necesita `read` y, limitado a uno, solo ve
+// ese.
+import { and, asc, eq } from "drizzle-orm";
+import { type Actor, onlyWorkspaceOf } from "../../auth/can";
 import type { MemberRole } from "../../auth/roles";
 import { member, organization } from "../../db/schema/auth";
 import { Forbidden } from "../../errors";
@@ -22,6 +23,7 @@ export const listWorkspaces = readUseCase(
     if (actor.via === "token" && !actor.scopes.includes("read")) {
       throw new Forbidden("account", "workspace.read");
     }
+    const only = onlyWorkspaceOf(actor);
     const rows = await tx
       .select({
         workspaceId: organization.id,
@@ -32,7 +34,9 @@ export const listWorkspaces = readUseCase(
       })
       .from(member)
       .innerJoin(organization, eq(organization.id, member.organizationId))
-      .where(eq(member.userId, actor.userId))
+      .where(
+        and(eq(member.userId, actor.userId), only === null ? undefined : eq(organization.id, only)),
+      )
       .orderBy(asc(organization.name));
     return rows.map((row) => ({ ...row, role: row.role as MemberRole }));
   },

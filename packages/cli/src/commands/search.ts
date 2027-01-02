@@ -30,7 +30,9 @@ export function searchCommands(program: Command, io: Io, asJson: () => boolean):
   const notification = program.command("notification").description("Tus notificaciones");
   notification
     .command("list")
-    .description("Muestra tus notificaciones de todos los workspaces, las últimas primero")
+    .description(
+      "Muestra tus notificaciones de todos los workspaces que alcanza el token, las últimas primero",
+    )
     .option("--before <id>", "las anteriores a esa")
     .action(async ({ before }: { before?: string }) => {
       const session = await openSession(io);

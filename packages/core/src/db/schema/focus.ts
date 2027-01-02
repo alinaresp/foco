@@ -69,6 +69,10 @@ export const pomodoroSessions = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     workspaceId: uuid("workspace_id"),
+    /** El mismo, o el del token limitado a uno que inició una sin tarea. Se queda al desaparecer la tarea: sin él, la sesión de un workspace parecería no ser
+     * de ninguno, y un token limitado a otro podría cambiarla. Sin clave foránea: puede no existir ya. El
+     * UUID nulo, en las de antes de esta columna, es «de uno que se borró». */
+    originWorkspaceId: uuid("origin_workspace_id"),
     taskId: uuid("task_id"),
     kind: text("kind").notNull(),
     plannedMinutes: integer("planned_minutes").notNull(),

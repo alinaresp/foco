@@ -72,6 +72,7 @@ test("lo que cada cual puede hacer con cada comentario", async () => {
     userId: world.people.member,
     activeWorkspaceId: null,
     scopes: ["read", "write"],
+    onlyWorkspaceId: null,
     tokenId: crypto.randomUUID(),
     client: "cli",
   } as const;

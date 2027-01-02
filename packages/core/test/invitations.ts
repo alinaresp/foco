@@ -18,6 +18,7 @@ export const token = (userId: string): Actor => ({
   userId,
   activeWorkspaceId: null,
   scopes: ["read", "write", "pomodoro"],
+  onlyWorkspaceId: null,
   tokenId: "0190a000-0000-7000-8000-0000000000ff",
   client: "cli",
 });

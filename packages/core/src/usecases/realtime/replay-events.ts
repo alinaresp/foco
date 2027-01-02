@@ -44,6 +44,7 @@ import {
 } from "../../realtime/protocol";
 import { resolveChannels } from "../../realtime/resolve";
 import { grantsHearingTask } from "../../realtime/shared-task";
+import { eventWithin } from "../../realtime/scopes";
 import type { Scope } from "../../tokens/values";
 import { readUseCase } from "../define";
 
@@ -65,6 +66,7 @@ async function within(
   name: string,
   channel: Channel,
   scopes: readonly Scope[] | null,
+  only: string | null,
 ): Promise<SQL | undefined> {
   if (channel.kind === "user") {
     // Los de foco de la cuenta, con tarea o sin ella (índice `events_focus_actor_created_idx`).
@@ -106,7 +108,7 @@ async function within(
       inArray(events.type, [...SHARED_TASK_EVENTS]),
       exists(held),
     );
-    return or(
+    const heard = or(
       access,
       notices,
       tags,
@@ -118,6 +120,9 @@ async function within(
       ),
       focus,
     );
+    if (only === null) return heard;
+    // Un token limitado a un workspace: lo de ese y el temporizador de la cuenta.
+    return and(heard, or(focus, eq(events.workspaceId, only)));
   }
   const resource = (await resolveChannels(tx, [name])).get(name);
   if (resource === undefined) return undefined;
@@ -205,6 +210,8 @@ export const replayEvents = readUseCase(
       userId: string;
       /** Los del token del socket; `null` en una sesión. */
       scopes: readonly Scope[] | null;
+      /** El único workspace que alcanza ese token; `null`, todos. */
+      onlyWorkspaceId: string | null;
       channel: string;
       since: string;
       sinceAt?: string | undefined;
@@ -212,8 +219,9 @@ export const replayEvents = readUseCase(
   ): Promise<Replay> => {
     const resync: Replay = { kind: "replay", events: [], resync: true };
     const channel = parseChannel(input.channel);
+    const only = input.onlyWorkspaceId;
     const inChannel =
-      channel === null ? undefined : await within(tx, input.channel, channel, input.scopes);
+      channel === null ? undefined : await within(tx, input.channel, channel, input.scopes, only);
     if (channel === null || inChannel === undefined) return { kind: "lost" };
 
     const [since] = await tx
@@ -221,7 +229,9 @@ export const replayEvents = readUseCase(
       .from(events)
       .where(eq(events.id, input.since));
     // Solo cuenta lo que dice el cliente en `user:` y si el evento ya no existe.
-    const gone = since === undefined && channel.kind === "user";
+    // A un token limitado, el de otro workspace es como uno que no existe.
+    const unseen = since === undefined || (only !== null && !since.own);
+    const gone = unseen && channel.kind === "user";
     const from = gone ? input.sinceAt : since?.own === true ? since.createdAt : undefined;
     if (from === undefined || isOld(Temporal.Instant.from(from))) return resync;
 
@@ -253,7 +263,9 @@ export const replayEvents = readUseCase(
     if (decided.some((outcome) => outcome?.kind === "lost")) return { kind: "lost" };
     return {
       kind: "replay",
-      events: decided.flatMap((outcome) => (outcome?.kind === "event" ? [outcome.event] : [])),
+      events: decided.flatMap((outcome, i) =>
+        outcome?.kind === "event" ? (eventWithin(valid[i]!, outcome.event, only) ?? []) : [],
+      ),
       // Uno que ya no valida con el catálogo tampoco salió en vivo: se recarga.
       resync: gone || valid.length < stored.length,
     };

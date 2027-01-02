@@ -14,11 +14,12 @@ import { taskToFocus } from "./task";
 import type { SessionKind } from "./values";
 
 /** La tarea del foco al que siguió el descanso, si la cuenta aún puede dedicárselo y no está en la
- * papelera ni en un proyecto archivado: el siguiente foco sigue con ella. */
+ * papelera ni en un proyecto archivado: el siguiente foco sigue con ella. Tras un descanso que inició un
+ * token limitado a un workspace, solo si es de ese. */
 async function taskToContinue(tx: Tx, rest: StoredSession): Promise<ResolvedTask | null> {
   if (rest.cycleIndex === 0) return null;
   const [focus] = await tx
-    .select({ taskId: pomodoroSessions.taskId })
+    .select({ taskId: pomodoroSessions.taskId, workspaceId: pomodoroSessions.workspaceId })
     .from(pomodoroSessions)
     .where(
       and(
@@ -30,6 +31,8 @@ async function taskToContinue(tx: Tx, rest: StoredSession): Promise<ResolvedTask
     .orderBy(desc(pomodoroSessions.startedAt), desc(pomodoroSessions.id))
     .limit(1);
   if (focus === undefined || focus.taskId === null) return null;
+  const only = rest.originWorkspaceId;
+  if (only !== null && only !== focus.workspaceId) return null;
   // Con los permisos de la cuenta hoy, no los del sistema.
   const actor: Actor = { via: "session", userId: rest.userId, activeWorkspaceId: null };
   try {
@@ -60,6 +63,8 @@ export async function autoStart(
     cycleIndex: step.cycleIndex,
     minutes: step.minutes,
     task: kind === "focus" ? await taskToContinue(ctx.tx, closed) : null,
+    // Lo que inició sin tarea un token limitado sigue siendo de su workspace.
+    within: closed.taskId === null ? closed.originWorkspaceId : null,
     at: now,
     actor: { userId: closed.userId, client: "system" },
   });

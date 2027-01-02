@@ -3,7 +3,7 @@
 // horaria de su cuenta y una sesión cuenta en el día en que empezó.
 import { and, eq, gte, isNotNull, isNull, lt, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
-import { type Actor, authorize } from "../auth/can";
+import { type Actor, authorize, onlyWorkspaceOf } from "../auth/can";
 import { resolveWorkspace } from "../auth/resolve";
 import type { Tx } from "../db/client";
 import { inUuids } from "../db/in-uuids";
@@ -52,6 +52,13 @@ function parseDay(value: string | undefined, field: string): Temporal.PlainDate 
   return date;
 }
 
+/** Las de ese workspace: por su tarea, aunque ya no exista, o por el token limitado que la inició. */
+const dedicatedTo = (workspaceId: string) =>
+  eq(
+    sql`coalesce(${pomodoroSessions.workspaceId}, ${pomodoroSessions.originWorkspaceId})`,
+    workspaceId,
+  );
+
 /** Valida el rango y los filtros. Un workspace o una tarea que el actor no puede leer no existen. */
 export async function focusHistory(tx: Tx, input: HistoryInput): Promise<History> {
   const { actor } = input;
@@ -73,10 +80,14 @@ export async function focusHistory(tx: Tx, input: HistoryInput): Promise<History
     eq(pomodoroSessions.kind, "focus"),
     eq(pomodoroSessions.status, "completed"),
   ];
+  // Con un token limitado, lo dedicado a tareas de su workspace, también a las que ya no existen, y lo
+  // iniciado sin tarea con uno de ese. Las demás sin tarea no cuentan: no son de él.
+  const only = onlyWorkspaceOf(actor);
+  if (only !== null) conditions.push(dedicatedTo(only));
   if (input.workspaceId !== undefined) {
     const workspace = await resolveWorkspace(tx, input.workspaceId);
     await authorize(tx, actor, "workspace.read", workspace);
-    conditions.push(eq(pomodoroSessions.workspaceId, workspace.workspaceId));
+    conditions.push(dedicatedTo(workspace.workspaceId));
   }
   if (input.taskId !== undefined) {
     const task = await resolveTask(tx, input.taskId, undefined, actor);

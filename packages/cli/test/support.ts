@@ -38,11 +38,13 @@ export async function setUp(options: { db?: TestDb; unlimited?: boolean } = {}) 
   const issue = async (
     who: keyof World["people"],
     scopes: Scope[] = ["read", "write", "pomodoro"],
+    workspaceId: string | null = null,
   ) =>
     issueToken(db, {
       actor: session(world.people[who]),
       name: "CLI",
       scopes,
+      workspaceId,
       expiresInDays: null,
     });
 

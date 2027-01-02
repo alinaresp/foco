@@ -78,6 +78,7 @@ test("los de lo que ya no puede ver ni salen ni cuentan; al volver a poder, sí"
 test("un token los lee con `read`; cuántos hay sin leer, solo la sesión", async () => {
   const [reads, writes] = ["read", "write"].map((scope) => ({
     via: "token",
+    onlyWorkspaceId: null,
     tokenId: crypto.randomUUID(),
     userId: world.people.member,
     scopes: [scope],

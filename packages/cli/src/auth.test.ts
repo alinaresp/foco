@@ -70,6 +70,34 @@ describe("entrar y salir", () => {
     expect((await foco("auth", "whoami")).out).toContain("Scopes      pomodoro");
   });
 
+  test("escalation.token-other-workspace: uno limitado entra en su workspace, lo dice y no ve otro", async () => {
+    const { foc } = s.world.workspaces;
+    await s.db.execute(`INSERT INTO member (organization_id, user_id, role)
+      VALUES ('${s.world.workspaces.otr}', '${s.world.people.member}', 'member')`);
+    // También sin `read`, que no puede listar los suyos.
+    for (const scopes of [["pomodoro"], ["read", "write", "pomodoro"]] as const) {
+      const { value } = await s.issue("member", [...scopes], foc);
+      const { io, foco } = s.machine({ stdin: value });
+      const { out } = await foco("auth", "login", "--url", URL_FOCO);
+      expect(out).toContain("workspace activo: FOC (Foco)");
+      expect((await foco("auth", "whoami")).out).toContain("Vale para   solo FOC (Foco)");
+      expect((await foco("workspace", "use", "OTR")).code).toBe(5);
+      expect(await loadCredentials(io)).toMatchObject({ workspace: "FOC" });
+      if (scopes.length === 1) continue;
+      expect((await foco("workspace", "list")).out).not.toContain("OTR");
+      expect((await foco("task", "show", "OTR-1")).code).toBe(5);
+    }
+    // Solo con variables y sin decir el workspace, el suyo.
+    const { value } = await s.issue("member", undefined, foc);
+    const bare = s.machine({ env: { FOCO_URL: URL_FOCO, FOCO_TOKEN: value } });
+    expect((await bare.foco("auth", "whoami")).out).toContain("Workspace   FOC");
+    expect((await bare.foco("board", "list")).out).toContain("Tablero");
+    expect((await bare.foco("workspace", "list")).out).toMatch(/^\* +FOC/m);
+    const { foco } = await s.loggedIn("member");
+    expect((await foco("auth", "whoami")).out).toContain("Vale para   todos tus workspaces");
+    expect((await foco("workspace", "list")).out).toContain("OTR");
+  });
+
   test("revocado: salida 3 y dónde crear otro; logout borra el archivo", async () => {
     const { foco, io, tokenId } = await s.loggedIn("member");
     await revokeToken(s.db, { actor: session(s.world.people.member), tokenId });

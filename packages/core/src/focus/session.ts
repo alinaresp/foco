@@ -2,7 +2,7 @@
 // la base y los eventos. Las marcas salen de `clock_timestamp()` leído tras el bloqueo: con
 // `now()`, el inicio de la transacción, quien esperó podría reanudar antes de haber pausado.
 import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
-import { type Actor, authorize } from "../auth/can";
+import { type Actor, authorize, onlyWorkspaceOf } from "../auth/can";
 import type { Tx } from "../db/client";
 import { organization } from "../db/schema/auth";
 import { pomodoroPauses, pomodoroSessions } from "../db/schema/focus";
@@ -23,6 +23,17 @@ export async function focusAccount(tx: Tx, actor: Actor): Promise<string> {
   await authorize(tx, actor, "pomodoro.use", { kind: "account" });
   if (actor.via === "system") throw new Forbidden("account", "pomodoro.use");
   return actor.userId;
+}
+
+/** Si la sesión es de una tarea que un token limitado a un workspace no alcanza: sabe que la cuenta está
+ * ocupada, porque solo hay una a la vez, pero ni de qué se trata ni puede cambiarla. */
+export function focusElsewhere(
+  actor: Actor,
+  session: Pick<StoredSession, "workspaceId" | "originWorkspaceId">,
+): boolean {
+  const only = onlyWorkspaceOf(actor);
+  const from = session.workspaceId ?? session.originWorkspaceId;
+  return only !== null && from !== null && from !== only;
 }
 
 /** El reloj de la base: web y worker comparten uno solo. */
@@ -118,9 +129,13 @@ export async function sessionToChange(
   tx: Tx,
   input: { actor: Actor; sessionId?: string | undefined },
 ): Promise<{ session: StoredSession; now: Temporal.Instant; finished: Temporal.Instant | null }> {
-  const userId = await focusAccount(tx, input.actor);
+  const { actor } = input;
+  const userId = await focusAccount(tx, actor);
   const session = await lockActiveSession(tx, userId);
   if (session === null) throw new Conflict("no_focus_session");
+  if (focusElsewhere(actor, session)) {
+    throw new Forbidden("focus", "pomodoro.use", "focus_elsewhere");
+  }
   if (input.sessionId !== undefined && input.sessionId !== session.id) {
     throw new Conflict("focus_changed");
   }
@@ -227,16 +242,19 @@ export async function openSession(
     cycleIndex: number;
     minutes: number;
     task: { taskId: string; workspaceId: string } | null;
+    /** Sin tarea, el workspace al que está limitado el token que la inicia. */
+    within?: string | null;
     at: Temporal.Instant;
     actor: EventActor;
   },
 ): Promise<StoredSession | null> {
-  const { userId, kind, cycleIndex, minutes, task, at, actor } = input;
+  const { userId, kind, cycleIndex, minutes, task, within = null, at, actor } = input;
   const [row] = await ctx.tx
     .insert(pomodoroSessions)
     .values({
       userId,
       workspaceId: task?.workspaceId ?? null,
+      originWorkspaceId: task?.workspaceId ?? within,
       taskId: task?.taskId ?? null,
       kind,
       plannedMinutes: minutes,

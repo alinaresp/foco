@@ -123,6 +123,7 @@ describe("canal de la cuenta", () => {
         userId: world.people.member,
         activeWorkspaceId: null,
         scopes,
+        onlyWorkspaceId: null,
         tokenId: crypto.randomUUID(),
         client: "cli",
       }) as const;

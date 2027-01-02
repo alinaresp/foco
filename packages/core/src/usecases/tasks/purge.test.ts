@@ -56,6 +56,7 @@ describe("quién", () => {
       const actor = {
         via: "token" as const,
         userId: world.people.owner,
+        onlyWorkspaceId: null,
         tokenId: crypto.randomUUID(),
         client,
         scopes: ["read", "write", "pomodoro"] as const,

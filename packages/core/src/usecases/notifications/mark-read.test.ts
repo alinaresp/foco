@@ -36,6 +36,7 @@ test("con un token hace falta `write`", async () => {
   const as = (scope: string) =>
     ({
       via: "token",
+      onlyWorkspaceId: null,
       tokenId: crypto.randomUUID(),
       userId: world.people.member,
       scopes: [scope],

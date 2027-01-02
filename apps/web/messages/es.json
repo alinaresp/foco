@@ -1406,6 +1406,11 @@
       "write": "Escribir",
       "pomodoro": "Sesiones de foco"
     },
+    "workspace": "Vale para",
+    "onlyWorkspace": "Solo {name} ({key})",
+    "allWorkspaces": "Todos mis workspaces",
+    "workspaceHelp": "Con uno solo, el token no ve nada de los demás, y deja de valer si sales de él.",
+    "workspaceGone": "Ya no estás en ese workspace. Elige otro y vuelve a intentarlo.",
     "expiry": "Caducidad",
     "inDays": "{days} días",
     "noExpiry": "Sin caducidad",

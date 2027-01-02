@@ -84,6 +84,7 @@ async function catchUp(
     const found = await replayEvents(ctx.db, {
       userId: ws.data.userId,
       scopes: ws.data.scopes,
+      onlyWorkspaceId: ws.data.onlyWorkspaceId,
       channel,
       since,
       sinceAt,
@@ -98,8 +99,8 @@ async function catchUp(
   }
 }
 
-/** Quién está al otro lado: su sesión, o su token con los scopes que tiene. */
-function actorOf({ userId, credentialId, scopes }: Socket["data"]): Actor {
+/** Quién está al otro lado: su sesión, o su token con los scopes y el workspace que tiene. */
+function actorOf({ userId, credentialId, scopes, onlyWorkspaceId }: Socket["data"]): Actor {
   if (scopes === null || credentialId === null) {
     return { via: "session", userId, activeWorkspaceId: null };
   }
@@ -108,6 +109,7 @@ function actorOf({ userId, credentialId, scopes }: Socket["data"]): Actor {
     userId,
     activeWorkspaceId: null,
     scopes,
+    onlyWorkspaceId,
     tokenId: credentialId,
     client: "cli",
   };

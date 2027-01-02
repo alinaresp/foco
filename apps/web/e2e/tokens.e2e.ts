@@ -59,6 +59,13 @@ test("crear un token, copiarlo la única vez que se ve y revocarlo cierra su soc
     await create.click();
     await expect(page.getByText("Marca al menos un permiso.")).toBeVisible();
     await page.getByLabel("Leer tareas").check();
+    // De entrada, solo el workspace en el que se está.
+    const reach = page.getByLabel("Vale para");
+    await expect(reach.locator("option:checked")).toHaveText("Solo Taller de bolsillo (JUL)");
+    await expect(reach.locator("option")).toHaveText([
+      "Solo Taller de bolsillo (JUL)",
+      "Todos mis workspaces",
+    ]);
     await create.click();
     await expect(page.getByRole("heading", { name: "Token «Portátil» creado" })).toBeFocused();
     const shown = await field.inputValue();
@@ -76,16 +83,25 @@ test("crear un token, copiarlo la única vez que se ve y revocarlo cierra su soc
     await page.reload();
     await expect(page.getByText(`${value.slice(0, 13)}…`)).toBeVisible();
     await expect(page.getByText("Sin usar")).toBeVisible();
+    await expect(
+      page.getByRole("listitem").getByText("Solo Taller de bolsillo (JUL)"),
+    ).toBeVisible();
     expect(await page.content()).not.toContain(value);
   });
 
   await test.step("al volver a la página, la lista está al día", async () => {
     await page.getByRole("link", { name: "Atajos" }).click();
     await page.waitForURL("**/ajustes/atajos");
-    const fields = { name: "Desde otra pestaña", scopes: ["read"], expiresInDays: 30 };
+    const fields = {
+      name: "Desde otra pestaña",
+      scopes: ["read"],
+      workspaceId: null,
+      expiresInDays: 30,
+    };
     await mutate(page, "tokens.create", fields);
     await page.getByRole("link", { name: "Tokens" }).click();
     await expect(page.getByText("Desde otra pestaña")).toBeVisible();
+    await expect(page.getByRole("listitem").getByText("Todos mis workspaces")).toBeVisible();
     const { tokens } = await query<{ tokens: { tokenId: string; name: string }[] }>(
       page,
       "tokens.list",

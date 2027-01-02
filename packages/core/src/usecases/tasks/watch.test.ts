@@ -50,6 +50,7 @@ test("observar y dejar de observar, con poder leerla; repetirlo no emite", async
         userId: world.people.owner,
         activeWorkspaceId: null,
         scopes: ["read", "write"],
+        onlyWorkspaceId: null,
         tokenId: crypto.randomUUID(),
         client: "cli",
       },

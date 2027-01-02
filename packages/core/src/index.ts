@@ -89,7 +89,7 @@ export type { NewTokenInput, Scope } from "./tokens/values";
 export { workspaceByKey } from "./workspaces/by-key";
 export { purgeExpiredCredentials } from "./auth/purge";
 export { liveCredentials, socketSession } from "./auth/sessions";
-export { eventForScopes } from "./realtime/scopes";
+export { eventForScopes, eventWithin } from "./realtime/scopes";
 export type { SocketSession } from "./auth/sessions";
 export { accessLossAccounts, eventChannels } from "./realtime/channels";
 export {

@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { and, count, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { type Actor, authorize } from "../auth/can";
 import type { Db, Tx } from "../db/client";
-import { session, user } from "../db/schema/auth";
+import { member, organization, session, user } from "../db/schema/auth";
 import { apiTokens } from "../db/schema/tokens";
 import { Conflict, Forbidden, Invalid, NotFound } from "../errors";
 import { uuidOrNull } from "../schemas/id";
@@ -19,6 +19,8 @@ export interface TokenSummary {
   /** El comienzo del valor, para reconocerlo. */
   prefix: string;
   scopes: Scope[];
+  /** El único que alcanza; `null`, todos los de la cuenta. */
+  workspace: { key: string; name: string } | null;
   createdAt: string;
   expiresAt: string | null;
   expired: boolean;
@@ -36,6 +38,7 @@ const summary = {
   lastUsedAt: apiTokens.lastUsedAt,
 };
 type Row = Omit<TokenSummary, "scopes"> & { scopes: string[] };
+const workspaceName = { key: organization.key, name: organization.name };
 
 const instant = (value: string) => Temporal.Instant.from(value).toString();
 const summaryOf = (row: Row): TokenSummary => ({
@@ -54,6 +57,19 @@ async function tokenOwner(tx: Tx, actor: Actor): Promise<string> {
 }
 
 const mine = (userId: string) => and(eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt));
+
+/** Uno al que pertenece, con el rol que sea; ajeno o inexistente, no existe. La membresía queda
+ * bloqueada: si se está yendo de él, el token no llega a nacer. */
+async function ownWorkspace(tx: Tx, userId: string, workspaceId: string) {
+  const [row] = await tx
+    .select(workspaceName)
+    .from(member)
+    .innerJoin(organization, eq(organization.id, member.organizationId))
+    .where(and(eq(member.organizationId, workspaceId), eq(member.userId, userId)))
+    .for("key share", { of: member });
+  if (row === undefined) throw new NotFound("workspace");
+  return row;
+}
 
 /** Crea un token y devuelve su valor, que no se puede volver a ver. */
 export async function createToken(
@@ -74,7 +90,7 @@ export async function createToken(
         const names = parsed.error.issues.map((issue) => String(issue.path[0] ?? ""));
         throw new Invalid("token_invalid", [...new Set(names)]);
       }
-      const { name, scopes, expiresInDays } = parsed.data;
+      const { name, scopes, workspaceId, expiresInDays } = parsed.data;
       // De uno en uno por cuenta: si no, dos altas a la vez pasarían del tope.
       await tx.select({ id: user.id }).from(user).where(eq(user.id, userId)).for("no key update");
       const asking = uuidOrNull(sessionId);
@@ -87,6 +103,7 @@ export async function createToken(
         .from(session)
         .where(and(own, gt(session.expiresAt, sql`clock_timestamp()`)));
       if (open === undefined) throw new NotFound("session");
+      const workspace = workspaceId === null ? null : await ownWorkspace(tx, userId, workspaceId);
       const [live] = await tx.select({ n: count() }).from(apiTokens).where(mine(userId));
       if (live!.n >= MAX_TOKENS) throw new Conflict("too_many_tokens");
 
@@ -96,6 +113,7 @@ export async function createToken(
         .insert(apiTokens)
         .values({
           userId,
+          workspaceId,
           name,
           tokenHash: hashOf(value).toString("hex"),
           prefix: `${TOKEN_PREFIX}${secret.slice(0, 4)}`,
@@ -108,7 +126,7 @@ export async function createToken(
               : sql`now() + ${expiresInDays * 24}::int * interval '1 hour'`,
         })
         .returning(summary);
-      return { token: summaryOf(row!), value };
+      return { token: summaryOf({ ...row!, workspace }), value };
     },
     // El recuento tras el candado debe ver lo que confirmó el alta anterior.
     { isolationLevel: "read committed" },
@@ -127,8 +145,9 @@ export async function listTokens(db: Db, input: { actor: Actor }): Promise<Token
     async (tx) => {
       const userId = await tokenOwner(tx, input.actor);
       const rows = await tx
-        .select(summary)
+        .select({ ...summary, workspace: workspaceName })
         .from(apiTokens)
+        .leftJoin(organization, eq(organization.id, apiTokens.workspaceId))
         .where(mine(userId))
         .orderBy(desc(apiTokens.createdAt), desc(apiTokens.id));
       const { timeZone } = await accountCalendar(tx, userId);

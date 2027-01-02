@@ -6,6 +6,7 @@ import {
   type Db,
   eventChannels,
   eventForScopes,
+  eventWithin,
   filterRecipients,
   recheckSubscriptions,
   relatedTaskChannels,
@@ -15,7 +16,8 @@ import {
 import type { RealtimeEvent } from "@foco/core/realtime-protocol";
 import type { Hub, Socket } from "./hub";
 
-/** El único sitio por el que sale un evento: en la forma que dejan los scopes de ese socket. */
+/** El único sitio por el que sale un evento: en la forma que dejan los scopes de ese socket. Si su token
+ * está limitado a un workspace, `event` ya viene pasado por `eventWithin`, también al reconectar. */
 export function sendEvent(hub: Hub, ws: Socket, channel: string, event: RealtimeEvent): void {
   const seen = eventForScopes(channel, event, ws.data.scopes);
   if (seen !== null) hub.send(ws, { t: "event", channel, event: seen });
@@ -73,8 +75,10 @@ export async function deliver(ctx: DeliveryContext, event: StoredEvent): Promise
       // Pudo darse de baja mientras `core` decidía.
       if (!ws.data.channels.has(channel)) continue;
       const outcome = outcomes.get(ws.data.userId);
-      if (outcome?.kind === "event") sendEvent(ctx.hub, ws, channel, outcome.event);
-      else if (outcome?.kind === "lost") ctx.hub.unsubscribe(ws, channel, "lost");
+      if (outcome?.kind === "event") {
+        const seen = eventWithin(event, outcome.event, ws.data.onlyWorkspaceId);
+        if (seen !== null) sendEvent(ctx.hub, ws, channel, seen);
+      } else if (outcome?.kind === "lost") ctx.hub.unsubscribe(ws, channel, "lost");
     }
   }
 }

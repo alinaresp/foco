@@ -9,6 +9,7 @@ import { elapsedMs } from "./elapsed";
 import {
   activeSession,
   focusAccount,
+  focusElsewhere,
   lastInCycle,
   nowAfter,
   serverNow,
@@ -34,7 +35,8 @@ export interface FocusSession {
   task: FocusTask | null;
 }
 
-/** La última sesión cerrada: con ella un cliente sabe si la que veía llegó a cero o se cerró antes. */
+/** La última sesión cerrada, con la que un cliente sabe si la que veía llegó a cero o se cerró antes. La de
+ * otro workspace, a un token limitado, no se le dice. */
 export interface EndedSession {
   id: string;
   kind: SessionKind;
@@ -86,12 +88,14 @@ async function lastEnded(
       endedAt: pomodoroSessions.endedAt,
       ms: closedMs,
       taskId: pomodoroSessions.taskId,
+      workspaceId: pomodoroSessions.workspaceId,
+      originWorkspaceId: pomodoroSessions.originWorkspaceId,
     })
     .from(pomodoroSessions)
     .where(and(eq(pomodoroSessions.userId, userId), isNotNull(pomodoroSessions.endedAt)))
     .orderBy(desc(pomodoroSessions.startedAt), desc(pomodoroSessions.id))
     .limit(1);
-  if (row === undefined || row.endedAt === null) return null;
+  if (row === undefined || row.endedAt === null || focusElsewhere(actor, row)) return null;
   const ago = now.epochMilliseconds - Temporal.Instant.from(row.endedAt).epochMilliseconds;
   return {
     id: row.id,
@@ -125,7 +129,12 @@ export async function focusState(tx: Tx, actor: Actor): Promise<FocusState> {
             plannedMinutes: session.plannedMinutes,
             elapsedMs: elapsedMs(session, now),
             cycleIndex: session.cycleIndex,
-            task: session.taskId === null ? null : await visibleTask(tx, actor, session.taskId),
+            task:
+              session.kind === "focus" && focusElsewhere(actor, session)
+                ? { visible: false }
+                : session.taskId === null
+                  ? null
+                  : await visibleTask(tx, actor, session.taskId),
           },
     ended: await lastEnded(tx, actor, userId, now),
     next: nextStep(last, settings),

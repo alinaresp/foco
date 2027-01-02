@@ -12,6 +12,8 @@ export interface SocketData {
   userId: string;
   /** Los del token; `null` en una sesión, que no tiene. */
   scopes: readonly Scope[] | null;
+  /** El único workspace que alcanza ese token; `null`, todos. */
+  onlyWorkspaceId: string | null;
   /** Plazo para mandar `auth`; mientras corre, no se admite otra cosa. */
   awaitingAuth: { timer: ReturnType<typeof setTimeout>; untilMs: number } | null;
   /** De dónde viene, para contar los tokens que no valen. */

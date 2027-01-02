@@ -18,7 +18,23 @@ import { TextField } from "../ui/text-field";
 const EXPIRIES = [30, 90, 365, null] as const;
 const LIST_ID = "tokens-lista";
 
-export function TokenSettings({ initial }: { initial: TokenList }) {
+/** Uno de los workspaces de la cuenta, para elegir hasta dónde llega el token. */
+export interface TokenWorkspace {
+  workspaceId: string;
+  key: string;
+  name: string;
+}
+
+export function TokenSettings({
+  initial,
+  workspaces,
+  active,
+}: {
+  initial: TokenList;
+  workspaces: readonly TokenWorkspace[];
+  /** El activo: el que se propone. */
+  active: string | null;
+}) {
   const t = useTranslations("tokens");
   const trpc = useTRPC();
   const queryClient = useQueryClient();
@@ -39,6 +55,8 @@ export function TokenSettings({ initial }: { initial: TokenList }) {
       <p className="text-muted-foreground">{t("intro")}</p>
       {created === null ? (
         <NewToken
+          workspaces={workspaces}
+          active={active}
           onCreated={(token) => {
             setCreated(token);
             void reload();
@@ -58,15 +76,26 @@ export function TokenSettings({ initial }: { initial: TokenList }) {
   );
 }
 
-function NewToken({ onCreated }: { onCreated: (token: { name: string; value: string }) => void }) {
+function NewToken({
+  workspaces,
+  active,
+  onCreated,
+}: {
+  workspaces: readonly TokenWorkspace[];
+  active: string | null;
+  onCreated: (token: { name: string; value: string }) => void;
+}) {
   const t = useTranslations("tokens");
   const trpc = useTRPC();
   // El valor no se queda en la caché de mutaciones.
   const create = useMutation(trpc.tokens.create.mutationOptions({ gcTime: 0 }));
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<readonly Scope[]>(["read"]);
+  const [workspaceId, setWorkspaceId] = useState(active);
   const [expiresInDays, setExpiresInDays] = useState<number | null>(90);
-  const [problem, setProblem] = useState<"name" | "scopes" | "too_many" | "failed" | null>(null);
+  const [problem, setProblem] = useState<
+    "name" | "scopes" | "workspace_gone" | "too_many" | "failed" | null
+  >(null);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -84,12 +113,13 @@ function NewToken({ onCreated }: { onCreated: (token: { name: string; value: str
     }
     setProblem(null);
     create.mutate(
-      { name: trimmed, scopes: [...scopes], expiresInDays },
+      { name: trimmed, scopes: [...scopes], workspaceId, expiresInDays },
       {
         onSuccess: ({ token, value }) => onCreated({ name: token.name, value }),
         onError: (error) => {
           const { reason, code } = apiError(error);
           if (reason === "too_many_tokens") setProblem("too_many");
+          else if (code === "NOT_FOUND") setProblem("workspace_gone");
           else setProblem(code === "BAD_REQUEST" ? "name" : "failed");
         },
       },
@@ -145,6 +175,31 @@ function NewToken({ onCreated }: { onCreated: (token: { name: string; value: str
             </p>
           </fieldset>
           <div className="flex flex-col gap-1">
+            <label htmlFor="token-workspace" className="text-sm font-semibold">
+              {t("workspace")}
+            </label>
+            <select
+              id="token-workspace"
+              aria-describedby="token-workspace-ayuda"
+              value={workspaceId ?? "todos"}
+              onChange={(event) => {
+                setWorkspaceId(event.target.value === "todos" ? null : event.target.value);
+                setProblem(null);
+              }}
+              className="border-input bg-card min-h-12 max-w-full self-start rounded-control border px-3"
+            >
+              {workspaces.map((one) => (
+                <option key={one.workspaceId} value={one.workspaceId} data-user-content>
+                  {t("onlyWorkspace", { name: one.name, key: one.key })}
+                </option>
+              ))}
+              <option value="todos">{t("allWorkspaces")}</option>
+            </select>
+            <p id="token-workspace-ayuda" className="text-muted-foreground text-sm">
+              {t("workspaceHelp")}
+            </p>
+          </div>
+          <div className="flex flex-col gap-1">
             <label htmlFor="token-caducidad" className="text-sm font-semibold">
               {t("expiry")}
             </label>
@@ -164,9 +219,11 @@ function NewToken({ onCreated }: { onCreated: (token: { name: string; value: str
             </select>
           </div>
         </HydratedFields>
-        {problem === "failed" || problem === "too_many" ? (
+        {problem === "failed" || problem === "too_many" || problem === "workspace_gone" ? (
           <FormMessage kind="error">
-            {problem === "failed" ? t("failed") : t("tooMany", { max: MAX_TOKENS })}
+            {problem === "too_many"
+              ? t("tooMany", { max: MAX_TOKENS })
+              : t(problem === "failed" ? "failed" : "workspaceGone")}
           </FormMessage>
         ) : null}
         <Button type="submit" className="self-start" aria-disabled={create.isPending}>
@@ -344,6 +401,9 @@ function TokenDetails({ token, timeZone }: { token: TokenSummary; timeZone: stri
         {token.scopes.map((scope) => (
           <span key={scope}>{t(`scope.${scope}`)}</span>
         ))}
+      </span>
+      <span className="text-muted-foreground text-sm wrap-anywhere" data-user-content>
+        {token.workspace === null ? t("allWorkspaces") : t("onlyWorkspace", token.workspace)}
       </span>
       <span className="text-muted-foreground flex flex-wrap gap-x-3 text-sm">
         <span>

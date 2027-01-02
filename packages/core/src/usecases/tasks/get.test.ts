@@ -123,6 +123,7 @@ describe("leer una tarea", () => {
           userId: world.people.member,
           activeWorkspaceId: null,
           scopes,
+          onlyWorkspaceId: null,
           tokenId: "t",
           client: "mcp",
         },

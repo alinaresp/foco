@@ -305,7 +305,7 @@ export function startWorker(options: WorkerOptions): Worker {
   const accept = (
     srv: Bun.Server<SocketData>,
     request: Request,
-    who: Pick<SocketData, "credentialId" | "userId" | "scopes" | "expiresAtMs">,
+    who: Pick<SocketData, "credentialId" | "userId" | "scopes" | "onlyWorkspaceId" | "expiresAtMs">,
   ): Response | undefined => {
     const upgraded = srv.upgrade(request, {
       data: {
@@ -376,6 +376,7 @@ export function startWorker(options: WorkerOptions): Worker {
     ws.data.credentialId = token.tokenId;
     ws.data.userId = token.userId;
     ws.data.scopes = token.scopes;
+    ws.data.onlyWorkspaceId = token.onlyWorkspaceId;
     ws.data.expiresAtMs = token.remainingMs === null ? Infinity : asked + token.remainingMs;
     hub.identify(ws);
     if (tooMany(ws)) return;
@@ -418,6 +419,7 @@ export function startWorker(options: WorkerOptions): Worker {
           credentialId: null,
           userId: "",
           scopes: [],
+          onlyWorkspaceId: null,
           expiresAtMs: Infinity,
         });
       }
@@ -431,7 +433,13 @@ export function startWorker(options: WorkerOptions): Worker {
       }
       if (found === null) return new Response(null, { status: 401 });
       const { sessionId, userId, expiresAtMs } = found;
-      return accept(srv, request, { credentialId: sessionId, userId, scopes: null, expiresAtMs });
+      return accept(srv, request, {
+        credentialId: sessionId,
+        userId,
+        scopes: null,
+        onlyWorkspaceId: null,
+        expiresAtMs,
+      });
     },
     websocket: {
       data: {} as SocketData,

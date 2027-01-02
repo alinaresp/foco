@@ -35,6 +35,7 @@ test("cada cual el suyo; owner y admin, cualquiera; un token no modera", async (
     userId: owner,
     activeWorkspaceId: null,
     scopes: ["read", "write", "pomodoro"],
+    onlyWorkspaceId: null,
     tokenId: crypto.randomUUID(),
     client: "cli",
   };

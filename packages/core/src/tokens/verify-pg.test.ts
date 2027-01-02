@@ -1,11 +1,13 @@
-// Verificar un token mientras se revoca (F2-T06), con dos conexiones a Postgres real.
+// Verificar un token mientras se revoca (F2-T06), o crearlo para un workspace del que se sale a la vez
+// (F7-T03), con dos conexiones a Postgres real.
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { session } from "../../test/invitations";
-import { createPgTestDb, waitForBackend } from "../../test/pg";
+import { createPgTestDb, waitForBackend, waitForBlockedBy } from "../../test/pg";
 import { issueToken } from "../../test/tokens";
-import { user } from "../db/schema/auth";
+import { member, organization, user } from "../db/schema/auth";
 import { apiTokens } from "../db/schema/tokens";
+import { NotFound } from "../errors";
 import { MAX_TOKENS } from "./values";
 import { verifyToken } from "./verify";
 
@@ -75,4 +77,38 @@ test("dos altas a la vez no pasan del tope", async () => {
       SELECT id, 'último', repeat('a', 64), 'p', '{read}' FROM "user"`);
   });
   expect(await creating).toBe("too_many_tokens");
+});
+
+test("escalation.token-other-workspace: si sale del workspace mientras lo crea, no nace", async () => {
+  const [other] = await db
+    .insert(user)
+    .values({ name: "Eva", email: "eva@foco.test", handle: "eva", emailVerified: true })
+    .returning({ id: user.id });
+  const userId = other!.id;
+  const workspaceId = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(organization)
+      .values({ name: "Taller", slug: "taller", key: "TAL" })
+      .returning({ id: organization.id });
+    await tx.insert(member).values([
+      { organizationId: row!.id, userId: (actor as { userId: string }).userId, role: "owner" },
+      { organizationId: row!.id, userId, role: "member" },
+    ]);
+    return row!.id;
+  });
+  let creating: Promise<unknown> = Promise.resolve();
+  await db.transaction(async (tx) => {
+    await tx.delete(member).where(eq(member.userId, userId));
+    creating = issueToken(db, {
+      actor: session(userId),
+      name: "Tarde",
+      scopes: ["read"],
+      workspaceId,
+      expiresInDays: null,
+    });
+    creating.catch(() => {});
+    await waitForBlockedBy(db, tx);
+  });
+  expect(await creating.catch((error: unknown) => error)).toBeInstanceOf(NotFound);
+  expect(await db.select().from(apiTokens)).toEqual([]);
 });

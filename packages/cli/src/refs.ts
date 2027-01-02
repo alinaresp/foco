@@ -76,6 +76,10 @@ const noWorkspace = () =>
     "workspace_missing",
   );
 
+/** La clave del único workspace que alcanza el token: sin elegir ninguno, se trabaja en ese. */
+export const onlyKey = ({ token }: Outputs["tokens"]["current"]): string | null =>
+  token.workspace?.key ?? null;
+
 /** El id del workspace activo, que un token sin `read` también puede saber. */
 export async function workspaceIdOf(session: Session): Promise<string> {
   const { workspaceId } = await session.current();
@@ -85,7 +89,7 @@ export async function workspaceIdOf(session: Session): Promise<string> {
 
 /** El workspace activo con su estructura. */
 export async function structureOf(session: Session, signal?: AbortSignal): Promise<Structure> {
-  const key = session.workspace;
+  const key = session.workspace ?? onlyKey(await session.current());
   if (key === null) throw noWorkspace();
   const missing = `No existe el workspace ${key} o no tienes acceso.`;
   const options = signal ? { signal } : {};

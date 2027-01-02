@@ -16,6 +16,7 @@ import {
   authorize,
   missingAssignment,
   guestLevels,
+  onlyWorkspaceOf,
   type ResolvedResource,
 } from "../auth/can";
 import type { Tx } from "../db/client";
@@ -53,7 +54,8 @@ export function guestGrantReaches(userId: string, action: Action = "task.read"):
 
 /**
  * El id de la tarea que nombra `ref` (UUID o clave); `null` si no existe. Con un actor, solo entre
- * los workspaces de los que es miembro y, si es guest, solo si algún grant suyo alcanza la tarea
+ * los workspaces de los que es miembro (con un token limitado a uno, solo ese) y, si es guest, solo si
+ * algún grant suyo alcanza la tarea
  * (su proyecto, ella o su padre: la regla de lectura de `can()`), en una sola consulta: una tarea
  * que no puede ver y una inexistente cuestan lo mismo y responden igual
  * (escalation.key-enumeration-no-leak). El resto de permisos los decide `can()` después.
@@ -75,6 +77,7 @@ async function taskIdOf(tx: Tx, ref: string, actor?: Actor): Promise<string | nu
       .where(named);
     return row?.id ?? null;
   }
+  const only = onlyWorkspaceOf(actor);
   const [row] = await tx
     .select({ id: tasks.id })
     .from(tasks)
@@ -84,7 +87,13 @@ async function taskIdOf(tx: Tx, ref: string, actor?: Actor): Promise<string | nu
       member,
       and(eq(member.organizationId, tasks.workspaceId), eq(member.userId, actor.userId)),
     )
-    .where(and(named, or(ne(member.role, "guest"), guestGrantReaches(actor.userId))));
+    .where(
+      and(
+        named,
+        only === null ? undefined : eq(tasks.workspaceId, only),
+        or(ne(member.role, "guest"), guestGrantReaches(actor.userId)),
+      ),
+    );
   return row?.id ?? null;
 }
 

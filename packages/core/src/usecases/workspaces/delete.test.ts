@@ -58,6 +58,7 @@ describe("borrar workspace: permisos y confirmación", () => {
       userId: world.people.owner,
       activeWorkspaceId: world.workspaces.foc,
       scopes: ["read", "write"] as const,
+      onlyWorkspaceId: null,
       tokenId: crypto.randomUUID(),
       client: "cli" as const,
     };
